@@ -713,17 +713,17 @@ fun ApkDownloadCenterDialog(
     onDismissRequest = onDismiss,
     title = {
       Column {
-        Surface(color = KpiBlueBg, shape = RoundedCornerShape(6.dp)) {
+        Surface(color = KpiGreenBg, shape = RoundedCornerShape(6.dp)) {
           Text(
-            text = "DIRECT DOWNLOAD: TRAVEL CRM WEBSITE FOLDER",
-            color = SidebarActiveBlue,
+            text = "ANDROID APK DOWNLOAD CENTER",
+            color = KpiGreenIcon,
             fontSize = 10.sp,
             fontWeight = FontWeight.ExtraBold,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
           )
         }
         Spacer(modifier = Modifier.height(6.dp))
-        Text("Download Travel CRM Website Folder", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+        Text("Save or Share Android APK", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
       }
     },
     text = {
@@ -733,131 +733,6 @@ fun ApkDownloadCenterDialog(
           .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
       ) {
-        // 0. 1-Tap Direct Download Complete Travel CRM Website Folder
-        Column(
-          modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(KpiBlueBg)
-            .border(1.dp, SidebarActiveBlue.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-            .padding(14.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.FolderZip, contentDescription = null, tint = SidebarActiveBlue, modifier = Modifier.size(20.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-              text = "Single Folder: travel-crm-website/",
-              fontWeight = FontWeight.ExtraBold,
-              fontSize = 14.5.sp,
-              color = TextPrimaryDark
-            )
-          }
-          Text(
-            text = "Includes all 4 files in one folder:\n• index.html\n• styles.css\n• app.js\n• README.md",
-            fontSize = 12.sp,
-            color = TextPrimaryDark
-          )
-
-          if (directDownloadConfirmation != null) {
-            Surface(
-              color = KpiGreenBg,
-              shape = RoundedCornerShape(10.dp),
-              border = BorderStroke(1.dp, KpiGreenIcon.copy(alpha = 0.4f)),
-              modifier = Modifier.fillMaxWidth()
-            ) {
-              Text(
-                text = directDownloadConfirmation ?: "",
-                color = KpiGreenIcon,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.padding(10.dp)
-              )
-            }
-          }
-
-          // Primary 1-Tap Direct Download to Device Downloads Folder
-          Button(
-            onClick = {
-              scope.launch {
-                isExportingWebsiteZip = true
-                val res = directDownloadWebsiteFolderToDownloads(context)
-                isExportingWebsiteZip = false
-                res.fold(
-                  onSuccess = { msg ->
-                    directDownloadConfirmation = msg
-                    onStatusMessage(msg)
-                  },
-                  onFailure = {
-                    // Fallback to document picker if MediaStore fails
-                    saveWebsiteZipLauncher.launch("travel-crm-website.zip")
-                  }
-                )
-              }
-            },
-            enabled = !isExportingWebsiteZip,
-            colors = ButtonDefaults.buttonColors(containerColor = SidebarActiveBlue),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier
-              .fillMaxWidth()
-              .testTag("direct_download_website_folder_button")
-          ) {
-            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(17.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-              text = if (isExportingWebsiteZip) "Downloading Folder..." else "1-Tap Direct Download Folder (ZIP)",
-              fontSize = 12.5.sp,
-              fontWeight = FontWeight.ExtraBold
-            )
-          }
-
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-              onClick = { saveWebsiteZipLauncher.launch("travel-crm-website.zip") },
-              enabled = !isExportingWebsiteZip,
-              shape = RoundedCornerShape(10.dp),
-              border = BorderStroke(1.dp, SidebarActiveBlue),
-              modifier = Modifier
-                .weight(1f)
-                .testTag("save_website_zip_button")
-            ) {
-              Icon(Icons.Default.Download, contentDescription = null, tint = SidebarActiveBlue, modifier = Modifier.size(15.dp))
-              Spacer(modifier = Modifier.width(4.dp))
-              Text("Save ZIP As...", fontSize = 11.5.sp, color = SidebarActiveBlue, fontWeight = FontWeight.Bold)
-            }
-
-            OutlinedButton(
-              onClick = {
-                scope.launch {
-                  shareWebsiteZipFile(context)
-                }
-              },
-              shape = RoundedCornerShape(10.dp),
-              border = BorderStroke(1.dp, SidebarActiveBlue),
-              modifier = Modifier.weight(1f)
-            ) {
-              Icon(Icons.Default.Share, contentDescription = null, tint = SidebarActiveBlue, modifier = Modifier.size(15.dp))
-              Spacer(modifier = Modifier.width(4.dp))
-              Text("Share ZIP", fontSize = 11.5.sp, color = SidebarActiveBlue, fontWeight = FontWeight.Bold)
-            }
-          }
-
-          Button(
-            onClick = { LocalCrmWebServer.openInChrome(context) },
-            colors = ButtonDefaults.buttonColors(containerColor = NewBookingGreen),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier
-              .fillMaxWidth()
-              .testTag("open_website_in_chrome_dialog_button")
-          ) {
-            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Open Web Page in External Chrome", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-          }
-        }
-
-        HorizontalDivider(color = CardBorder)
-
         // 1. Instant Local APK Save (Never 404s!)
         Column(
           modifier = Modifier

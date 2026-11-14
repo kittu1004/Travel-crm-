@@ -287,6 +287,67 @@ fun CrmDarkSidebar(
 }
 
 @Composable
+fun ChromeBrowserIcon(
+  modifier: Modifier = Modifier,
+) {
+  Canvas(modifier = modifier) {
+    val radius = size.minDimension / 2f
+    val center = Offset(size.width / 2f, size.height / 2f)
+
+    // Outer white ring backing
+    drawCircle(
+      color = Color.White,
+      radius = radius,
+      center = center
+    )
+
+    // Top Red arc (#EA4335)
+    drawArc(
+      color = Color(0xFFEA4335),
+      startAngle = 210f,
+      sweepAngle = 120f,
+      useCenter = true,
+      topLeft = Offset(center.x - radius * 0.92f, center.y - radius * 0.92f),
+      size = androidx.compose.ui.geometry.Size(radius * 1.84f, radius * 1.84f)
+    )
+
+    // Right/Bottom Yellow arc (#FBBC05)
+    drawArc(
+      color = Color(0xFFFBBC05),
+      startAngle = 330f,
+      sweepAngle = 120f,
+      useCenter = true,
+      topLeft = Offset(center.x - radius * 0.92f, center.y - radius * 0.92f),
+      size = androidx.compose.ui.geometry.Size(radius * 1.84f, radius * 1.84f)
+    )
+
+    // Left/Bottom Green arc (#34A853)
+    drawArc(
+      color = Color(0xFF34A853),
+      startAngle = 90f,
+      sweepAngle = 120f,
+      useCenter = true,
+      topLeft = Offset(center.x - radius * 0.92f, center.y - radius * 0.92f),
+      size = androidx.compose.ui.geometry.Size(radius * 1.84f, radius * 1.84f)
+    )
+
+    // Inner white separator ring
+    drawCircle(
+      color = Color.White,
+      radius = radius * 0.48f,
+      center = center
+    )
+
+    // Center Google Chrome Blue lens (#1A73E8)
+    drawCircle(
+      color = Color(0xFF1A73E8),
+      radius = radius * 0.37f,
+      center = center
+    )
+  }
+}
+
+@Composable
 fun CommandCenterHeader(
   isCompactScreen: Boolean,
   isBusy: Boolean,
@@ -360,27 +421,59 @@ fun CommandCenterHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
       ) {
-        Button(
-          onClick = onDownloadApk,
-          colors = ButtonDefaults.buttonColors(
-            containerColor = if (isDashboard) SidebarActiveBlue else Color.White,
-            contentColor = if (isDashboard) Color.White else SidebarActiveBlue
-          ),
-          shape = RoundedCornerShape(10.dp),
-          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-          modifier = Modifier.testTag("header_download_website_folder_button")
+        // index.html Chrome Icon right beside the App Install Icon
+        Surface(
+          color = Color.White,
+          shape = RoundedCornerShape(12.dp),
+          border = BorderStroke(1.dp, Color(0xFFCBD9F3)),
+          shadowElevation = 2.dp,
+          modifier = Modifier
+            .clickable { onViewWebsite() }
+            .testTag("header_index_html_chrome_icon")
         ) {
-          Icon(
-            imageVector = Icons.Default.Download,
-            contentDescription = "Download Website Folder",
-            modifier = Modifier.size(16.dp)
-          )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text(
-            text = "Website Folder (ZIP)",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.ExtraBold
-          )
+          Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            ChromeBrowserIcon(modifier = Modifier.size(20.dp))
+            Text(
+              text = "index.html",
+              color = TextPrimaryDark,
+              fontSize = 11.5.sp,
+              fontWeight = FontWeight.ExtraBold
+            )
+          }
+        }
+
+        // App Install Icon right beside index.html Chrome Icon
+        Surface(
+          color = if (isDashboard) SidebarActiveBlue else Color.White,
+          shape = RoundedCornerShape(12.dp),
+          border = BorderStroke(1.dp, if (isDashboard) SidebarActiveBlue else Color(0xFFCBD9F3)),
+          shadowElevation = 2.dp,
+          modifier = Modifier
+            .clickable { onDownloadApk() }
+            .testTag("header_app_install_icon")
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+          ) {
+            Icon(
+              imageVector = Icons.Default.Download,
+              contentDescription = "App Install",
+              tint = if (isDashboard) Color.White else SidebarActiveBlue,
+              modifier = Modifier.size(18.dp)
+            )
+            Text(
+              text = "App Install",
+              color = if (isDashboard) Color.White else SidebarActiveBlue,
+              fontSize = 11.5.sp,
+              fontWeight = FontWeight.ExtraBold
+            )
+          }
         }
 
         if (!isDashboard) {
@@ -388,7 +481,7 @@ fun CommandCenterHeader(
             imageVector = Icons.Default.DirectionsCar,
             contentDescription = null,
             tint = Color.White.copy(alpha = 0.85f),
-            modifier = Modifier.size(30.dp)
+            modifier = Modifier.size(28.dp)
           )
         }
       }

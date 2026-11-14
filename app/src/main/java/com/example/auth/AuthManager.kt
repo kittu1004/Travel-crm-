@@ -74,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.components.ApkDownloadCenterDialog
+import com.example.ui.components.ChromeBrowserIcon
+import com.example.ui.components.LocalCrmWebServer
 import com.example.ui.theme.CanvasBackground
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardSurface
@@ -508,30 +510,59 @@ fun AuthScreen(
           }
         }
 
-        // Direct Download Travel CRM Website Folder Button right on Login Page
-        Button(
-          onClick = { showWebsiteDownloadCenter = true },
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .testTag("auth_download_website_folder_button"),
-          shape = RoundedCornerShape(14.dp),
-          colors = ButtonDefaults.buttonColors(
-            containerColor = NewBookingGreen,
-            contentColor = Color.White
-          )
+        // index.html Chrome icon beside App Install icon
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          verticalAlignment = Alignment.CenterVertically
         ) {
-          Icon(
-            imageVector = Icons.Default.Download,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp)
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Text(
-            text = "Direct Download Website Folder (ZIP)",
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.ExtraBold
-          )
+          Button(
+            onClick = { LocalCrmWebServer.openInChrome(context) },
+            modifier = Modifier
+              .weight(1f)
+              .height(48.dp)
+              .testTag("auth_index_html_chrome_icon"),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+              containerColor = Color.White,
+              contentColor = TextPrimaryDark
+            ),
+            border = BorderStroke(1.dp, Color(0xFFCBD9F3))
+          ) {
+            ChromeBrowserIcon(modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.width(7.dp))
+            Text(
+              text = "index.html",
+              fontSize = 13.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = TextPrimaryDark
+            )
+          }
+
+          Button(
+            onClick = { showWebsiteDownloadCenter = true },
+            modifier = Modifier
+              .weight(1f)
+              .height(48.dp)
+              .testTag("auth_app_install_icon"),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+              containerColor = NewBookingGreen,
+              contentColor = Color.White
+            )
+          ) {
+            Icon(
+              imageVector = Icons.Default.Download,
+              contentDescription = "App Install",
+              modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = "App Install",
+              fontSize = 13.sp,
+              fontWeight = FontWeight.ExtraBold
+            )
+          }
         }
       }
     }

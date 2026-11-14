@@ -34,17 +34,22 @@ object LocalCrmWebServer {
   fun ensureStarted(context: Context) {
     if (serverSocket != null && serverSocket?.isClosed == false) return
     val appContext = context.applicationContext
+    val readyLatch = java.util.concurrent.CountDownLatch(1)
     serverScope.launch {
       try {
         val socket = ServerSocket(PORT, 50, InetAddress.getByName("127.0.0.1"))
         serverSocket = socket
+        readyLatch.countDown()
         while (isActive && !socket.isClosed) {
           val client = runCatching { socket.accept() }.getOrNull() ?: break
           launch { handleClient(appContext, client) }
         }
       } catch (_: Exception) {
-        // Port already bound or unavailable
+        readyLatch.countDown()
       }
+    }
+    runCatching {
+      readyLatch.await(400, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
   }
 

@@ -80,6 +80,7 @@ import com.example.ui.components.GstTaxPdfDownloadDialog
 import com.example.ui.components.InvoicePdfGeneratedDialog
 import com.example.ui.components.KpiCardSpec
 import com.example.ui.components.KpiDetailsDialog
+import com.example.ui.components.LocalCrmWebServer
 import com.example.ui.components.NewBookingDialog
 import com.example.ui.components.TripExpenseEntryDialog
 import com.example.ui.theme.CanvasBackground
@@ -211,7 +212,7 @@ fun FleetCrmCommandCenterScreen(
 
   var editingExpenseBooking by remember { mutableStateOf<Booking?>(null) }
   var inspectedKpiSpec by remember { mutableStateOf<KpiCardSpec?>(null) }
-  var showWebsiteDownloadDialog by remember { mutableStateOf(false) }
+  var showApkDownloadDialog by remember { mutableStateOf(false) }
 
   val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
@@ -395,7 +396,8 @@ fun FleetCrmCommandCenterScreen(
               isInvoiceFormMode = false
               showNewBookingDialog = true
             },
-            onDownloadApk = { showWebsiteDownloadDialog = true }
+            onViewWebsite = { LocalCrmWebServer.openInChrome(context) },
+            onDownloadApk = { showApkDownloadDialog = true }
           )
 
           AnimatedVisibility(visible = statusBanner != null) {
@@ -810,9 +812,9 @@ fun FleetCrmCommandCenterScreen(
     )
   }
 
-  if (showWebsiteDownloadDialog) {
+  if (showApkDownloadDialog) {
     ApkDownloadCenterDialog(
-      onDismiss = { showWebsiteDownloadDialog = false },
+      onDismiss = { showApkDownloadDialog = false },
       onStatusMessage = { msg -> viewModel.showStatusMessage(msg) }
     )
   }

@@ -17,4 +17,5 @@
     <string name="confirm_password_placeholder">Re-enter password</string>
     <string name="login_button">Login</string>
     <string name="register_login_button">Register &amp; Login</string>
+    <string name="chrome_index_html_label">index.html</string>
 </resources>
