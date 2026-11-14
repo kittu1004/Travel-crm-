@@ -42,6 +42,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -2083,6 +2085,7 @@ fun CrmModuleDispatcher(
             label = { Text("Travel Agency / Company Name") },
             shape = RoundedCornerShape(12.dp),
             colors = fieldColors,
+            singleLine = true,
             modifier = Modifier.fillMaxWidth()
           )
           OutlinedTextField(
@@ -2091,17 +2094,33 @@ fun CrmModuleDispatcher(
             label = { Text("Company GSTIN") },
             shape = RoundedCornerShape(12.dp),
             colors = fieldColors,
+            singleLine = true,
             modifier = Modifier.fillMaxWidth()
           )
-          OutlinedTextField(
-            value = gstSlabInput,
-            onValueChange = { gstSlabInput = it.filter { ch -> ch.isDigit() } },
-            label = { Text("Optional Passenger Transport GST % (0, 5, 12, or 18)") },
-            shape = RoundedCornerShape(12.dp),
-            colors = fieldColors,
-            modifier = Modifier.fillMaxWidth()
-          )
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            listOf("0", "5", "12", "18").forEach { rate ->
+              val selected = gstSlabInput == rate
+              FilterChip(
+                selected = selected,
+                onClick = { gstSlabInput = rate },
+                label = { Text("GST $rate%", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold) },
+                colors = FilterChipDefaults.filterChipColors(
+                  selectedContainerColor = SidebarActiveBlue,
+                  selectedLabelColor = Color.White,
+                  containerColor = Color(0xFFF0F6FF),
+                  labelColor = SidebarActiveBlue
+                ),
+                modifier = Modifier.fillMaxWidth()
+              )
+            }
+          }
+          Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
             Button(
               onClick = {
                 onSaveSettings(nameInput, gstinInput, gstSlabInput.toIntOrNull() ?: 0)

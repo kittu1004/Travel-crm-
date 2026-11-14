@@ -78,6 +78,7 @@ fun CrmDarkSidebar(
   driverCount: Int,
   onSelectSection: (CrmSection) -> Unit,
   modifier: Modifier = Modifier,
+  compact: Boolean = false,
 ) {
   val navItems = listOf(
     SidebarNavItem(CrmSection.DASHBOARD, Icons.Default.Explore, Color(0xFF38BDF8)),
@@ -195,7 +196,7 @@ fun CrmDarkSidebar(
       modifier = Modifier
         .fillMaxSize()
         .verticalScroll(rememberScrollState())
-        .padding(horizontal = 12.dp, vertical = 16.dp),
+        .padding(horizontal = if (compact) 6.dp else 12.dp, vertical = if (compact) 10.dp else 16.dp),
       verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
       navItems.forEachIndexed { index, item ->
@@ -203,18 +204,18 @@ fun CrmDarkSidebar(
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(if (compact) 9.dp else 11.dp))
             .then(
               if (isSelected) {
                 Modifier
                   .background(activeItemBrush)
-                  .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(11.dp))
+                  .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(if (compact) 9.dp else 11.dp))
               } else {
                 Modifier.background(Color.Transparent)
               }
             )
             .clickable { onSelectSection(item.section) }
-            .padding(horizontal = 12.dp, vertical = 11.dp)
+            .padding(horizontal = if (compact) 7.dp else 12.dp, vertical = if (compact) 8.dp else 11.dp)
             .testTag("nav_${item.section.name.lowercase()}"),
           verticalAlignment = Alignment.CenterVertically
         ) {
@@ -223,15 +224,16 @@ fun CrmDarkSidebar(
               imageVector = item.icon,
               contentDescription = item.section.title,
               tint = if (isSelected) Color.White else item.iconTint,
-              modifier = Modifier.size(19.dp)
+              modifier = Modifier.size(if (compact) 15.dp else 19.dp)
             )
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(if (compact) 6.dp else 12.dp))
           }
 
           Text(
             text = item.section.title,
             color = if (isSelected) Color.White else Color.White.copy(alpha = 0.92f),
-            fontSize = 13.5.sp,
+            fontSize = if (compact) 10.5.sp else 13.5.sp,
+            lineHeight = if (compact) 13.sp else 17.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -239,7 +241,7 @@ fun CrmDarkSidebar(
           )
 
           if (item.badgeCount != null && item.badgeCount > 0) {
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Surface(
               color = if (isSelected) Color.White.copy(alpha = 0.24f) else Color(0xFF7C3AED).copy(alpha = 0.55f),
               shape = RoundedCornerShape(6.dp)
@@ -247,9 +249,9 @@ fun CrmDarkSidebar(
               Text(
                 text = item.badgeCount.toString(),
                 color = Color.White,
-                fontSize = 11.sp,
+                fontSize = if (compact) 9.5.sp else 11.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                modifier = Modifier.padding(horizontal = if (compact) 5.dp else 7.dp, vertical = 2.dp)
               )
             }
           }
@@ -259,7 +261,7 @@ fun CrmDarkSidebar(
           HorizontalDivider(
             color = Color.White.copy(alpha = 0.11f),
             thickness = 0.8.dp,
-            modifier = Modifier.padding(horizontal = 6.dp)
+            modifier = Modifier.padding(horizontal = 4.dp)
           )
         }
       }

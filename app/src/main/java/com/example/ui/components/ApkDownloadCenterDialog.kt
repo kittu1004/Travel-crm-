@@ -286,24 +286,58 @@ fun EmbeddedWebPagePreviewScreen(
   val scope = rememberCoroutineScope()
   var statusToast by remember { mutableStateOf<String?>(null) }
   var webViewRef by remember { mutableStateOf<WebView?>(null) }
-  var activeQuickTab by remember { mutableStateOf("GST_TAX") }
+  var activeQuickTab by remember { mutableStateOf("BOOKING_HISTORY") }
+  var isDesktopChromeMode by remember { mutableStateOf(false) }
+
+  val bundledHtml = remember {
+    runCatching {
+      context.assets.open("travel-crm-website/index.html").bufferedReader().use { it.readText() }
+    }.getOrDefault("<html><body><h2>Unable to load website asset</h2></body></html>")
+  }
 
   LaunchedEffect(Unit) {
     LocalCrmWebServer.ensureStarted(context)
   }
 
   val quickSections = listOf(
-    "LOGIN" to "Login Page",
-    "DASHBOARD" to "Dashboard",
-    "GST_TAX" to "GST Select Tab",
     "BOOKING_HISTORY" to "Booking Form",
+    "GST_TAX" to "GST Select Tab",
+    "DASHBOARD" to "Dashboard",
     "INVOICES_BILLING" to "Invoice Form",
     "VEHICLES_MAINTENANCE" to "Vehicles Form",
     "DRIVER_ROSTER" to "Driver Form",
     "LEADS" to "Leads Form",
     "CUSTOMERS_ACCOUNTS" to "Customer Form",
-    "SYSTEM_SETTINGS" to "Settings & GST"
+    "SYSTEM_SETTINGS" to "Settings & GST",
+    "LOGIN" to "Login Page"
   )
+
+  val chromeAddressUrl = remember(activeQuickTab) {
+    val slug = activeQuickTab.lowercase().replace('_', '-')
+    "https://fleetcrm.travel/$slug"
+  }
+
+  fun applyViewportMode(wv: WebView?, desktop: Boolean) {
+    wv ?: return
+    val js = if (desktop) {
+      """
+        (function(){
+          var m = document.getElementById('crm-viewport-meta');
+          if(m){ m.setAttribute('content', 'width=1080, initial-scale=0.35, minimum-scale=0.25, maximum-scale=2.0, user-scalable=yes'); }
+          document.body.classList.add('desktop-webpage-mode');
+        })();
+      """.trimIndent()
+    } else {
+      """
+        (function(){
+          var m = document.getElementById('crm-viewport-meta');
+          if(m){ m.setAttribute('content', 'width=device-width, initial-scale=1.0'); }
+          document.body.classList.remove('desktop-webpage-mode');
+        })();
+      """.trimIndent()
+    }
+    wv.evaluateJavascript(js, null)
+  }
 
   fun jumpToWebsiteSection(sectionId: String) {
     activeQuickTab = sectionId
@@ -319,6 +353,7 @@ fun EmbeddedWebPagePreviewScreen(
             if(!acc['$mobileToUse']){ acc['$mobileToUse'] = {password:'1234'}; saveAccounts(acc); }
             if(!state.activeMobile){ completeMobileLogin('$mobileToUse'); }
             selectSection('$sectionId');
+            window.scrollTo(0, 0);
           }
         })();
       """.trimIndent()
@@ -326,109 +361,178 @@ fun EmbeddedWebPagePreviewScreen(
     }
   }
 
-  Column(modifier = Modifier.fillMaxSize().background(SidebarNavy)) {
-    // Top Website Preview Header Bar
+  Column(modifier = Modifier.fillMaxSize().background(Color(0xFFDEE1E6))) {
+    // 1. GOOGLE CHROME TAB STRIP BAR
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .background(SidebarNavy)
-        .padding(horizontal = 10.dp, vertical = 8.dp),
-      verticalAlignment = Alignment.CenterVertically,
+        .background(Color(0xFFDEE1E6))
+        .padding(start = 8.dp, end = 8.dp, top = 6.dp),
+      verticalAlignment = Alignment.Bottom,
       horizontalArrangement = Arrangement.SpaceBetween
     ) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
+      // Active Chrome Tab
+      Surface(
+        color = Color.White,
+        shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
         modifier = Modifier.weight(1f)
       ) {
-        Icon(
-          imageVector = Icons.Default.Language,
-          contentDescription = null,
-          tint = Color(0xFF38BDF8),
-          modifier = Modifier.size(20.dp)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Column {
-          Text(
-            text = "Live Web Page Preview (/travel-crm-website/)",
-            color = Color.White,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.ExtraBold
-          )
-          Text(
-            text = statusToast ?: "GST Select Tab + Full-Webpage Forms Enabled",
-            color = if (statusToast != null) Color(0xFF4ADE80) else Color(0xFF93C5FD),
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Bold
-          )
+        Row(
+          modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+          ) {
+            Icon(
+              imageVector = Icons.Default.Language,
+              contentDescription = null,
+              tint = SidebarActiveBlue,
+              modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = "Chrome — FleetCRM Travel Website",
+              color = TextPrimaryDark,
+              fontSize = 11.5.sp,
+              fontWeight = FontWeight.ExtraBold,
+              maxLines = 1
+            )
+          }
         }
       }
 
+      Spacer(modifier = Modifier.width(6.dp))
+
+      // Top-right Chrome Bar Actions: Open in External Chrome + Switch to Android App
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.padding(bottom = 4.dp)
       ) {
         Button(
-          onClick = {
-            LocalCrmWebServer.openInChrome(context)
-            statusToast = "Opening http://127.0.0.1:8888 in Chrome..."
-          },
+          onClick = { LocalCrmWebServer.openInChrome(context) },
           colors = ButtonDefaults.buttonColors(
             containerColor = SidebarActiveBlue,
             contentColor = Color.White
           ),
-          contentPadding = PaddingValues(horizontal = 9.dp, vertical = 6.dp),
-          shape = RoundedCornerShape(9.dp),
-          modifier = Modifier.testTag("open_in_chrome_button")
+          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+          shape = RoundedCornerShape(8.dp),
+          modifier = Modifier
+            .height(28.dp)
+            .testTag("open_in_chrome_button")
         ) {
-          Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(13.dp))
-          Spacer(modifier = Modifier.width(4.dp))
-          Text("Open in Chrome", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
-        }
-
-        Button(
-          onClick = {
-            scope.launch {
-              directDownloadWebsiteFolderToDownloads(context).fold(
-                onSuccess = { msg -> statusToast = msg },
-                onFailure = { onOpenDownloadDialog() }
-              )
-            }
-          },
-          colors = ButtonDefaults.buttonColors(
-            containerColor = NewBookingGreen,
-            contentColor = Color.White
-          ),
-          contentPadding = PaddingValues(horizontal = 9.dp, vertical = 6.dp),
-          shape = RoundedCornerShape(9.dp),
-          modifier = Modifier.testTag("top_bar_direct_download_zip_button")
-        ) {
-          Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(13.dp))
-          Spacer(modifier = Modifier.width(4.dp))
-          Text("ZIP", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+          Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(12.dp))
+          Spacer(modifier = Modifier.width(3.dp))
+          Text("Chrome", fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold)
         }
 
         Button(
           onClick = onSwitchToAndroidApp,
           colors = ButtonDefaults.buttonColors(
-            containerColor = Color.White,
-            contentColor = SidebarActiveBlue
+            containerColor = SidebarNavy,
+            contentColor = Color.White
           ),
-          contentPadding = PaddingValues(horizontal = 9.dp, vertical = 6.dp),
-          shape = RoundedCornerShape(9.dp),
-          modifier = Modifier.testTag("switch_to_android_app_button")
+          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+          shape = RoundedCornerShape(8.dp),
+          modifier = Modifier
+            .height(28.dp)
+            .testTag("switch_to_android_app_button")
         ) {
-          Text("App", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+          Text("App View", fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold)
         }
       }
     }
 
-    // Quick Section Jump Pills for inspecting all Website Sections & Expanded Forms
+    // 2. GOOGLE CHROME OMNIBOX / ADDRESS BAR
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .background(Color(0xFF102A83))
+        .background(Color.White)
         .padding(horizontal = 8.dp, vertical = 6.dp),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+      // Chrome Omnibox URL Pill
+      Surface(
+        color = Color(0xFFF1F3F4),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, Color(0xFFDADCE0)),
+        modifier = Modifier.weight(1f)
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(
+            text = "🔒",
+            fontSize = 11.sp
+          )
+          Spacer(modifier = Modifier.width(5.dp))
+          Text(
+            text = statusToast ?: chromeAddressUrl,
+            color = if (statusToast != null) KpiGreenIcon else TextPrimaryDark,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+          )
+        }
+      }
+
+      // Desktop Webpage / Mobile Fit Toggle inside Chrome Toolbar
+      OutlinedButton(
+        onClick = {
+          isDesktopChromeMode = !isDesktopChromeMode
+          applyViewportMode(webViewRef, isDesktopChromeMode)
+        },
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, if (isDesktopChromeMode) SidebarActiveBlue else Color(0xFFCBD5E1)),
+        modifier = Modifier.height(30.dp)
+      ) {
+        Text(
+          text = if (isDesktopChromeMode) "🖥 Desktop" else "📱 Full Width",
+          color = SidebarActiveBlue,
+          fontSize = 10.5.sp,
+          fontWeight = FontWeight.ExtraBold
+        )
+      }
+
+      // Direct ZIP Download Button inside Chrome Toolbar
+      Button(
+        onClick = {
+          scope.launch {
+            directDownloadWebsiteFolderToDownloads(context).fold(
+              onSuccess = { msg -> statusToast = msg },
+              onFailure = { onOpenDownloadDialog() }
+            )
+          }
+        },
+        colors = ButtonDefaults.buttonColors(
+          containerColor = NewBookingGreen,
+          contentColor = Color.White
+        ),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier
+          .height(30.dp)
+          .testTag("top_bar_direct_download_zip_button")
+      ) {
+        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(13.dp))
+        Spacer(modifier = Modifier.width(3.dp))
+        Text("ZIP", fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold)
+      }
+    }
+
+    // 3. CHROME BOOKMARKS BAR (1-Tap Jump to Any Website Section & Expanded Form)
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .background(Color(0xFFF8FAFC))
+        .border(BorderStroke(0.5.dp, Color(0xFFE2E8F0)))
+        .padding(horizontal = 8.dp, vertical = 5.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       androidx.compose.foundation.lazy.LazyRow(
@@ -439,21 +543,19 @@ fun EmbeddedWebPagePreviewScreen(
           val (secId, label) = quickSections[index]
           val isSelected = activeQuickTab == secId
           Surface(
-            color = if (isSelected) Color.White else Color(0xFF1E3A8A),
+            color = if (isSelected) SidebarActiveBlue else Color(0xFFECF3FF),
             shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
-            modifier = Modifier
-              .clip(RoundedCornerShape(8.dp))
-              .background(if (isSelected) Color.White else Color(0xFF1E3A8A))
+            border = BorderStroke(1.dp, if (isSelected) SidebarActiveBlue else Color(0xFFBFD6F6)),
+            modifier = Modifier.clip(RoundedCornerShape(8.dp))
           ) {
             TextButton(
               onClick = { jumpToWebsiteSection(secId) },
               contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-              modifier = Modifier.height(30.dp)
+              modifier = Modifier.height(28.dp)
             ) {
               Text(
                 text = label,
-                color = if (isSelected) SidebarActiveBlue else Color.White,
+                color = if (isSelected) Color.White else SidebarActiveBlue,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.ExtraBold
               )
@@ -463,8 +565,8 @@ fun EmbeddedWebPagePreviewScreen(
       }
     }
 
-    // Full-Screen Interactive WebView rendering /travel-crm-website/index.html
-    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+    // 4. CHROME WEB PAGE VIEWPORT (Instant loadDataWithBaseURL rendering)
+    Box(modifier = Modifier.weight(1f).fillMaxWidth().background(Color.White)) {
       AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { ctx ->
@@ -475,6 +577,8 @@ fun EmbeddedWebPagePreviewScreen(
             settings.allowContentAccess = true
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
+            settings.builtInZoomControls = true
+            settings.displayZoomControls = false
             webViewClient = object : WebViewClient() {
               override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
@@ -485,16 +589,22 @@ fun EmbeddedWebPagePreviewScreen(
                       var acc = getAccounts();
                       if(!acc['$mobileToUse']){ acc['$mobileToUse'] = {password:'1234'}; saveAccounts(acc); }
                       completeMobileLogin('$mobileToUse');
-                      selectSection('BOOKING_HISTORY');
+                      selectSection('$activeQuickTab');
                     }
                   })();
                 """.trimIndent()
                 view?.evaluateJavascript(initJs, null)
-                activeQuickTab = "BOOKING_HISTORY"
+                applyViewportMode(view, isDesktopChromeMode)
               }
             }
             webChromeClient = WebChromeClient()
-            loadUrl("file:///android_asset/travel-crm-website/index.html")
+            loadDataWithBaseURL(
+              "https://fleetcrm.travel/",
+              bundledHtml,
+              "text/html",
+              "UTF-8",
+              null
+            )
             webViewRef = this
           }
         }
@@ -742,20 +852,7 @@ fun ApkDownloadCenterDialog(
           ) {
             Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Open Web Page Preview in Chrome", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-          }
-
-          OutlinedButton(
-            onClick = { showWebsitePreview = true },
-            shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, SidebarActiveBlue),
-            modifier = Modifier
-              .fillMaxWidth()
-              .testTag("open_live_website_preview_button")
-          ) {
-            Icon(Icons.Default.Language, contentDescription = null, tint = SidebarActiveBlue, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Open In-App Web Page Preview", fontSize = 12.sp, color = SidebarActiveBlue, fontWeight = FontWeight.ExtraBold)
+            Text("Open Web Page in External Chrome", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
           }
         }
 
@@ -819,14 +916,4 @@ fun ApkDownloadCenterDialog(
       }
     }
   )
-
-  if (showWebsitePreview) {
-    WebsiteLivePreviewDialog(
-      onDismiss = { showWebsitePreview = false },
-      onDirectDownloadSuccess = { msg ->
-        directDownloadConfirmation = msg
-        onStatusMessage(msg)
-      }
-    )
-  }
 }

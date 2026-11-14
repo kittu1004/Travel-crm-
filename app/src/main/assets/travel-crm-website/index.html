@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta id="crm-viewport-meta" name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FleetCRM — Travel &amp; Fleet Management Website</title>
   <link rel="stylesheet" href="styles.css" />
   <style>
@@ -10,8 +10,9 @@
    FleetCRM Complete Web Application Stylesheet (styles.css)
    Matches the Android FleetCRM Royal-Blue, Cyan & Violet-Purple Theme
    - All typography is styled in BOLD across the entire website.
-   - Forms in all sections expand to full webpage size (100% width & height).
-   - Includes dedicated GST Select Tabs (0%, 5%, 12%, 18%) with live calculation.
+   - Left Sidebar is ALWAYS visible on the left; selecting any New Form keeps
+     the form on the RIGHT SIDE of the sidebar.
+   - In all forms, details entry tabs and input fields are placed SIDE BY SIDE.
    ========================================================================== */
 
 :root {
@@ -43,6 +44,17 @@
   --kpi-teal-bg: #F0FDFA;
   --kpi-purple-icon: #7C3AED;
   --kpi-purple-bg: #F5F3FF;
+  --sidebar-width: 190px;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --sidebar-width: 132px;
+  }
+}
+
+body.desktop-webpage-mode {
+  --sidebar-width: 225px;
 }
 
 * {
@@ -62,7 +74,7 @@ html, body {
 }
 
 /* ==========================================================================
-   AUTH SCREEN (MOBILE NUMBER + PASSWORD ONLY — EXPANDED WEBPAGE CONTAINER)
+   AUTH SCREEN (MOBILE NUMBER + PASSWORD ONLY — SIDE-BY-SIDE ENTRY FIELDS)
    ========================================================================== */
 .auth-wrapper {
   width: 100%;
@@ -76,7 +88,7 @@ html, body {
 
 .auth-wave-header {
   width: 100%;
-  height: 220px;
+  height: 180px;
   background: linear-gradient(135deg, #0052D4 0%, #0088F5 55%, #0EC3FF 100%);
   display: flex;
   flex-direction: column;
@@ -84,7 +96,7 @@ html, body {
   justify-content: center;
   position: relative;
   overflow: hidden;
-  padding-bottom: 24px;
+  padding-bottom: 20px;
 }
 
 .auth-wave-header::after {
@@ -93,29 +105,29 @@ html, body {
   bottom: -20px;
   left: 0;
   width: 100%;
-  height: 70px;
+  height: 64px;
   background: rgba(255, 255, 255, 0.14);
   border-radius: 50% 50% 0 0 / 100% 100% 0 0;
 }
 
 .auth-logo-box {
-  width: 64px;
-  height: 64px;
-  border-radius: 18px;
+  width: 54px;
+  height: 54px;
+  border-radius: 15px;
   background: #FFFFFF;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--primary-blue-dark);
-  font-size: 32px;
+  font-size: 28px;
   box-shadow: 0 8px 24px rgba(0, 40, 120, 0.25);
-  margin-bottom: 10px;
+  margin-bottom: 6px;
   z-index: 2;
 }
 
 .auth-brand-title {
   color: #FFFFFF;
-  font-size: 28px;
+  font-size: 24px;
   font-weight: 800 !important;
   letter-spacing: 0.4px;
   z-index: 2;
@@ -123,41 +135,48 @@ html, body {
 
 .auth-card {
   width: 96%;
-  max-width: 960px;
+  max-width: 100%;
   background: var(--card-surface);
   border: 1px solid var(--card-border);
-  border-radius: 24px;
-  padding: 28px;
-  margin-top: -36px;
+  border-radius: 20px;
+  padding: 20px;
+  margin-top: -28px;
   box-shadow: 0 12px 32px rgba(10, 50, 140, 0.12);
   z-index: 5;
 }
 
+/* Segmented Tabs — Always Side by Side */
 .segmented-tabs {
   display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
   background: #ECF3FF;
   border: 1px solid #CBD9F3;
   border-radius: 12px;
-  padding: 5px;
+  padding: 4px;
   gap: 6px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   width: 100%;
-  flex-wrap: wrap;
+  overflow-x: auto;
 }
 
 .segmented-tab-btn {
-  flex: 1;
-  min-width: 120px;
-  min-height: 44px;
-  padding: 8px 12px;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 8px;
   border: none;
   border-radius: 9px;
   background: transparent;
   color: var(--text-primary);
-  font-size: 13.5px;
+  font-size: 11.5px;
   font-weight: 800 !important;
   cursor: pointer;
   transition: all 0.2s ease;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .segmented-tab-btn.active {
@@ -167,28 +186,83 @@ html, body {
 }
 
 /* ==========================================================================
-   GST SELECT TABS (INTERACTIVE SLAB TABS IN FORMS & GST SECTION)
+   DETAILS ENTRY TABS BAR IN ALL FORMS (SIDE BY SIDE)
+   ========================================================================== */
+.form-entry-tabs-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(95px, 1fr));
+  gap: 6px;
+  background: #E8F1FF;
+  padding: 8px 10px;
+  border-bottom: 1px solid #BFD6F6;
+  width: 100%;
+}
+
+.form-entry-tab-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  border: 1.5px solid #BFD6F6;
+  background: #FFFFFF;
+  color: var(--primary-blue-dark);
+  font-size: 11px;
+  font-weight: 800 !important;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.form-entry-tab-pill:hover,
+.form-entry-tab-pill.active {
+  background: linear-gradient(135deg, #0052D4 0%, #0A66EE 60%, #06B6D4 100%);
+  color: #FFFFFF;
+  border-color: transparent;
+  box-shadow: 0 3px 10px rgba(10, 102, 238, 0.25);
+}
+
+.form-entry-tab-num {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   GST SELECT TABS (ALL 4 TABS ALWAYS SIDE BY SIDE IN ONE ROW)
    ========================================================================== */
 .gst-select-tabs-container {
   background: #ECF3FF;
   border: 1.5px solid #BFD6F6;
-  border-radius: 14px;
-  padding: 12px;
-  margin-bottom: 12px;
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 6px;
   width: 100%;
+  grid-column: 1 / -1;
 }
 
 .gst-select-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
 }
 
 .gst-select-title {
-  font-size: 13px;
+  font-size: 11.5px;
   color: var(--primary-blue-dark);
   font-weight: 800 !important;
 }
@@ -196,23 +270,24 @@ html, body {
 .gst-select-badge {
   background: var(--primary-blue);
   color: #FFFFFF;
-  font-size: 11px;
-  padding: 3px 9px;
-  border-radius: 7px;
+  font-size: 10.5px;
+  padding: 2px 8px;
+  border-radius: 6px;
 }
 
 .gst-tabs-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
 }
 
 .gst-tab-option {
   border: 1.5px solid #CBD9F3;
   background: #FFFFFF;
   color: var(--text-primary);
-  border-radius: 11px;
-  padding: 10px 8px;
+  border-radius: 9px;
+  padding: 7px 4px;
   text-align: center;
   cursor: pointer;
   transition: all 0.18s ease;
@@ -221,6 +296,7 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 2px;
+  min-width: 0;
 }
 
 .gst-tab-option:hover {
@@ -232,33 +308,46 @@ html, body {
   background: linear-gradient(135deg, #0052D4 0%, #0A66EE 55%, #7C3AED 100%);
   color: #FFFFFF;
   border-color: transparent;
-  box-shadow: 0 5px 14px rgba(10, 102, 238, 0.3);
+  box-shadow: 0 4px 12px rgba(10, 102, 238, 0.3);
 }
 
 .gst-tab-rate {
-  font-size: 15px;
+  font-size: 11.5px;
   font-weight: 800 !important;
+  white-space: nowrap;
 }
 
 .gst-tab-sub {
-  font-size: 10.5px;
-  opacity: 0.9;
+  font-size: 9px;
+  opacity: 0.92;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 /* ==========================================================================
-   FORM INPUTS & FULL-WEBPAGE GRID
+   FORM INPUTS & SIDE-BY-SIDE DETAILS ENTRY GRID
    ========================================================================== */
 .field-group {
-  margin-bottom: 14px;
+  margin-bottom: 2px;
   width: 100%;
+  min-width: 0;
+}
+
+.field-group.full-span {
+  grid-column: 1 / -1;
 }
 
 .field-label {
   display: block;
-  font-size: 12.5px;
+  font-size: 11px;
   color: var(--primary-blue);
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   font-weight: 800 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .input-box {
@@ -266,9 +355,9 @@ html, body {
   align-items: center;
   background: #F6F9FF;
   border: 1.5px solid #CBD9F3;
-  border-radius: 12px;
-  padding: 0 14px;
-  min-height: 50px;
+  border-radius: 10px;
+  padding: 0 9px;
+  min-height: 40px;
   width: 100%;
   transition: border-color 0.2s, background 0.2s;
 }
@@ -280,62 +369,59 @@ html, body {
 
 .input-prefix {
   color: var(--text-primary);
-  font-size: 14px;
-  margin-right: 6px;
+  font-size: 12.5px;
+  margin-right: 5px;
   white-space: nowrap;
 }
 
 .input-icon {
   color: var(--primary-blue);
-  margin-right: 10px;
-  font-size: 17px;
+  margin-right: 6px;
+  font-size: 14px;
+  flex-shrink: 0;
 }
 
 .input-box input,
 .input-box select,
 .input-box textarea {
   width: 100%;
+  min-width: 0;
   border: none;
   background: transparent;
   outline: none;
-  font-size: 14px;
+  font-size: 12px;
   color: var(--text-primary);
 }
 
 .primary-submit-btn {
   width: 100%;
-  height: 52px;
+  height: 46px;
   border: none;
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--primary-blue);
   color: #FFFFFF;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 800 !important;
   cursor: pointer;
   box-shadow: 0 6px 16px rgba(10, 102, 238, 0.28);
-  transition: transform 0.15s, background 0.2s;
-}
-
-.primary-submit-btn:hover {
-  background: var(--primary-blue-dark);
 }
 
 .text-link-btn {
   background: none;
   border: none;
   color: var(--primary-blue);
-  font-size: 13px;
+  font-size: 12px;
   cursor: pointer;
   float: right;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .alert-banner {
-  padding: 12px;
+  padding: 10px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: 12px;
   text-align: center;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
 .alert-banner.error {
@@ -351,27 +437,31 @@ html, body {
 }
 
 /* ==========================================================================
-   APP SHELL LAYOUT (SIDEBAR + FULL-WIDTH MAIN COMMAND CENTER)
+   APP SHELL LAYOUT (PERMANENT LEFT SIDEBAR + FORM ON RIGHT SIDE OF SIDEBAR)
    ========================================================================== */
 .crm-layout {
   display: flex;
+  flex-direction: row;
+  align-items: stretch;
   width: 100%;
   min-height: 100vh;
 }
 
 .crm-sidebar {
-  width: 255px;
+  width: var(--sidebar-width);
+  min-width: var(--sidebar-width);
+  max-width: var(--sidebar-width);
   background: linear-gradient(180deg, #091B5E 0%, #102A83 28%, #1E329A 55%, #392393 78%, #4A1382 100%);
   color: #FFFFFF;
   display: flex;
   flex-direction: column;
-  padding: 16px 12px;
+  padding: 10px 7px;
   position: sticky;
   top: 0;
   height: 100vh;
   overflow-y: auto;
-  z-index: 30;
-  box-shadow: 4px 0 24px rgba(9, 27, 94, 0.22);
+  z-index: 40;
+  box-shadow: 4px 0 20px rgba(9, 27, 94, 0.22);
   flex-shrink: 0;
 }
 
@@ -384,67 +474,69 @@ html, body {
 .sidebar-nav-item {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 11px 12px;
-  border-radius: 11px;
+  gap: 7px;
+  padding: 8px 8px;
+  border-radius: 10px;
   border: 1px solid transparent;
   background: transparent;
   color: rgba(255, 255, 255, 0.92);
-  font-size: 13.5px;
+  font-size: 11.5px;
   text-align: left;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.18s ease;
   width: 100%;
+  line-height: 1.25;
 }
 
 .sidebar-nav-item:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .sidebar-nav-item.active {
   background: linear-gradient(90deg, #24D3FF 0%, #0BA5EC 50%, #0284E8 100%);
   color: #FFFFFF;
-  border-color: rgba(255, 255, 255, 0.3);
-  box-shadow: 0 4px 14px rgba(11, 165, 236, 0.35);
+  border-color: rgba(255, 255, 255, 0.35);
+  box-shadow: 0 4px 12px rgba(11, 165, 236, 0.35);
 }
 
 .sidebar-nav-icon {
-  font-size: 18px;
-  width: 22px;
+  font-size: 15px;
+  width: 18px;
   text-align: center;
+  flex-shrink: 0;
 }
 
 .sidebar-badge {
   margin-left: auto;
-  background: rgba(124, 58, 237, 0.65);
+  background: rgba(124, 58, 237, 0.75);
   color: #FFFFFF;
-  font-size: 11px;
-  padding: 2px 7px;
+  font-size: 10px;
+  padding: 1px 6px;
   border-radius: 6px;
 }
 
 .sidebar-divider {
   height: 1px;
   background: rgba(255, 255, 255, 0.11);
-  margin: 2px 6px;
+  margin: 2px 4px;
 }
 
 .sidebar-watermark {
   margin-top: auto;
-  padding-top: 24px;
+  padding-top: 14px;
   text-align: center;
-  font-size: 46px;
+  font-size: 32px;
   opacity: 0.2;
   user-select: none;
 }
 
-/* Main Content Area — Full Webpage Width */
+/* Main Content Area — Always Placed Directly on the RIGHT SIDE of Sidebar */
 .crm-main {
   flex: 1;
-  width: 100%;
+  min-width: 0;
   position: relative;
   min-height: 100vh;
-  padding: 16px 20px 64px;
+  padding: 10px 10px 48px;
   background: linear-gradient(180deg, #F3F6FF 0%, #EAF1FF 52%, #F3EEFF 100%);
 }
 
@@ -454,10 +546,10 @@ html, body {
   top: 0;
   left: 0;
   right: 0;
-  height: 165px;
+  height: 140px;
   background: linear-gradient(90deg, #0A1D66 0%, #0058DF 28%, #0B8CF5 55%, #7C3AED 82%, #A855F7 100%);
-  border-bottom-left-radius: 28px;
-  border-bottom-right-radius: 28px;
+  border-bottom-left-radius: 22px;
+  border-bottom-right-radius: 22px;
   z-index: 0;
   box-shadow: 0 8px 24px rgba(12, 56, 170, 0.18);
 }
@@ -475,38 +567,40 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
   width: 100%;
+  gap: 8px;
 }
 
 .blue-drawer-btn {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.45);
   background: linear-gradient(135deg, #0058DF 0%, #0A66EE 55%, #0EA5E9 100%);
   color: #FFFFFF;
-  font-size: 22px;
+  font-size: 18px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   box-shadow: 0 4px 12px rgba(0, 88, 223, 0.3);
+  flex-shrink: 0;
 }
 
 .dashboard-main-title {
-  font-size: 24px;
+  font-size: 17px;
   font-weight: 800 !important;
   color: var(--text-primary);
 }
 
-/* Module Section Header (Back Arrow + White Title + White Primary Button with Royal Blue Text) */
+/* Module Section Header */
 .module-header-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 18px;
+  gap: 8px;
+  margin-bottom: 10px;
   flex-wrap: wrap;
   width: 100%;
 }
@@ -514,26 +608,27 @@ html, body {
 .module-header-left {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 
 .back-white-btn {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
   background: #FFFFFF;
   border: 1px solid rgba(255, 255, 255, 0.7);
   color: var(--text-primary);
-  font-size: 18px;
+  font-size: 15px;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+  flex-shrink: 0;
 }
 
 .module-header-title {
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 800 !important;
   color: #FFFFFF;
 }
@@ -543,13 +638,13 @@ html, body {
   background: #FFFFFF;
   color: var(--primary-blue);
   border: 1px solid rgba(255, 255, 255, 0.65);
-  border-radius: 12px;
-  padding: 10px 16px;
-  font-size: 13px;
+  border-radius: 10px;
+  padding: 7px 11px;
+  font-size: 11.5px;
   font-weight: 800 !important;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
   box-shadow: 0 4px 12px rgba(10, 35, 110, 0.18);
   transition: transform 0.15s ease;
@@ -560,34 +655,29 @@ html, body {
 }
 
 /* ==========================================================================
-   DASHBOARD OVERVIEW KPI CARDS (VIBRANT GRADIENT WAVE CARDS)
+   DASHBOARD OVERVIEW KPI CARDS (SIDE BY SIDE MULTI-COLUMN GRID)
    ========================================================================== */
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px;
-  margin-bottom: 22px;
+  grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
   width: 100%;
 }
 
 .kpi-wave-card {
   position: relative;
-  border-radius: 18px;
-  padding: 15px;
+  border-radius: 14px;
+  padding: 11px;
   color: #FFFFFF;
-  min-height: 128px;
+  min-height: 104px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   overflow: hidden;
   cursor: pointer;
   border: 1px solid rgba(255, 255, 255, 0.25);
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
-  transition: transform 0.15s ease;
-}
-
-.kpi-wave-card:hover {
-  transform: translateY(-2px);
+  box-shadow: 0 5px 14px rgba(15, 23, 42, 0.12);
 }
 
 .kpi-wave-card::after {
@@ -595,8 +685,8 @@ html, body {
   position: absolute;
   right: -20px;
   bottom: -24px;
-  width: 140px;
-  height: 90px;
+  width: 110px;
+  height: 75px;
   background: rgba(255, 255, 255, 0.16);
   border-radius: 50%;
   pointer-events: none;
@@ -606,147 +696,149 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px;
 }
 
 .kpi-card-title {
-  font-size: 11px;
-  letter-spacing: 0.5px;
+  font-size: 9.5px;
+  letter-spacing: 0.3px;
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.94);
 }
 
 .kpi-icon-badge {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
   background: rgba(255, 255, 255, 0.92);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
+  font-size: 12px;
+  flex-shrink: 0;
 }
 
 .kpi-card-value {
-  font-size: 24px;
+  font-size: 17px;
   font-weight: 800 !important;
-  margin: 6px 0;
+  margin: 4px 0;
 }
 
 .kpi-card-bottom {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px;
 }
 
 .kpi-subtext {
-  font-size: 11px;
+  font-size: 9.5px;
   color: rgba(255, 255, 255, 0.9);
 }
 
 .kpi-pill {
   background: rgba(255, 255, 255, 0.24);
   border: 1px solid rgba(255, 255, 255, 0.5);
-  border-radius: 7px;
-  padding: 3px 8px;
-  font-size: 10px;
+  border-radius: 6px;
+  padding: 2px 5px;
+  font-size: 8.5px;
   color: #FFFFFF;
   white-space: nowrap;
 }
 
 /* ==========================================================================
-   WHITE MODULE & HISTORY CARDS (18DP ROUNDED, ICY-BLUE SUMMARY BOX)
+   WHITE MODULE & HISTORY CARDS
    ========================================================================== */
 .crm-white-card {
   width: 100%;
   background: var(--card-surface);
   border: 1px solid var(--card-border);
-  border-radius: 18px;
-  padding: 18px;
+  border-radius: 16px;
+  padding: 12px;
   box-shadow: 0 4px 14px rgba(15, 45, 110, 0.06);
-  margin-bottom: 14px;
+  margin-bottom: 10px;
 }
 
 .card-header-line {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: 8px;
+  margin-bottom: 8px;
   flex-wrap: wrap;
 }
 
 .card-title-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .blue-icon-tile {
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
   background: var(--primary-blue);
   color: #FFFFFF;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 19px;
+  font-size: 16px;
   flex-shrink: 0;
 }
 
 .card-main-heading {
-  font-size: 15.5px;
+  font-size: 13.5px;
   color: var(--text-primary);
 }
 
 .card-route-sub {
-  font-size: 13px;
+  font-size: 11.5px;
   color: #1E3A8A;
 }
 
 .meta-info-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 8px 0 10px;
-  font-size: 12.5px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 6px;
+  margin: 6px 0 8px;
+  font-size: 11.5px;
   color: var(--text-primary);
 }
 
 .meta-info-item span.icon {
   color: var(--primary-blue);
-  margin-right: 6px;
+  margin-right: 4px;
 }
 
 .icy-summary-box {
   background: var(--summary-ice);
-  border-radius: 12px;
-  padding: 12px 14px;
-  margin-bottom: 12px;
+  border-radius: 10px;
+  padding: 9px 11px;
+  margin-bottom: 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
+  grid-column: 1 / -1;
 }
 
 .icy-total-text {
-  font-size: 16px;
+  font-size: 14px;
   color: var(--text-primary);
 }
 
 .icy-breakdown-text {
-  font-size: 12px;
+  font-size: 11px;
   color: #1E3A8A;
 }
 
 .status-badge {
-  padding: 4px 10px;
-  border-radius: 8px;
-  font-size: 11.5px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  font-size: 10.5px;
   display: inline-block;
 }
 
@@ -758,7 +850,7 @@ html, body {
 .card-actions-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
@@ -766,39 +858,39 @@ html, body {
   background: var(--primary-blue);
   color: #FFFFFF;
   border: none;
-  border-radius: 10px;
-  padding: 8px 14px;
-  font-size: 12px;
+  border-radius: 9px;
+  padding: 7px 11px;
+  font-size: 11.5px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .btn-green-filled {
   background: var(--kpi-green-icon);
   color: #FFFFFF;
   border: none;
-  border-radius: 10px;
-  padding: 8px 14px;
-  font-size: 12px;
+  border-radius: 9px;
+  padding: 7px 11px;
+  font-size: 11.5px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .btn-outlined {
   background: #FFFFFF;
   color: var(--text-primary);
   border: 1px solid #BFD6F6;
-  border-radius: 10px;
-  padding: 7px 12px;
-  font-size: 12px;
+  border-radius: 9px;
+  padding: 6px 10px;
+  font-size: 11.5px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .btn-outlined.danger {
@@ -810,17 +902,17 @@ html, body {
 .filter-pills-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 12px 0 16px;
+  gap: 6px;
+  margin: 10px 0 12px;
 }
 
 .category-pill {
-  padding: 7px 12px;
-  border-radius: 9px;
+  padding: 6px 10px;
+  border-radius: 8px;
   border: 1px solid var(--card-border);
   background: #F3F7FF;
   color: var(--primary-blue);
-  font-size: 12px;
+  font-size: 11px;
   cursor: pointer;
 }
 
@@ -830,12 +922,15 @@ html, body {
 }
 
 /* ==========================================================================
-   FULL-WEBPAGE EXPANDED FORMS (MODAL & INLINE FULL-WEBPAGE SIZE)
+   FORMS ON THE RIGHT SIDE OF SIDEBAR & SIDE-BY-SIDE DETAILS ENTRY TABS
    ========================================================================== */
 .modal-backdrop {
   position: fixed;
-  inset: 0;
-  background: rgba(9, 20, 56, 0.72);
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: var(--sidebar-width);
+  background: rgba(9, 20, 56, 0.65);
   display: none;
   align-items: stretch;
   justify-content: stretch;
@@ -848,8 +943,8 @@ html, body {
 }
 
 .crm-form-modal {
-  width: 100vw;
-  max-width: 100vw;
+  width: 100%;
+  max-width: 100%;
   height: 100vh;
   max-height: 100vh;
   background: linear-gradient(180deg, #F3F6FF 0%, #EAF1FF 60%, #F3EEFF 100%);
@@ -862,64 +957,89 @@ html, body {
 .inline-webpage-form-card {
   width: 100%;
   background: linear-gradient(180deg, #F3F6FF 0%, #EAF1FF 60%, #F3EEFF 100%);
-  border: 1.5px solid #BFD6F6;
-  border-radius: 20px;
+  border: 2px solid #93C5FD;
+  border-radius: 16px;
   overflow: hidden;
-  margin-bottom: 20px;
-  box-shadow: 0 10px 28px rgba(10, 45, 130, 0.12);
+  margin-bottom: 14px;
+  box-shadow: 0 8px 24px rgba(10, 45, 130, 0.12);
 }
 
 .modal-wave-header {
   background: linear-gradient(90deg, #0A1D66 0%, #0058DF 35%, #0B8CF5 68%, #7C3AED 100%);
-  padding: 18px 22px;
+  padding: 11px 14px;
   color: #FFFFFF;
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: 100%;
+  gap: 8px;
 }
 
 .modal-badge-pill {
   display: inline-block;
   background: rgba(14, 165, 233, 0.35);
   border: 1px solid rgba(255, 255, 255, 0.5);
-  border-radius: 8px;
-  padding: 3px 10px;
-  font-size: 10.5px;
-  letter-spacing: 0.7px;
-  margin-bottom: 5px;
+  border-radius: 7px;
+  padding: 2px 8px;
+  font-size: 9.5px;
+  letter-spacing: 0.5px;
+  margin-bottom: 3px;
 }
 
 .modal-title {
-  font-size: 21px;
+  font-size: 15.5px;
   font-weight: 800 !important;
 }
 
 .modal-body-scroll {
-  padding: 18px 20px;
+  padding: 10px;
   overflow-y: auto;
   flex: 1;
   width: 100%;
+}
+
+/* Side-by-Side Step Cards Grid */
+.steps-side-by-side-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  align-items: start;
+}
+
+@media (max-width: 560px) {
+  body:not(.desktop-webpage-mode) .steps-side-by-side-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .step-card {
   width: 100%;
   background: #FFFFFF;
   border: 1px solid #D5E2F9;
-  border-radius: 18px;
+  border-radius: 14px;
   overflow: hidden;
-  margin-bottom: 16px;
+  margin-bottom: 10px;
   box-shadow: 0 3px 10px rgba(15, 40, 105, 0.05);
 }
 
+.steps-side-by-side-grid .step-card {
+  margin-bottom: 0;
+}
+
+.step-card.full-width-step {
+  grid-column: 1 / -1;
+}
+
 .step-banner {
-  padding: 12px 16px;
+  padding: 8px 11px;
   color: #FFFFFF;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   background: linear-gradient(90deg, #0052D4 0%, #0A66EE 55%, #06B6D4 100%);
   width: 100%;
+  font-size: 12px;
 }
 
 .step-banner.purple {
@@ -927,68 +1047,70 @@ html, body {
 }
 
 .step-number-circle {
-  width: 26px;
-  height: 26px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   background: #FFFFFF;
   color: var(--primary-blue-dark);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: 11px;
   flex-shrink: 0;
 }
 
+/* Details Entry Fields Inside Every Form — ALWAYS Side by Side (2 or 3 Columns) */
 .step-card-body {
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  padding: 10px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
   width: 100%;
+  align-items: start;
 }
 
+body.desktop-webpage-mode .step-card-body {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (min-width: 920px) {
+  .step-card-body {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Form Action Buttons — Side by Side */
 .modal-footer-bar {
-  padding: 14px 20px;
+  padding: 10px 12px;
   background: #FFFFFF;
   border-top: 1px solid var(--card-border);
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: center;
   gap: 8px;
   width: 100%;
 }
 
 .btn-save-green {
-  width: 100%;
-  height: 48px;
+  flex: 2;
+  height: 42px;
   background: var(--kpi-green-icon);
   color: #FFFFFF;
   border: none;
-  border-radius: 12px;
-  font-size: 14.5px;
+  border-radius: 10px;
+  font-size: 13px;
   cursor: pointer;
 }
 
 .btn-cancel-outline {
-  width: 100%;
-  height: 44px;
+  flex: 1;
+  height: 42px;
   background: #FFFFFF;
   color: var(--text-primary);
   border: 1px solid #CBD9F3;
-  border-radius: 12px;
-  font-size: 13.5px;
+  border-radius: 10px;
+  font-size: 12.5px;
   cursor: pointer;
-}
-
-/* Responsive Mobile Drawer */
-@media (max-width: 900px) {
-  .crm-sidebar {
-    position: fixed;
-    left: -270px;
-    transition: left 0.25s ease;
-  }
-  .crm-sidebar.open {
-    left: 0;
-  }
 }
 
 /* Print / Invoice PDF Styling */
@@ -1002,7 +1124,7 @@ html, body {
   }
 }
 
-  </style>
+</style>
 </head>
 <body>
   <!-- ====================================================================
@@ -1101,11 +1223,12 @@ html, body {
 /* ==========================================================================
    FleetCRM Complete Web Application Logic (app.js)
    - Only Mobile Number + Password Login & Registration (No Email Login)
+   - Left Sidebar is ALWAYS visible on the left; selecting any New Form keeps
+     the form on the RIGHT SIDE of the sidebar
+   - In all forms, Details Entry Tabs and input fields are placed SIDE BY SIDE
    - Dedicated GST Select Tabs (0% No GST, 5% GST, 12% GST, 18% GST) with live
      CGST + SGST + Grand Total calculation
-   - Expanded Full-Webpage Forms across all sections (100% webpage width)
    - Next Service Note placed at the very end of the Vehicle Form
-   - Instant Printable Tax Invoice PDF & Financial Reports
    ========================================================================== */
 
 const STORAGE_KEYS = {
@@ -1122,7 +1245,7 @@ const SECTIONS = [
   { id: 'GST_TAX', title: 'GST Select & Tax Details', icon: '&#37;', tint: '#2DD4BF' },
   { id: 'VEHICLES_MAINTENANCE', title: 'Vehicles Maintenance', icon: '&#128663;', tint: '#FACC15' },
   { id: 'DRIVER_ROSTER', title: 'Driver Roster', icon: '&#129706;', tint: '#F472B6' },
-  { id: 'TRIP_EXPENSES', title: 'Trip Details and Trip Expenses', icon: '&#8645;', tint: '#FB7185' },
+  { id: 'TRIP_EXPENSES', title: 'Trip Details & Expenses', icon: '&#8645;', tint: '#FB7185' },
   { id: 'CUSTOMERS_ACCOUNTS', title: 'Customer Data', icon: '&#128101;', tint: '#38BDF8' },
   { id: 'USER_ROLES', title: 'User Accounts & Roles', icon: '&#128272;', tint: '#C4B5FD' },
   { id: 'REPORTS_EXPORT', title: 'Reports & Export', icon: '&#128202;', tint: '#4ADE80' },
@@ -1155,6 +1278,10 @@ let state = {
   selectedVehicleTab: 0, // 0 = Vehicles & Documents, 1 = Vehicle Maintenance
   selectedGstFilterTab: 'ALL', // 'ALL', '0', '5', '12', '18'
   activeFormGstRate: 5,
+  editingBookingId: null,
+  editingVehicleId: null,
+  editingDriverId: null,
+  editingCustomerId: null,
   bookings: [],
   drivers: [],
   vehicles: [],
@@ -1184,8 +1311,21 @@ function normalizeMobile(raw) {
   return String(raw || '').replace(/\D/g, '').slice(-10);
 }
 
+function focusStepSection(stepElementId, tabBtn) {
+  if (tabBtn && tabBtn.parentElement) {
+    Array.from(tabBtn.parentElement.children).forEach(c => c.classList.remove('active'));
+    tabBtn.classList.add('active');
+  }
+  const el = document.getElementById(stepElementId);
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const firstInput = el.querySelector('input, select, textarea');
+    if (firstInput) firstInput.focus();
+  }
+}
+
 /* ==========================================================================
-   GST SELECT TAB COMPONENT (USED IN BOOKINGS, INVOICES, GST & SETTINGS)
+   GST SELECT TAB COMPONENT (ALL 4 TABS SIDE BY SIDE)
    ========================================================================== */
 function renderGstSelectTabsHtml(currentRate, onSelectFnName) {
   const numericRate = Number(currentRate) || 0;
@@ -1202,7 +1342,7 @@ function renderGstSelectTabsHtml(currentRate, onSelectFnName) {
   return `
     <div class="gst-select-tabs-container">
       <div class="gst-select-header">
-        <span class="gst-select-title">&#37; GST SELECT TAB (Choose Applicable Tax Slab)</span>
+        <span class="gst-select-title">&#37; GST SELECT TAB (Side-by-Side Tax Slabs)</span>
         <span class="gst-select-badge" id="active-gst-badge">Selected: ${numericRate}% GST</span>
       </div>
       <div class="gst-tabs-grid">
@@ -1413,17 +1553,32 @@ function hideStatusBanner() {
 }
 
 function toggleMobileSidebar() {
-  document.getElementById('crm-sidebar').classList.toggle('open');
+  const sb = document.getElementById('crm-sidebar');
+  if (sb) sb.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function selectSection(sectionId) {
   state.selectedSection = sectionId;
-  document.getElementById('crm-sidebar').classList.remove('open');
+  closeModal();
   renderApp();
 }
 
+function resetEditingStateAndFocusForm() {
+  state.editingBookingId = null;
+  state.editingVehicleId = null;
+  state.editingDriverId = null;
+  state.editingCustomerId = null;
+  renderApp();
+  const formCard = document.querySelector('.inline-webpage-form-card');
+  if (formCard) {
+    formCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const firstInput = formCard.querySelector('input');
+    if (firstInput) firstInput.focus();
+  }
+}
+
 /* ==========================================================================
-   MAIN RENDERING ENGINE
+   MAIN RENDERING ENGINE (SIDEBAR ON LEFT + ACTIVE FORM ON RIGHT SIDE)
    ========================================================================== */
 function renderApp() {
   renderSidebar();
@@ -1523,12 +1678,12 @@ function renderDashboardSection() {
   const netProfit = totalRevenue - totalExpenses - totalGst;
 
   const kpis = [
-    { title: 'TOTAL BOOKINGS', value: valid.length, sub: 'Saved bookings', badge: 'View History →', section: 'BOOKING_HISTORY', grad: 'linear-gradient(135deg,#0058DF,#008BF8,#0EA5E9)', icon: '&#128197;' },
-    { title: "TODAY'S TRIPS", value: todaysTrips, sub: today, badge: 'View Trips →', section: 'BOOKING_HISTORY', grad: 'linear-gradient(135deg,#0284C7,#06B6D4,#22D3EE)', icon: '&#128663;' },
+    { title: 'TOTAL BOOKINGS', value: valid.length, sub: 'Saved bookings', badge: 'Open →', section: 'BOOKING_HISTORY', grad: 'linear-gradient(135deg,#0058DF,#008BF8,#0EA5E9)', icon: '&#128197;' },
+    { title: "TODAY'S TRIPS", value: todaysTrips, sub: today, badge: 'Trips →', section: 'BOOKING_HISTORY', grad: 'linear-gradient(135deg,#0284C7,#06B6D4,#22D3EE)', icon: '&#128663;' },
     { title: 'GROSS REVENUE', value: formatInr(totalRevenue), sub: 'Total billed', badge: 'Invoices →', section: 'INVOICES_BILLING', grad: 'linear-gradient(135deg,#0D9B5C,#10B981,#34D399)', icon: '&#128176;' },
-    { title: 'REALIZED (PAID)', value: formatInr(realizedRevenue), sub: 'Collected inflows', badge: 'View Paid →', section: 'INVOICES_BILLING', grad: 'linear-gradient(135deg,#0891B2,#06B6D4,#2DD4BF)', icon: '&#9989;' },
+    { title: 'REALIZED (PAID)', value: formatInr(realizedRevenue), sub: 'Collected inflows', badge: 'Paid →', section: 'INVOICES_BILLING', grad: 'linear-gradient(135deg,#0891B2,#06B6D4,#2DD4BF)', icon: '&#9989;' },
     { title: 'PENDING DUES', value: formatInr(pendingRevenue), sub: 'Receivables', badge: 'Collect →', section: 'CUSTOMERS_ACCOUNTS', grad: 'linear-gradient(135deg,#E11D48,#F43F5E,#FB7185)', icon: '&#9203;' },
-    { title: 'GST COLLECTED', value: formatInr(totalGst), sub: 'Tax ledger (' + (state.settings.defaultGstPercent || 0) + '% Slab)', badge: 'GST Select →', section: 'GST_TAX', grad: 'linear-gradient(135deg,#6D28D9,#7C3AED,#A855F7)', icon: '&#37;' },
+    { title: 'GST COLLECTED', value: formatInr(totalGst), sub: 'Tax (' + (state.settings.defaultGstPercent || 0) + '% Slab)', badge: 'GST Tab →', section: 'GST_TAX', grad: 'linear-gradient(135deg,#6D28D9,#7C3AED,#A855F7)', icon: '&#37;' },
     { title: 'TRIP & FLEET EXPENSES', value: formatInr(totalExpenses), sub: 'Fuel, toll & service', badge: 'Expenses →', section: 'TRIP_EXPENSES', grad: 'linear-gradient(135deg,#EA580C,#F97316,#FBBF24)', icon: '&#9981;' },
     { title: 'NET OPERATING PROFIT', value: formatInr(netProfit), sub: 'After expenses & GST', badge: 'Reports →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#2563EB,#3B82F6,#60A5FA)', icon: '&#128200;' },
     { title: 'FLEET VEHICLES', value: state.vehicles.length, sub: 'Registered vehicles', badge: 'Fleet →', section: 'VEHICLES_MAINTENANCE', grad: 'linear-gradient(135deg,#4F46E5,#6366F1,#818CF8)', icon: '&#128661;' },
@@ -1566,17 +1721,17 @@ function renderDashboardSection() {
   });
 
   const recentRows = filteredBookings.length === 0
-    ? `<div style="padding:18px; text-align:center; color:var(--text-secondary);">No saved transactions in "${state.selectedInflowCategory}" yet.</div>`
+    ? `<div style="padding:14px; text-align:center; color:var(--text-secondary);">No saved transactions in "${state.selectedInflowCategory}" yet.</div>`
     : filteredBookings.slice(0, 6).map(b => `
-        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--card-border);">
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--card-border);">
           <div>
-            <div style="font-size:14px; color:var(--text-primary);">${b.customerName} • ${b.vehicleCategory}</div>
-            <div style="font-size:12px; color:var(--text-secondary);">${b.pickupLocation} → ${b.dropLocation} (${b.paymentChannel})</div>
+            <div style="font-size:13px; color:var(--text-primary);">${b.customerName} • ${b.vehicleCategory}</div>
+            <div style="font-size:11px; color:var(--text-secondary);">${b.pickupLocation} → ${b.dropLocation} (${b.paymentChannel})</div>
           </div>
-          <div style="display:flex; align-items:center; gap:10px;">
+          <div style="display:flex; align-items:center; gap:8px;">
             <div style="text-align:right;">
-              <div style="font-size:14px;">${formatInr(b.totalAmount)}</div>
-              <div style="font-size:11px; color:var(--text-secondary);">GST (${b.gstPercent || 0}%): ${formatInr(b.gstAmount)}</div>
+              <div style="font-size:13px;">${formatInr(b.totalAmount)}</div>
+              <div style="font-size:10.5px; color:var(--text-secondary);">GST (${b.gstPercent || 0}%): ${formatInr(b.gstAmount)}</div>
             </div>
             <span class="status-badge ${b.paymentStatus === 'Paid' ? 'green' : 'amber'}" style="cursor:pointer;" onclick="toggleBookingPayment('${b.id}')">${b.paymentStatus}</span>
           </div>
@@ -1588,7 +1743,7 @@ function renderDashboardSection() {
     <div class="crm-white-card">
       <div class="card-header-line">
         <div class="card-main-heading">Revenue Details &amp; Cashflow Performance</div>
-        <button class="btn-blue-filled" onclick="openBookingModal()">&#43; New Booking (Full Webpage Form)</button>
+        <button class="btn-blue-filled" onclick="openBookingModal()">&#43; New Booking (Right Side Form)</button>
       </div>
       <div class="filter-pills-row">${pillsHtml}</div>
       <div>${recentRows}</div>
@@ -1602,10 +1757,12 @@ function setInflowCategory(cat) {
 }
 
 /* ==========================================================================
-   2. BOOKING HISTORY, INVOICES & GST SELECT TAB SECTION (WITH FULL WEBPAGE FORMS)
+   2. BOOKING HISTORY, INVOICES & GST SELECT TAB SECTION (RIGHT OF SIDEBAR + SIDE-BY-SIDE TABS)
    ========================================================================== */
 function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix = 'bk') {
-  const title = existing.id ? 'Edit Booking Form' : (isInvoiceForm ? 'Generate New Invoice Form (Expanded Webpage Size)' : 'New Booking Form (Expanded Webpage Size)');
+  const title = existing.id
+    ? 'Edit Booking Form (Right of Sidebar • Side-by-Side Entry Tabs)'
+    : (isInvoiceForm ? 'Generate New Invoice Form (Side-by-Side Details Entry Tabs)' : 'New Booking Form (Side-by-Side Details Entry Tabs)');
   const badge = isInvoiceForm ? 'TAX INVOICE ENTRY FORM' : 'BOOKING ENTRY FORM';
   const currentRate = existing.gstPercent !== undefined ? Number(existing.gstPercent) : state.activeFormGstRate;
   const initBase = Number(existing.baseAmount) || 0;
@@ -1615,155 +1772,173 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
   const initTotal = initBase + initToll + initParking + initGst;
 
   return `
-    <div class="inline-webpage-form-card">
+    <div class="inline-webpage-form-card" id="${prefix}-form-root">
       <div class="modal-wave-header">
         <div>
           <div class="modal-badge-pill">${badge}</div>
           <div class="modal-title">${title}</div>
         </div>
-        ${prefix === 'modal_bk' ? `<button type="button" class="back-white-btn" onclick="closeModal()">&#10005;</button>` : ''}
+        ${existing.id ? `<button type="button" class="module-primary-action-btn" onclick="resetEditingStateAndFocusForm()">&#43; New Blank Form</button>` : ''}
       </div>
+
+      <!-- SIDE-BY-SIDE DETAILS ENTRY TABS BAR -->
+      <div class="form-entry-tabs-row">
+        <button type="button" class="form-entry-tab-pill active" onclick="focusStepSection('${prefix}-step-1', this)">
+          <span class="form-entry-tab-num">1</span><span>Customer Details</span>
+        </button>
+        <button type="button" class="form-entry-tab-pill" onclick="focusStepSection('${prefix}-step-2', this)">
+          <span class="form-entry-tab-num">2</span><span>Pickup &amp; Drop</span>
+        </button>
+        <button type="button" class="form-entry-tab-pill" onclick="focusStepSection('${prefix}-step-3', this)">
+          <span class="form-entry-tab-num">3</span><span>Vehicle &amp; Driver</span>
+        </button>
+        <button type="button" class="form-entry-tab-pill" onclick="focusStepSection('${prefix}-step-4', this)">
+          <span class="form-entry-tab-num">4</span><span>Tariff &amp; GST Select</span>
+        </button>
+      </div>
+
       <form onsubmit="submitBookingForm(event, '${existing.id || ''}', '${prefix}')">
         <div class="modal-body-scroll">
-          <!-- Step 1 -->
-          <div class="step-card">
-            <div class="step-banner">
-              <span class="step-number-circle">1</span>
-              <span>Customer Name &amp; Company Name</span>
-            </div>
-            <div class="step-card-body">
-              <div class="field-group">
-                <label class="field-label">Customer Name</label>
-                <div class="input-box"><span class="input-icon">&#128100;</span><input type="text" id="${prefix}-customer" placeholder="Customer Name" value="${existing.customerName || ''}" required /></div>
+          <div class="steps-side-by-side-grid">
+            <!-- Step 1: Customer Name, Company Name & Contact Mobile Side-by-Side -->
+            <div class="step-card" id="${prefix}-step-1">
+              <div class="step-banner">
+                <span class="step-number-circle">1</span>
+                <span>Customer Name &amp; Company Details</span>
               </div>
-              <div class="field-group">
-                <label class="field-label">Company Name</label>
-                <div class="input-box"><span class="input-icon">&#127970;</span><input type="text" id="${prefix}-company" placeholder="Company Name" value="${existing.companyName || ''}" /></div>
-              </div>
-              <div class="field-group">
-                <label class="field-label">Contact Mobile</label>
-                <div class="input-box"><span class="input-icon">&#128222;</span><input type="tel" id="${prefix}-phone" placeholder="Contact Mobile" value="${existing.customerPhone || ''}" required /></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Step 2 -->
-          <div class="step-card">
-            <div class="step-banner purple">
-              <span class="step-number-circle">2</span>
-              <span>Pickup &amp; Drop Details</span>
-            </div>
-            <div class="step-card-body">
-              <div class="field-group">
-                <label class="field-label">Date (DD-MM-YYYY)</label>
-                <div class="input-box"><span class="input-icon">&#128197;</span><input type="text" id="${prefix}-date" placeholder="DD-MM-YYYY" value="${existing.tripDate || todayDdMmYyyy()}" required /></div>
-              </div>
-              <div class="field-group">
-                <label class="field-label">Pickup Location / Terminal / Hotel</label>
-                <div class="input-box"><span class="input-icon">&#128205;</span><input type="text" id="${prefix}-pickup" placeholder="Pickup Location / Terminal / Hotel" value="${existing.pickupLocation || ''}" required /></div>
-              </div>
-              <div class="field-group">
-                <label class="field-label">Drop Location / Destination</label>
-                <div class="input-box"><span class="input-icon">&#127937;</span><input type="text" id="${prefix}-drop" placeholder="Drop Location / Destination" value="${existing.dropLocation || ''}" required /></div>
-              </div>
-              <div class="field-group">
-                <label class="field-label">Trip Distance (KM)</label>
-                <div class="input-box"><span class="input-icon">&#128739;</span><input type="number" id="${prefix}-distance" placeholder="Trip Distance (KM)" value="${existing.distanceKm || ''}" /></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Step 3 -->
-          <div class="step-card">
-            <div class="step-banner">
-              <span class="step-number-circle">3</span>
-              <span>Vehicle &amp; Driver Assignment</span>
-            </div>
-            <div class="step-card-body">
-              <div class="field-group">
-                <label class="field-label">Vehicle Category</label>
-                <div class="input-box">
-                  <select id="${prefix}-category">
-                    ${['Sedan', 'Compact SUVs', 'SUVs', 'Tourist Travellers'].map(c => `<option value="${c}" ${existing.vehicleCategory === c ? 'selected' : ''}>${c}</option>`).join('')}
-                  </select>
+              <div class="step-card-body">
+                <div class="field-group">
+                  <label class="field-label">Customer Name</label>
+                  <div class="input-box"><span class="input-icon">&#128100;</span><input type="text" id="${prefix}-customer" placeholder="Customer Name" value="${existing.customerName || ''}" required /></div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label">Company Name</label>
+                  <div class="input-box"><span class="input-icon">&#127970;</span><input type="text" id="${prefix}-company" placeholder="Company Name" value="${existing.companyName || ''}" /></div>
+                </div>
+                <div class="field-group full-span">
+                  <label class="field-label">Contact Mobile Number</label>
+                  <div class="input-box"><span class="input-icon">&#128222;</span><input type="tel" id="${prefix}-phone" placeholder="Contact Mobile" value="${existing.customerPhone || ''}" required /></div>
                 </div>
               </div>
-              <div class="field-group">
-                <label class="field-label">Vehicle Model (e.g. Swift Dzire)</label>
-                <div class="input-box"><span class="input-icon">&#128663;</span><input type="text" id="${prefix}-veh-model" placeholder="Vehicle Model (e.g. Swift Dzire)" value="${existing.vehicleModel || ''}" /></div>
-              </div>
-              <div class="field-group">
-                <label class="field-label">Vehicle Number (e.g. AP39Y8820)</label>
-                <div class="input-box"><span class="input-icon">&#128661;</span><input type="text" id="${prefix}-veh-no" placeholder="Vehicle Number (e.g. AP39Y8820)" value="${existing.vehicleNumber || ''}" /></div>
-              </div>
-              <div class="field-group">
-                <label class="field-label">Driver Name</label>
-                <div class="input-box"><span class="input-icon">&#129706;</span><input type="text" id="${prefix}-driver" placeholder="Driver Name" value="${existing.driverName || ''}" /></div>
-              </div>
-              <div class="field-group">
-                <label class="field-label">Driver Mobile</label>
-                <div class="input-box"><span class="input-icon">&#128222;</span><input type="tel" id="${prefix}-driver-phone" placeholder="Driver Mobile" value="${existing.driverPhone || ''}" /></div>
-              </div>
             </div>
-          </div>
 
-          <!-- Step 4: Tariff, Toll, GST Select Tab & Trip Expenses -->
-          <div class="step-card">
-            <div class="step-banner purple">
-              <span class="step-number-circle">4</span>
-              <span>Tariff, Toll, GST Select Tab &amp; Trip Expenses</span>
-            </div>
-            <div class="step-card-body">
-              <div class="field-group">
-                <label class="field-label">Base Fare Amount (₹)</label>
-                <div class="input-box"><span class="input-icon">&#8377;</span><input type="number" id="${prefix}-base" placeholder="Base Fare Amount (₹)" value="${existing.baseAmount || ''}" oninput="recalcBookingGst('${prefix}')" required /></div>
+            <!-- Step 2: Date, Pickup, Drop & Distance Side-by-Side -->
+            <div class="step-card" id="${prefix}-step-2">
+              <div class="step-banner purple">
+                <span class="step-number-circle">2</span>
+                <span>Pickup &amp; Drop Details</span>
               </div>
-              <div class="field-group">
-                <label class="field-label">Tollgate &amp; Fastag Charges (₹)</label>
-                <div class="input-box"><span class="input-icon">&#8377;</span><input type="number" id="${prefix}-toll" placeholder="Tollgate &amp; Fastag Charges (₹)" value="${existing.tollCharges || ''}" oninput="recalcBookingGst('${prefix}')" /></div>
-              </div>
-              <div class="field-group">
-                <label class="field-label">Parking Charges (₹)</label>
-                <div class="input-box"><span class="input-icon">&#8377;</span><input type="number" id="${prefix}-parking" placeholder="Parking Charges (₹)" value="${existing.parkingCharges || ''}" oninput="recalcBookingGst('${prefix}')" /></div>
-              </div>
-
-              <!-- Interactive GST Select Tab -->
-              <input type="hidden" id="${prefix}-gst-percent" value="${currentRate}" />
-              <div id="${prefix}-gst-tabs-holder">
-                ${renderGstSelectTabsHtml(currentRate, `selectBookingGstRate_${prefix}`)}
-              </div>
-
-              <div class="field-group">
-                <label class="field-label">Calculated / Custom GST Amount (₹)</label>
-                <div class="input-box"><span class="input-icon">&#37;</span><input type="number" id="${prefix}-gst" placeholder="GST Amount (₹)" value="${initGst}" oninput="recalcBookingTotalManual('${prefix}')" /></div>
-              </div>
-
-              <div class="icy-summary-box" id="${prefix}-live-total-box">
-                <div>
-                  <div class="icy-total-text" id="${prefix}-grand-total-display">Grand Total: ${formatInr(initTotal)}</div>
-                  <div class="icy-breakdown-text" id="${prefix}-gst-split-display">GST (${currentRate}%): ${formatInr(initGst)} (CGST: ${formatInr(Math.round(initGst/2))} + SGST: ${formatInr(initGst - Math.round(initGst/2))})</div>
+              <div class="step-card-body">
+                <div class="field-group">
+                  <label class="field-label">Date (DD-MM-YYYY)</label>
+                  <div class="input-box"><span class="input-icon">&#128197;</span><input type="text" id="${prefix}-date" placeholder="DD-MM-YYYY" value="${existing.tripDate || todayDdMmYyyy()}" required /></div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label">Trip Distance (KM)</label>
+                  <div class="input-box"><span class="input-icon">&#128739;</span><input type="number" id="${prefix}-distance" placeholder="Distance (KM)" value="${existing.distanceKm || ''}" /></div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label">Pickup Location</label>
+                  <div class="input-box"><span class="input-icon">&#128205;</span><input type="text" id="${prefix}-pickup" placeholder="Pickup Location" value="${existing.pickupLocation || ''}" required /></div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label">Drop Location</label>
+                  <div class="input-box"><span class="input-icon">&#127937;</span><input type="text" id="${prefix}-drop" placeholder="Drop Location" value="${existing.dropLocation || ''}" required /></div>
                 </div>
               </div>
+            </div>
 
-              <div class="field-group">
-                <label class="field-label">Driver Bata / Fuel / Trip Expense (₹)</label>
-                <div class="input-box"><span class="input-icon">&#9981;</span><input type="number" id="${prefix}-expense" placeholder="Driver Bata / Fuel / Trip Expense (₹)" value="${existing.expenseAmount || ''}" /></div>
+            <!-- Step 3: Vehicle & Driver Assignment Side-by-Side -->
+            <div class="step-card" id="${prefix}-step-3">
+              <div class="step-banner">
+                <span class="step-number-circle">3</span>
+                <span>Vehicle &amp; Driver Assignment</span>
               </div>
-              <div class="field-group">
-                <label class="field-label">Payment Status</label>
-                <div class="input-box">
-                  <select id="${prefix}-pay-status">
-                    <option value="Paid" ${existing.paymentStatus === 'Paid' ? 'selected' : ''}>Paid</option>
-                    <option value="Pending" ${existing.paymentStatus === 'Pending' ? 'selected' : ''}>Pending</option>
-                  </select>
+              <div class="step-card-body">
+                <div class="field-group">
+                  <label class="field-label">Vehicle Category</label>
+                  <div class="input-box">
+                    <select id="${prefix}-category">
+                      ${['Sedan', 'Compact SUVs', 'SUVs', 'Tourist Travellers'].map(c => `<option value="${c}" ${existing.vehicleCategory === c ? 'selected' : ''}>${c}</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label">Vehicle Model</label>
+                  <div class="input-box"><span class="input-icon">&#128663;</span><input type="text" id="${prefix}-veh-model" placeholder="e.g. Swift Dzire" value="${existing.vehicleModel || ''}" /></div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label">Vehicle Number</label>
+                  <div class="input-box"><span class="input-icon">&#128661;</span><input type="text" id="${prefix}-veh-no" placeholder="e.g. AP39Y8820" value="${existing.vehicleNumber || ''}" /></div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label">Driver Name</label>
+                  <div class="input-box"><span class="input-icon">&#129706;</span><input type="text" id="${prefix}-driver" placeholder="Driver Name" value="${existing.driverName || ''}" /></div>
+                </div>
+                <div class="field-group full-span">
+                  <label class="field-label">Driver Mobile</label>
+                  <div class="input-box"><span class="input-icon">&#128222;</span><input type="tel" id="${prefix}-driver-phone" placeholder="Driver Mobile" value="${existing.driverPhone || ''}" /></div>
                 </div>
               </div>
-              <div class="field-group">
-                <label class="field-label">Payment Channel</label>
-                <div class="input-box">
-                  <select id="${prefix}-pay-channel">
-                    ${['UPI', 'Cash', 'Bank Transfer', 'Corporate Credit'].map(ch => `<option value="${ch}" ${existing.paymentChannel === ch ? 'selected' : ''}>${ch}</option>`).join('')}
-                  </select>
+            </div>
+
+            <!-- Step 4: Tariff, Toll, GST Select Tab & Trip Expenses Side-by-Side -->
+            <div class="step-card" id="${prefix}-step-4">
+              <div class="step-banner purple">
+                <span class="step-number-circle">4</span>
+                <span>Tariff, Toll, GST Select Tab &amp; Payment</span>
+              </div>
+              <div class="step-card-body">
+                <div class="field-group">
+                  <label class="field-label">Base Fare (₹)</label>
+                  <div class="input-box"><span class="input-icon">&#8377;</span><input type="number" id="${prefix}-base" placeholder="Base Fare (₹)" value="${existing.baseAmount || ''}" oninput="recalcBookingGst('${prefix}')" required /></div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label">Toll &amp; Fastag (₹)</label>
+                  <div class="input-box"><span class="input-icon">&#8377;</span><input type="number" id="${prefix}-toll" placeholder="Toll (₹)" value="${existing.tollCharges || ''}" oninput="recalcBookingGst('${prefix}')" /></div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label">Parking (₹)</label>
+                  <div class="input-box"><span class="input-icon">&#8377;</span><input type="number" id="${prefix}-parking" placeholder="Parking (₹)" value="${existing.parkingCharges || ''}" oninput="recalcBookingGst('${prefix}')" /></div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label">GST Amount (₹)</label>
+                  <div class="input-box"><span class="input-icon">&#37;</span><input type="number" id="${prefix}-gst" placeholder="GST (₹)" value="${initGst}" oninput="recalcBookingTotalManual('${prefix}')" /></div>
+                </div>
+
+                <!-- Interactive GST Select Tab (Side-by-Side 0%, 5%, 12%, 18%) -->
+                <input type="hidden" id="${prefix}-gst-percent" value="${currentRate}" />
+                <div id="${prefix}-gst-tabs-holder" class="field-group full-span">
+                  ${renderGstSelectTabsHtml(currentRate, `selectBookingGstRate_${prefix}`)}
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label">Trip Expense (₹)</label>
+                  <div class="input-box"><span class="input-icon">&#9981;</span><input type="number" id="${prefix}-expense" placeholder="Fuel / Bata (₹)" value="${existing.expenseAmount || ''}" /></div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label">Payment Status</label>
+                  <div class="input-box">
+                    <select id="${prefix}-pay-status">
+                      <option value="Paid" ${existing.paymentStatus === 'Paid' ? 'selected' : ''}>Paid</option>
+                      <option value="Pending" ${existing.paymentStatus === 'Pending' ? 'selected' : ''}>Pending</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field-group full-span">
+                  <label class="field-label">Payment Channel</label>
+                  <div class="input-box">
+                    <select id="${prefix}-pay-channel">
+                      ${['UPI', 'Cash', 'Bank Transfer', 'Corporate Credit'].map(ch => `<option value="${ch}" ${existing.paymentChannel === ch ? 'selected' : ''}>${ch}</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+
+                <div class="icy-summary-box" id="${prefix}-live-total-box">
+                  <div>
+                    <div class="icy-total-text" id="${prefix}-grand-total-display">Grand Total: ${formatInr(initTotal)}</div>
+                    <div class="icy-breakdown-text" id="${prefix}-gst-split-display">GST (${currentRate}%): ${formatInr(initGst)} (CGST: ${formatInr(Math.round(initGst/2))} + SGST: ${formatInr(initGst - Math.round(initGst/2))})</div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1771,7 +1946,7 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
         </div>
         <div class="modal-footer-bar">
           <button type="submit" class="btn-save-green">&#128196; Save Booking &amp; Generate PDF</button>
-          ${prefix === 'modal_bk' ? `<button type="button" class="btn-cancel-outline" onclick="closeModal()">&#10005; Cancel</button>` : ''}
+          <button type="button" class="btn-cancel-outline" onclick="resetEditingStateAndFocusForm()">Clear / Reset</button>
         </div>
       </form>
     </div>
@@ -1828,9 +2003,10 @@ function updateLiveTotalDisplay(prefix, base, toll, parking, gst, rate) {
 
 function renderBookingHistorySection() {
   const header = renderModuleHeader('Booking History', 'New Booking', 'openBookingModal()');
-  const inlineForm = buildBookingFormFieldsHtml({}, false, 'bk');
+  const editingObj = state.bookings.find(b => b.id === state.editingBookingId) || {};
+  const inlineForm = buildBookingFormFieldsHtml(editingObj, false, 'bk');
   const historyList = state.bookings.length === 0
-    ? `<div class="crm-white-card" style="text-align:center; padding:28px;">No saved bookings yet. Fill the expanded New Booking Form above to save your first booking.</div>`
+    ? `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved bookings yet. Fill the New Booking Form above (right side of sidebar) to save your first booking.</div>`
     : state.bookings.map(b => `
       <div class="crm-white-card">
         <div class="card-header-line">
@@ -1868,9 +2044,10 @@ function renderBookingHistorySection() {
 
 function renderInvoicesSection() {
   const header = renderModuleHeader('Invoices History', 'Generate New Invoice', 'openBookingModal(null, true)');
-  const inlineForm = buildBookingFormFieldsHtml({}, true, 'bk');
+  const editingObj = state.bookings.find(b => b.id === state.editingBookingId) || {};
+  const inlineForm = buildBookingFormFieldsHtml(editingObj, true, 'bk');
   if (state.bookings.length === 0) {
-    return header + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:28px;">No saved invoices yet. Fill the expanded Invoice Form above to create one.</div>`;
+    return header + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved invoices yet. Fill the Invoice Form above to create one.</div>`;
   }
   return header + inlineForm + state.bookings.map(b => `
     <div class="crm-white-card">
@@ -1919,26 +2096,26 @@ function renderGstTaxSection() {
   const sgst = totalGst - cgst;
 
   const filterButtons = [
-    { id: 'ALL', label: 'All GST Slabs' },
-    { id: '0', label: '0% (No GST)' },
-    { id: '5', label: '5% GST Slab' },
-    { id: '12', label: '12% GST Slab' },
-    { id: '18', label: '18% GST Slab' }
+    { id: 'ALL', label: 'All GST' },
+    { id: '0', label: '0% Slab' },
+    { id: '5', label: '5% Slab' },
+    { id: '12', label: '12% Slab' },
+    { id: '18', label: '18% Slab' }
   ].map(tab => `
     <button class="segmented-tab-btn ${state.selectedGstFilterTab === tab.id ? 'active' : ''}" onclick="state.selectedGstFilterTab='${tab.id}'; renderApp();">${tab.label}</button>
   `).join('');
 
   const rowsHtml = filteredByGst.length === 0
-    ? `<div style="padding:18px; text-align:center; color:var(--text-secondary);">No GST records found for selected GST tab.</div>`
+    ? `<div style="padding:14px; text-align:center; color:var(--text-secondary);">No GST records found for selected GST tab.</div>`
     : filteredByGst.map(b => `
-        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--card-border);">
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--card-border);">
           <div>
-            <div style="font-size:14px;">${b.customerName} (${b.tripDate})</div>
-            <div style="font-size:12px; color:var(--text-secondary);">${b.pickupLocation} → ${b.dropLocation} • Base: ${formatInr(b.baseAmount)}</div>
+            <div style="font-size:13px;">${b.customerName} (${b.tripDate})</div>
+            <div style="font-size:11px; color:var(--text-secondary);">${b.pickupLocation} → ${b.dropLocation} • Base: ${formatInr(b.baseAmount)}</div>
           </div>
           <div style="text-align:right;">
             <span class="status-badge blue">GST ${b.gstPercent || 0}%: ${formatInr(b.gstAmount)}</span>
-            <div style="font-size:12px; margin-top:4px;">Total: ${formatInr(b.totalAmount)}</div>
+            <div style="font-size:11.5px; margin-top:3px;">Total: ${formatInr(b.totalAmount)}</div>
           </div>
         </div>
       `).join('');
@@ -1951,32 +2128,42 @@ function renderGstTaxSection() {
           <div class="modal-title">GST Select Tab &amp; Agency Tax Control</div>
         </div>
       </div>
+      <div class="form-entry-tabs-row">
+        <button type="button" class="form-entry-tab-pill active" onclick="focusStepSection('gst-step-1', this)">
+          <span class="form-entry-tab-num">1</span><span>Default GST Slab</span>
+        </button>
+        <button type="button" class="form-entry-tab-pill" onclick="focusStepSection('gst-step-2', this)">
+          <span class="form-entry-tab-num">2</span><span>Filter Invoices by GST</span>
+        </button>
+      </div>
       <div class="modal-body-scroll">
-        <div class="step-card">
-          <div class="step-banner">
-            <span class="step-number-circle">1</span>
-            <span>Select Default GST Slab (0%, 5%, 12%, 18%)</span>
-          </div>
-          <div class="step-card-body">
-            ${renderGstSelectTabsHtml(state.settings.defaultGstPercent || 0, 'selectDefaultGstRateFromGstPage')}
-            <div class="icy-summary-box">
-              <div>
-                <div class="icy-total-text">Total GST Collected: ${formatInr(totalGst)}</div>
-                <div class="icy-breakdown-text">Taxable Base: ${formatInr(totalBase)} • CGST: ${formatInr(cgst)} • SGST: ${formatInr(sgst)}</div>
+        <div class="steps-side-by-side-grid">
+          <div class="step-card" id="gst-step-1">
+            <div class="step-banner">
+              <span class="step-number-circle">1</span>
+              <span>Select Default GST Slab (0%, 5%, 12%, 18%)</span>
+            </div>
+            <div class="step-card-body">
+              ${renderGstSelectTabsHtml(state.settings.defaultGstPercent || 0, 'selectDefaultGstRateFromGstPage')}
+              <div class="icy-summary-box">
+                <div>
+                  <div class="icy-total-text">Total GST Collected: ${formatInr(totalGst)}</div>
+                  <div class="icy-breakdown-text">Taxable Base: ${formatInr(totalBase)} • CGST: ${formatInr(cgst)} • SGST: ${formatInr(sgst)}</div>
+                </div>
+                <button class="btn-blue-filled" onclick="window.print()">&#128196; Print / Save GST PDF</button>
               </div>
-              <button class="btn-blue-filled" onclick="window.print()">&#128196; Print / Save GST PDF</button>
             </div>
           </div>
-        </div>
 
-        <div class="step-card">
-          <div class="step-banner purple">
-            <span class="step-number-circle">2</span>
-            <span>Filter Invoices by GST Select Tab</span>
-          </div>
-          <div class="step-card-body">
-            <div class="segmented-tabs">${filterButtons}</div>
-            ${rowsHtml}
+          <div class="step-card" id="gst-step-2">
+            <div class="step-banner purple">
+              <span class="step-number-circle">2</span>
+              <span>Filter Invoices by GST Select Tab</span>
+            </div>
+            <div class="step-card-body">
+              <div class="segmented-tabs full-span" style="grid-column:1/-1;">${filterButtons}</div>
+              <div class="field-group full-span">${rowsHtml}</div>
+            </div>
           </div>
         </div>
       </div>
@@ -1985,79 +2172,95 @@ function renderGstTaxSection() {
 }
 
 /* ==========================================================================
-   3. VEHICLES MAINTENANCE (WITH FULL WEBPAGE FORM & NEXT SERVICE NOTE AT END)
+   3. VEHICLES MAINTENANCE (SIDE-BY-SIDE TABS & NEXT SERVICE NOTE AT END)
    ========================================================================== */
 function buildVehicleFormHtml(existing = {}, isMaint = false, prefix = 'vh') {
   return `
-    <div class="inline-webpage-form-card">
+    <div class="inline-webpage-form-card" id="${prefix}-form-root">
       <div class="modal-wave-header">
         <div>
-          <div class="modal-badge-pill">${isMaint ? 'VEHICLE MAINTENANCE FORM (EXPANDED WEBPAGE)' : 'VEHICLE REGISTRY FORM (EXPANDED WEBPAGE)'}</div>
-          <div class="modal-title">${existing.id ? 'Edit Vehicle' : (isMaint ? 'Add Vehicle Maintenance' : 'Add Vehicle & Documents')}</div>
+          <div class="modal-badge-pill">${isMaint ? 'VEHICLE MAINTENANCE FORM' : 'VEHICLE REGISTRY FORM'}</div>
+          <div class="modal-title">${existing.id ? 'Edit Vehicle (Side-by-Side Tabs)' : (isMaint ? 'Add Vehicle Maintenance' : 'Add Vehicle & Documents')}</div>
         </div>
-        ${prefix === 'modal_vh' ? `<button type="button" class="back-white-btn" onclick="closeModal()">&#10005;</button>` : ''}
+        ${existing.id ? `<button type="button" class="module-primary-action-btn" onclick="resetEditingStateAndFocusForm()">&#43; New Blank Vehicle</button>` : ''}
       </div>
+
+      <!-- SIDE-BY-SIDE DETAILS ENTRY TABS BAR -->
+      <div class="form-entry-tabs-row">
+        <button type="button" class="form-entry-tab-pill active" onclick="focusStepSection('${prefix}-step-1', this)">
+          <span class="form-entry-tab-num">1</span><span>Vehicle Details</span>
+        </button>
+        <button type="button" class="form-entry-tab-pill" onclick="focusStepSection('${prefix}-step-2', this)">
+          <span class="form-entry-tab-num">2</span><span>Service &amp; Docs</span>
+        </button>
+        <button type="button" class="form-entry-tab-pill" onclick="focusStepSection('${prefix}-step-3', this)">
+          <span class="form-entry-tab-num">3</span><span>Next Service Note</span>
+        </button>
+      </div>
+
       <form onsubmit="submitVehicleForm(event, '${existing.id || ''}', '${prefix}')">
         <div class="modal-body-scroll">
-          <div class="step-card">
-            <div class="step-banner">
-              <span class="step-number-circle">1</span>
-              <span>Vehicle Identification</span>
-            </div>
-            <div class="step-card-body">
-              <div class="field-group">
-                <label class="field-label">Registration Number (e.g. AP39Y8820)</label>
-                <div class="input-box"><input type="text" id="${prefix}-reg" placeholder="Registration Number (e.g. AP39Y8820)" value="${existing.registrationNumber || ''}" required /></div>
+          <div class="steps-side-by-side-grid">
+            <div class="step-card" id="${prefix}-step-1">
+              <div class="step-banner">
+                <span class="step-number-circle">1</span>
+                <span>Vehicle Identification</span>
               </div>
-              <div class="field-group">
-                <label class="field-label">Vehicle Model Name (e.g. Swift Dzire)</label>
-                <div class="input-box"><input type="text" id="${prefix}-model" placeholder="Vehicle Model Name (e.g. Swift Dzire)" value="${existing.modelName || ''}" required /></div>
-              </div>
-              <div class="field-group">
-                <label class="field-label">Manufacturing Year</label>
-                <div class="input-box"><input type="text" id="${prefix}-year" placeholder="Manufacturing Year" value="${existing.manufacturingYear || ''}" /></div>
-              </div>
-              <div class="field-group">
-                <label class="field-label">Vehicle Category</label>
-                <div class="input-box">
-                  <select id="${prefix}-category">
-                    ${['Sedan', 'Compact SUVs', 'SUVs', 'Tourist Travellers'].map(c => `<option value="${c}" ${existing.category === c ? 'selected' : ''}>${c}</option>`).join('')}
-                  </select>
+              <div class="step-card-body">
+                <div class="field-group">
+                  <label class="field-label">Registration No.</label>
+                  <div class="input-box"><input type="text" id="${prefix}-reg" placeholder="e.g. AP39Y8820" value="${existing.registrationNumber || ''}" required /></div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label">Vehicle Model</label>
+                  <div class="input-box"><input type="text" id="${prefix}-model" placeholder="e.g. Swift Dzire" value="${existing.modelName || ''}" required /></div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label">Mfg Year</label>
+                  <div class="input-box"><input type="text" id="${prefix}-year" placeholder="Year" value="${existing.manufacturingYear || ''}" /></div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label">Fleet Category</label>
+                  <div class="input-box">
+                    <select id="${prefix}-category">
+                      ${['Sedan', 'Compact SUVs', 'SUVs', 'Tourist Travellers'].map(c => `<option value="${c}" ${existing.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+                    </select>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          <div class="step-card">
-            <div class="step-banner purple">
-              <span class="step-number-circle">2</span>
-              <span>Service Odometer &amp; Compliance Dates</span>
+            <div class="step-card" id="${prefix}-step-2">
+              <div class="step-banner purple">
+                <span class="step-number-circle">2</span>
+                <span>Odometer, Service &amp; Expiry Dates</span>
+              </div>
+              <div class="step-card-body">
+                <div class="field-group"><label class="field-label">Running Odometer (KM)</label><div class="input-box"><input type="number" id="${prefix}-run-km" placeholder="Odometer KM" value="${existing.presentRunningKilometers || ''}" /></div></div>
+                <div class="field-group"><label class="field-label">Present Service Date</label><div class="input-box"><input type="text" id="${prefix}-srv-date" placeholder="DD-MM-YYYY" value="${existing.serviceDate || todayDdMmYyyy()}" /></div></div>
+                <div class="field-group"><label class="field-label">Present Service KM</label><div class="input-box"><input type="number" id="${prefix}-srv-km" placeholder="Service KM" value="${existing.serviceKilometers || ''}" /></div></div>
+                <div class="field-group"><label class="field-label">Next Service Date</label><div class="input-box"><input type="text" id="${prefix}-next-date" placeholder="DD-MM-YYYY" value="${existing.nextServiceDate || ''}" /></div></div>
+                <div class="field-group"><label class="field-label">Next Service KM</label><div class="input-box"><input type="number" id="${prefix}-next-km" placeholder="Next KM" value="${existing.nextServiceKilometers || ''}" /></div></div>
+                <div class="field-group"><label class="field-label">Service Cost (₹)</label><div class="input-box"><input type="number" id="${prefix}-cost" placeholder="Cost (₹)" value="${existing.maintenanceCost || ''}" /></div></div>
+                <div class="field-group"><label class="field-label">Insurance Details</label><div class="input-box"><input type="text" id="${prefix}-ins" placeholder="Policy Details" value="${existing.insuranceDetails || ''}" /></div></div>
+                <div class="field-group"><label class="field-label">Insurance Expiry</label><div class="input-box"><input type="text" id="${prefix}-ins-exp" placeholder="DD-MM-YYYY" value="${existing.insuranceExpiryDate || ''}" /></div></div>
+                <div class="field-group"><label class="field-label">Fitness Expiry</label><div class="input-box"><input type="text" id="${prefix}-fit-exp" placeholder="DD-MM-YYYY" value="${existing.fitnessExpiryDate || ''}" /></div></div>
+                <div class="field-group"><label class="field-label">Pollution Expiry</label><div class="input-box"><input type="text" id="${prefix}-pol-exp" placeholder="DD-MM-YYYY" value="${existing.pollutionExpiryDate || ''}" /></div></div>
+              </div>
             </div>
-            <div class="step-card-body">
-              <div class="field-group"><label class="field-label">Present Running Odometer (KM)</label><div class="input-box"><input type="number" id="${prefix}-run-km" placeholder="Present Running Odometer (KM)" value="${existing.presentRunningKilometers || ''}" /></div></div>
-              <div class="field-group"><label class="field-label">Present Service Date (DD-MM-YYYY)</label><div class="input-box"><input type="text" id="${prefix}-srv-date" placeholder="Present Service Date (DD-MM-YYYY)" value="${existing.serviceDate || todayDdMmYyyy()}" /></div></div>
-              <div class="field-group"><label class="field-label">Present Service Kilometers (KM)</label><div class="input-box"><input type="number" id="${prefix}-srv-km" placeholder="Present Service Kilometers (KM)" value="${existing.serviceKilometers || ''}" /></div></div>
-              <div class="field-group"><label class="field-label">Next Service Date (DD-MM-YYYY)</label><div class="input-box"><input type="text" id="${prefix}-next-date" placeholder="Next Service Date (DD-MM-YYYY)" value="${existing.nextServiceDate || ''}" /></div></div>
-              <div class="field-group"><label class="field-label">Next Service Kilometers (KM)</label><div class="input-box"><input type="number" id="${prefix}-next-km" placeholder="Next Service Kilometers (KM)" value="${existing.nextServiceKilometers || ''}" /></div></div>
-              <div class="field-group"><label class="field-label">Maintenance Service Cost (₹)</label><div class="input-box"><input type="number" id="${prefix}-cost" placeholder="Maintenance Service Cost (₹)" value="${existing.maintenanceCost || ''}" /></div></div>
-              <div class="field-group"><label class="field-label">Insurance Company / Policy Details</label><div class="input-box"><input type="text" id="${prefix}-ins" placeholder="Insurance Company / Policy Details" value="${existing.insuranceDetails || ''}" /></div></div>
-              <div class="field-group"><label class="field-label">Insurance Expiry Date (DD-MM-YYYY)</label><div class="input-box"><input type="text" id="${prefix}-ins-exp" placeholder="Insurance Expiry Date (DD-MM-YYYY)" value="${existing.insuranceExpiryDate || ''}" /></div></div>
-              <div class="field-group"><label class="field-label">Fitness Expiry Date (DD-MM-YYYY)</label><div class="input-box"><input type="text" id="${prefix}-fit-exp" placeholder="Fitness Expiry Date (DD-MM-YYYY)" value="${existing.fitnessExpiryDate || ''}" /></div></div>
-              <div class="field-group"><label class="field-label">Pollution Expiry Date (DD-MM-YYYY)</label><div class="input-box"><input type="text" id="${prefix}-pol-exp" placeholder="Pollution Expiry Date (DD-MM-YYYY)" value="${existing.pollutionExpiryDate || ''}" /></div></div>
-            </div>
-          </div>
 
-          <!-- Next Service Note placed at the very end of the form per user requirement -->
-          <div class="step-card">
-            <div class="step-banner">
-              <span class="step-number-circle">3</span>
-              <span>Next Service Note</span>
-            </div>
-            <div class="step-card-body">
-              <div class="field-group">
-                <label class="field-label">Next Service Note (Parts changed / upcoming maintenance note)</label>
-                <div class="input-box" style="height:auto; padding:10px 12px;">
-                  <textarea id="${prefix}-next-note" rows="3" placeholder="Next Service Note (Parts changed / upcoming maintenance note)">${existing.partsChanged || ''}</textarea>
+            <!-- Next Service Note placed at the very end of the form per user requirement -->
+            <div class="step-card full-width-step" id="${prefix}-step-3">
+              <div class="step-banner">
+                <span class="step-number-circle">3</span>
+                <span>Next Service Note</span>
+              </div>
+              <div class="step-card-body">
+                <div class="field-group full-span">
+                  <label class="field-label">Next Service Note (Parts changed / upcoming maintenance note)</label>
+                  <div class="input-box" style="height:auto; padding:8px 10px;">
+                    <textarea id="${prefix}-next-note" rows="2" placeholder="Next Service Note (Parts changed / upcoming maintenance note)">${existing.partsChanged || ''}</textarea>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2065,7 +2268,7 @@ function buildVehicleFormHtml(existing = {}, isMaint = false, prefix = 'vh') {
         </div>
         <div class="modal-footer-bar">
           <button type="submit" class="btn-save-green">Save Vehicle Record</button>
-          ${prefix === 'modal_vh' ? `<button type="button" class="btn-cancel-outline" onclick="closeModal()">&#10005; Cancel</button>` : ''}
+          <button type="button" class="btn-cancel-outline" onclick="resetEditingStateAndFocusForm()">Clear / Reset</button>
         </div>
       </form>
     </div>
@@ -2084,10 +2287,11 @@ function renderVehiclesSection() {
     </div>
   `;
 
-  const inlineForm = buildVehicleFormHtml({}, state.selectedVehicleTab === 1, 'vh');
+  const editingObj = state.vehicles.find(v => v.id === state.editingVehicleId) || {};
+  const inlineForm = buildVehicleFormHtml(editingObj, state.selectedVehicleTab === 1, 'vh');
 
   if (state.vehicles.length === 0) {
-    return header + switcher + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:28px;">No saved vehicles in registry yet. Fill the expanded form above.</div>`;
+    return header + switcher + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved vehicles in registry yet. Fill the side-by-side form above.</div>`;
   }
 
   const cards = state.vehicles.map(v => {
@@ -2148,30 +2352,44 @@ function renderVehiclesSection() {
    ========================================================================== */
 function buildLeadFormHtml(prefix = 'ld') {
   return `
-    <div class="inline-webpage-form-card">
+    <div class="inline-webpage-form-card" id="${prefix}-form-root">
       <div class="modal-wave-header">
         <div>
-          <div class="modal-badge-pill">NEW INQUIRY LEAD (EXPANDED WEBPAGE FORM)</div>
+          <div class="modal-badge-pill">NEW INQUIRY LEAD (SIDE-BY-SIDE ENTRY TABS)</div>
           <div class="modal-title">Add Travel Lead</div>
         </div>
-        ${prefix === 'modal_ld' ? `<button type="button" class="back-white-btn" onclick="closeModal()">&#10005;</button>` : ''}
+      </div>
+      <div class="form-entry-tabs-row">
+        <button type="button" class="form-entry-tab-pill active" onclick="focusStepSection('${prefix}-step-1', this)">
+          <span class="form-entry-tab-num">1</span><span>Client &amp; Route</span>
+        </button>
+        <button type="button" class="form-entry-tab-pill" onclick="focusStepSection('${prefix}-step-2', this)">
+          <span class="form-entry-tab-num">2</span><span>Quote &amp; Source</span>
+        </button>
       </div>
       <form onsubmit="submitLeadForm(event, '${prefix}')">
         <div class="modal-body-scroll">
-          <div class="step-card">
-            <div class="step-banner"><span class="step-number-circle">1</span><span>Client &amp; Route Quote</span></div>
-            <div class="step-card-body">
-              <div class="field-group"><label class="field-label">Client Name</label><div class="input-box"><input type="text" id="${prefix}-name" placeholder="Client Name" required /></div></div>
-              <div class="field-group"><label class="field-label">Client Mobile</label><div class="input-box"><input type="tel" id="${prefix}-phone" placeholder="Client Mobile" required /></div></div>
-              <div class="field-group"><label class="field-label">Route Summary</label><div class="input-box"><input type="text" id="${prefix}-route" placeholder="Route (e.g. Vijayawada to Guntur)" required /></div></div>
-              <div class="field-group"><label class="field-label">Quoted Fare (₹)</label><div class="input-box"><input type="number" id="${prefix}-quote" placeholder="Quoted Fare (₹)" required /></div></div>
-              <div class="field-group"><label class="field-label">Lead Source</label><div class="input-box"><input type="text" id="${prefix}-source" placeholder="Lead Source (Phone / Walk-in / Website)" value="Direct Call" /></div></div>
+          <div class="steps-side-by-side-grid">
+            <div class="step-card" id="${prefix}-step-1">
+              <div class="step-banner"><span class="step-number-circle">1</span><span>Client &amp; Route Details</span></div>
+              <div class="step-card-body">
+                <div class="field-group"><label class="field-label">Client Name</label><div class="input-box"><input type="text" id="${prefix}-name" placeholder="Client Name" required /></div></div>
+                <div class="field-group"><label class="field-label">Client Mobile</label><div class="input-box"><input type="tel" id="${prefix}-phone" placeholder="Client Mobile" required /></div></div>
+                <div class="field-group full-span"><label class="field-label">Route Summary</label><div class="input-box"><input type="text" id="${prefix}-route" placeholder="Route (e.g. Vijayawada to Guntur)" required /></div></div>
+              </div>
+            </div>
+            <div class="step-card" id="${prefix}-step-2">
+              <div class="step-banner purple"><span class="step-number-circle">2</span><span>Quoted Fare &amp; Source</span></div>
+              <div class="step-card-body">
+                <div class="field-group"><label class="field-label">Quoted Fare (₹)</label><div class="input-box"><input type="number" id="${prefix}-quote" placeholder="Quoted Fare (₹)" required /></div></div>
+                <div class="field-group"><label class="field-label">Lead Source</label><div class="input-box"><input type="text" id="${prefix}-source" placeholder="Phone / Walk-in / Website" value="Direct Call" /></div></div>
+              </div>
             </div>
           </div>
         </div>
         <div class="modal-footer-bar">
           <button type="submit" class="btn-save-green">Save Lead</button>
-          ${prefix === 'modal_ld' ? `<button type="button" class="btn-cancel-outline" onclick="closeModal()">Cancel</button>` : ''}
+          <button type="reset" class="btn-cancel-outline">Clear</button>
         </div>
       </form>
     </div>
@@ -2182,7 +2400,7 @@ function renderLeadsSection() {
   const header = renderModuleHeader('Leads & Inquiries Pipeline', 'Add Lead', 'openLeadModal()');
   const inlineForm = buildLeadFormHtml('ld');
   if (state.leads.length === 0) {
-    return header + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:28px;">No saved travel leads yet. Fill the expanded form above to add a lead.</div>`;
+    return header + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved travel leads yet. Fill the side-by-side form above to add a lead.</div>`;
   }
   return header + inlineForm + state.leads.map(l => `
     <div class="crm-white-card">
@@ -2210,31 +2428,46 @@ function renderLeadsSection() {
 
 function buildDriverFormHtml(existing = {}, prefix = 'dr') {
   return `
-    <div class="inline-webpage-form-card">
+    <div class="inline-webpage-form-card" id="${prefix}-form-root">
       <div class="modal-wave-header">
         <div>
-          <div class="modal-badge-pill">DRIVER ROSTER FORM (EXPANDED WEBPAGE)</div>
+          <div class="modal-badge-pill">DRIVER ROSTER FORM (SIDE-BY-SIDE ENTRY TABS)</div>
           <div class="modal-title">${existing.id ? 'Edit Driver' : 'Add Driver'}</div>
         </div>
-        ${prefix === 'modal_dr' ? `<button type="button" class="back-white-btn" onclick="closeModal()">&#10005;</button>` : ''}
+        ${existing.id ? `<button type="button" class="module-primary-action-btn" onclick="resetEditingStateAndFocusForm()">&#43; New Blank Driver</button>` : ''}
+      </div>
+      <div class="form-entry-tabs-row">
+        <button type="button" class="form-entry-tab-pill active" onclick="focusStepSection('${prefix}-step-1', this)">
+          <span class="form-entry-tab-num">1</span><span>Driver Personal Info</span>
+        </button>
+        <button type="button" class="form-entry-tab-pill" onclick="focusStepSection('${prefix}-step-2', this)">
+          <span class="form-entry-tab-num">2</span><span>License, Aadhar &amp; Vehicle</span>
+        </button>
       </div>
       <form onsubmit="submitDriverForm(event, '${existing.id || ''}', '${prefix}')">
         <div class="modal-body-scroll">
-          <div class="step-card">
-            <div class="step-banner"><span class="step-number-circle">1</span><span>Driver Details &amp; License</span></div>
-            <div class="step-card-body">
-              <div class="field-group"><label class="field-label">Driver Full Name</label><div class="input-box"><input type="text" id="${prefix}-name" placeholder="Driver Full Name" value="${existing.name || ''}" required /></div></div>
-              <div class="field-group"><label class="field-label">Mobile Number</label><div class="input-box"><input type="tel" id="${prefix}-phone" placeholder="Mobile Number" value="${existing.phone || ''}" required /></div></div>
-              <div class="field-group"><label class="field-label">Residential Address</label><div class="input-box"><input type="text" id="${prefix}-address" placeholder="Residential Address" value="${existing.address || ''}" /></div></div>
-              <div class="field-group"><label class="field-label">Driving License Number</label><div class="input-box"><input type="text" id="${prefix}-lic" placeholder="Driving License Number" value="${existing.licenseNumber || ''}" /></div></div>
-              <div class="field-group"><label class="field-label">Aadhar Card Number</label><div class="input-box"><input type="text" id="${prefix}-aadhar" placeholder="Aadhar Card Number" value="${existing.aadharNumber || ''}" /></div></div>
-              <div class="field-group"><label class="field-label">Assigned Vehicle (Model &amp; Reg No)</label><div class="input-box"><input type="text" id="${prefix}-veh" placeholder="Assigned Vehicle (Model &amp; Reg No)" value="${existing.assignedVehicle || ''}" /></div></div>
+          <div class="steps-side-by-side-grid">
+            <div class="step-card" id="${prefix}-step-1">
+              <div class="step-banner"><span class="step-number-circle">1</span><span>Driver Name, Phone &amp; Address</span></div>
+              <div class="step-card-body">
+                <div class="field-group"><label class="field-label">Driver Full Name</label><div class="input-box"><input type="text" id="${prefix}-name" placeholder="Driver Full Name" value="${existing.name || ''}" required /></div></div>
+                <div class="field-group"><label class="field-label">Mobile Number</label><div class="input-box"><input type="tel" id="${prefix}-phone" placeholder="Mobile Number" value="${existing.phone || ''}" required /></div></div>
+                <div class="field-group full-span"><label class="field-label">Residential Address</label><div class="input-box"><input type="text" id="${prefix}-address" placeholder="Residential Address" value="${existing.address || ''}" /></div></div>
+              </div>
+            </div>
+            <div class="step-card" id="${prefix}-step-2">
+              <div class="step-banner purple"><span class="step-number-circle">2</span><span>License, Aadhar &amp; Vehicle</span></div>
+              <div class="step-card-body">
+                <div class="field-group"><label class="field-label">Driving License No.</label><div class="input-box"><input type="text" id="${prefix}-lic" placeholder="DL Number" value="${existing.licenseNumber || ''}" /></div></div>
+                <div class="field-group"><label class="field-label">Aadhar Card No.</label><div class="input-box"><input type="text" id="${prefix}-aadhar" placeholder="Aadhar Number" value="${existing.aadharNumber || ''}" /></div></div>
+                <div class="field-group full-span"><label class="field-label">Assigned Vehicle (Model &amp; Reg No)</label><div class="input-box"><input type="text" id="${prefix}-veh" placeholder="Assigned Vehicle" value="${existing.assignedVehicle || ''}" /></div></div>
+              </div>
             </div>
           </div>
         </div>
         <div class="modal-footer-bar">
           <button type="submit" class="btn-save-green">Save Driver</button>
-          ${prefix === 'modal_dr' ? `<button type="button" class="btn-cancel-outline" onclick="closeModal()">Cancel</button>` : ''}
+          <button type="button" class="btn-cancel-outline" onclick="resetEditingStateAndFocusForm()">Clear / Reset</button>
         </div>
       </form>
     </div>
@@ -2243,9 +2476,10 @@ function buildDriverFormHtml(existing = {}, prefix = 'dr') {
 
 function renderDriversSection() {
   const header = renderModuleHeader('Driver Roster', 'Add Driver', 'openDriverModal()');
-  const inlineForm = buildDriverFormHtml({}, 'dr');
+  const editingObj = state.drivers.find(d => d.id === state.editingDriverId) || {};
+  const inlineForm = buildDriverFormHtml(editingObj, 'dr');
   if (state.drivers.length === 0) {
-    return header + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:28px;">No saved drivers yet. Fill the expanded form above to register a driver.</div>`;
+    return header + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved drivers yet. Fill the side-by-side form above to register a driver.</div>`;
   }
   return header + inlineForm + state.drivers.map(d => `
     <div class="crm-white-card">
@@ -2273,9 +2507,10 @@ function renderDriversSection() {
 
 function renderTripExpensesSection() {
   const header = renderModuleHeader('Trip Details and Trip Expenses', 'Log New Trip', 'openBookingModal()');
-  const inlineForm = buildBookingFormFieldsHtml({}, false, 'bk');
+  const editingObj = state.bookings.find(b => b.id === state.editingBookingId) || {};
+  const inlineForm = buildBookingFormFieldsHtml(editingObj, false, 'bk');
   if (state.bookings.length === 0) {
-    return header + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:28px;">No saved trips logged yet.</div>`;
+    return header + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved trips logged yet.</div>`;
   }
   return header + inlineForm + state.bookings.map(b => {
     const netMargin = (Number(b.totalAmount) || 0) - (Number(b.expenseAmount) || 0) - (Number(b.gstAmount) || 0);
@@ -2302,29 +2537,44 @@ function renderTripExpensesSection() {
 
 function buildCustomerFormHtml(existing = {}, prefix = 'cu') {
   return `
-    <div class="inline-webpage-form-card">
+    <div class="inline-webpage-form-card" id="${prefix}-form-root">
       <div class="modal-wave-header">
         <div>
-          <div class="modal-badge-pill">CUSTOMER RECORD (EXPANDED WEBPAGE FORM)</div>
+          <div class="modal-badge-pill">CUSTOMER RECORD (SIDE-BY-SIDE ENTRY TABS)</div>
           <div class="modal-title">${existing.id ? 'Edit Customer' : 'Add Customer'}</div>
         </div>
-        ${prefix === 'modal_cu' ? `<button type="button" class="back-white-btn" onclick="closeModal()">&#10005;</button>` : ''}
+        ${existing.id ? `<button type="button" class="module-primary-action-btn" onclick="resetEditingStateAndFocusForm()">&#43; New Blank Customer</button>` : ''}
+      </div>
+      <div class="form-entry-tabs-row">
+        <button type="button" class="form-entry-tab-pill active" onclick="focusStepSection('${prefix}-step-1', this)">
+          <span class="form-entry-tab-num">1</span><span>Customer Name &amp; Mobile</span>
+        </button>
+        <button type="button" class="form-entry-tab-pill" onclick="focusStepSection('${prefix}-step-2', this)">
+          <span class="form-entry-tab-num">2</span><span>Company &amp; Address</span>
+        </button>
       </div>
       <form onsubmit="submitCustomerForm(event, '${existing.id || ''}', '${prefix}')">
         <div class="modal-body-scroll">
-          <div class="step-card">
-            <div class="step-banner"><span class="step-number-circle">1</span><span>Customer Details</span></div>
-            <div class="step-card-body">
-              <div class="field-group"><label class="field-label">Customer Name</label><div class="input-box"><input type="text" id="${prefix}-name" placeholder="Customer Name" value="${existing.name || ''}" required /></div></div>
-              <div class="field-group"><label class="field-label">Company Name</label><div class="input-box"><input type="text" id="${prefix}-company" placeholder="Company Name" value="${existing.companyName || ''}" /></div></div>
-              <div class="field-group"><label class="field-label">Mobile Number</label><div class="input-box"><input type="tel" id="${prefix}-phone" placeholder="Mobile Number" value="${existing.phone || ''}" required /></div></div>
-              <div class="field-group"><label class="field-label">Address</label><div class="input-box"><input type="text" id="${prefix}-address" placeholder="Address" value="${existing.address || ''}" /></div></div>
+          <div class="steps-side-by-side-grid">
+            <div class="step-card" id="${prefix}-step-1">
+              <div class="step-banner"><span class="step-number-circle">1</span><span>Customer Name &amp; Contact</span></div>
+              <div class="step-card-body">
+                <div class="field-group"><label class="field-label">Customer Name</label><div class="input-box"><input type="text" id="${prefix}-name" placeholder="Customer Name" value="${existing.name || ''}" required /></div></div>
+                <div class="field-group"><label class="field-label">Mobile Number</label><div class="input-box"><input type="tel" id="${prefix}-phone" placeholder="Mobile Number" value="${existing.phone || ''}" required /></div></div>
+              </div>
+            </div>
+            <div class="step-card" id="${prefix}-step-2">
+              <div class="step-banner purple"><span class="step-number-circle">2</span><span>Company &amp; Billing Address</span></div>
+              <div class="step-card-body">
+                <div class="field-group"><label class="field-label">Company Name</label><div class="input-box"><input type="text" id="${prefix}-company" placeholder="Company Name" value="${existing.companyName || ''}" /></div></div>
+                <div class="field-group"><label class="field-label">Address</label><div class="input-box"><input type="text" id="${prefix}-address" placeholder="Address" value="${existing.address || ''}" /></div></div>
+              </div>
             </div>
           </div>
         </div>
         <div class="modal-footer-bar">
           <button type="submit" class="btn-save-green">Save Customer</button>
-          ${prefix === 'modal_cu' ? `<button type="button" class="btn-cancel-outline" onclick="closeModal()">Cancel</button>` : ''}
+          <button type="button" class="btn-cancel-outline" onclick="resetEditingStateAndFocusForm()">Clear / Reset</button>
         </div>
       </form>
     </div>
@@ -2333,9 +2583,10 @@ function buildCustomerFormHtml(existing = {}, prefix = 'cu') {
 
 function renderCustomersSection() {
   const header = renderModuleHeader('Customer Data', 'Add Customer', 'openCustomerModal()');
-  const inlineForm = buildCustomerFormHtml({}, 'cu');
+  const editingObj = state.customers.find(c => c.id === state.editingCustomerId) || {};
+  const inlineForm = buildCustomerFormHtml(editingObj, 'cu');
   if (state.customers.length === 0) {
-    return header + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:28px;">No saved customer records yet. Save a booking or fill the expanded form above.</div>`;
+    return header + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved customer records yet. Save a booking or fill the side-by-side form above.</div>`;
   }
   return header + inlineForm + state.customers.map(c => `
     <div class="crm-white-card">
@@ -2371,7 +2622,7 @@ function renderUserRolesSection() {
           <div>
             <div class="card-main-heading">Administrator</div>
             <div class="card-route-sub" style="color:var(--primary-blue);">+91 ${state.activeMobile}</div>
-            <div style="font-size:12px; color:var(--text-secondary);">Full Access: Dashboard View, Bookings, Invoices, GST Select &amp; Fleet</div>
+            <div style="font-size:11.5px; color:var(--text-secondary);">Full Access: Dashboard View, Bookings, Invoices, GST Select &amp; Fleet</div>
           </div>
         </div>
         <span class="status-badge green">Active</span>
@@ -2391,7 +2642,7 @@ function renderReportsSection() {
 
   return header + `
     <div class="crm-white-card">
-      <div class="card-main-heading" style="margin-bottom:12px;">Complete Revenue, Expenses &amp; Net Operating Profit Summary</div>
+      <div class="card-main-heading" style="margin-bottom:10px;">Complete Revenue, Expenses &amp; Net Operating Profit Summary</div>
       <div class="icy-summary-box">
         <div>Gross Billed Revenue: ${formatInr(totalRevenue)}</div>
         <div>Combined Expenses: ${formatInr(tripExpenses + vehExpenses)}</div>
@@ -2421,30 +2672,45 @@ function renderSettingsSection() {
           <div class="modal-title">System Settings &amp; GST Select Tab</div>
         </div>
       </div>
+      <div class="form-entry-tabs-row">
+        <button type="button" class="form-entry-tab-pill active" onclick="focusStepSection('settings-step-1', this)">
+          <span class="form-entry-tab-num">1</span><span>Agency Details</span>
+        </button>
+        <button type="button" class="form-entry-tab-pill" onclick="focusStepSection('settings-step-2', this)">
+          <span class="form-entry-tab-num">2</span><span>Default GST Select Tab</span>
+        </button>
+      </div>
       <form onsubmit="saveSystemSettings(event)">
         <div class="modal-body-scroll">
-          <div class="step-card">
-            <div class="step-banner"><span class="step-number-circle">1</span><span>Agency Profile &amp; Default GST Select Tab</span></div>
-            <div class="step-card-body">
-              <div class="field-group">
-                <label class="field-label">Travel Agency / Company Name</label>
-                <div class="input-box">
-                  <input type="text" id="set-agency-name" value="${state.settings.agencyName || ''}" placeholder="Enter Agency Name" />
+          <div class="steps-side-by-side-grid">
+            <div class="step-card" id="settings-step-1">
+              <div class="step-banner"><span class="step-number-circle">1</span><span>Agency Profile</span></div>
+              <div class="step-card-body">
+                <div class="field-group">
+                  <label class="field-label">Travel Agency / Company Name</label>
+                  <div class="input-box">
+                    <input type="text" id="set-agency-name" value="${state.settings.agencyName || ''}" placeholder="Enter Agency Name" />
+                  </div>
+                </div>
+                <div class="field-group">
+                  <label class="field-label">Company GSTIN</label>
+                  <div class="input-box">
+                    <input type="text" id="set-agency-gstin" value="${state.settings.agencyGstin || ''}" placeholder="Enter GSTIN" />
+                  </div>
                 </div>
               </div>
-              <div class="field-group">
-                <label class="field-label">Company GSTIN</label>
-                <div class="input-box">
-                  <input type="text" id="set-agency-gstin" value="${state.settings.agencyGstin || ''}" placeholder="Enter GSTIN" />
+            </div>
+            <div class="step-card" id="settings-step-2">
+              <div class="step-banner purple"><span class="step-number-circle">2</span><span>Default GST Select Tab</span></div>
+              <div class="step-card-body">
+                <div id="settings-gst-tabs-holder" class="field-group full-span">
+                  ${renderGstSelectTabsHtml(currentRate, 'selectSettingsGstTab')}
                 </div>
-              </div>
-              <div id="settings-gst-tabs-holder">
-                ${renderGstSelectTabsHtml(currentRate, 'selectSettingsGstTab')}
-              </div>
-              <div class="field-group">
-                <label class="field-label">Passenger Transport GST % (0, 5, 12, or 18)</label>
-                <div class="input-box">
-                  <input type="number" id="set-gst-slab" value="${currentRate}" min="0" max="18" />
+                <div class="field-group full-span">
+                  <label class="field-label">Passenger Transport GST % (0, 5, 12, or 18)</label>
+                  <div class="input-box">
+                    <input type="number" id="set-gst-slab" value="${currentRate}" min="0" max="18" />
+                  </div>
                 </div>
               </div>
             </div>
@@ -2452,7 +2718,7 @@ function renderSettingsSection() {
         </div>
         <div class="modal-footer-bar">
           <button type="submit" class="btn-save-green">Save Configuration</button>
-          <button type="button" class="btn-outlined danger" style="justify-content:center; height:44px;" onclick="signOutMobile()">Sign Out (+91 ${state.activeMobile})</button>
+          <button type="button" class="btn-outlined danger" style="justify-content:center; height:42px;" onclick="signOutMobile()">Sign Out (+91 ${state.activeMobile})</button>
         </div>
       </form>
     </div>
@@ -2470,7 +2736,7 @@ function saveSystemSettings(e) {
 }
 
 /* ==========================================================================
-   FULL-WEBPAGE MODAL HELPERS & FORM SUBMISSIONS
+   RIGHT-OF-SIDEBAR FORM ACTIVATION & SUBMISSIONS
    ========================================================================== */
 function openModal(html) {
   document.getElementById('modal-container').innerHTML = html;
@@ -2482,8 +2748,16 @@ function closeModal() {
 }
 
 function openBookingModal(bookingId = null, isInvoiceForm = false) {
-  const existing = state.bookings.find(b => b.id === bookingId) || {};
-  openModal(buildBookingFormFieldsHtml(existing, isInvoiceForm, 'modal_bk'));
+  closeModal();
+  state.editingBookingId = bookingId;
+  state.selectedSection = isInvoiceForm ? 'INVOICES_BILLING' : 'BOOKING_HISTORY';
+  renderApp();
+  const root = document.getElementById('bk-form-root');
+  if (root) {
+    root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const firstInput = document.getElementById('bk-customer');
+    if (firstInput) firstInput.focus();
+  }
 }
 
 function submitBookingForm(e, existingId, prefix = 'bk') {
@@ -2546,6 +2820,7 @@ function submitBookingForm(e, existingId, prefix = 'bk') {
     }
   }
 
+  state.editingBookingId = null;
   saveUserData();
   closeModal();
   renderApp();
@@ -2571,8 +2846,17 @@ function deleteBooking(id) {
 }
 
 function openVehicleModal(vehId = null, isMaint = false) {
-  const existing = state.vehicles.find(v => v.id === vehId) || {};
-  openModal(buildVehicleFormHtml(existing, isMaint, 'modal_vh'));
+  closeModal();
+  state.editingVehicleId = vehId;
+  state.selectedVehicleTab = isMaint ? 1 : 0;
+  state.selectedSection = 'VEHICLES_MAINTENANCE';
+  renderApp();
+  const root = document.getElementById('vh-form-root');
+  if (root) {
+    root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const firstInput = document.getElementById('vh-reg');
+    if (firstInput) firstInput.focus();
+  }
 }
 
 function submitVehicleForm(e, existingId, prefix = 'vh') {
@@ -2602,6 +2886,7 @@ function submitVehicleForm(e, existingId, prefix = 'vh') {
   } else {
     state.vehicles.unshift(payload);
   }
+  state.editingVehicleId = null;
   saveUserData();
   closeModal();
   renderApp();
@@ -2615,8 +2900,16 @@ function deleteVehicle(id) {
 }
 
 function openDriverModal(drvId = null) {
-  const existing = state.drivers.find(d => d.id === drvId) || {};
-  openModal(buildDriverFormHtml(existing, 'modal_dr'));
+  closeModal();
+  state.editingDriverId = drvId;
+  state.selectedSection = 'DRIVER_ROSTER';
+  renderApp();
+  const root = document.getElementById('dr-form-root');
+  if (root) {
+    root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const firstInput = document.getElementById('dr-name');
+    if (firstInput) firstInput.focus();
+  }
 }
 
 function submitDriverForm(e, existingId, prefix = 'dr') {
@@ -2637,6 +2930,7 @@ function submitDriverForm(e, existingId, prefix = 'dr') {
   } else {
     state.drivers.unshift(payload);
   }
+  state.editingDriverId = null;
   saveUserData();
   closeModal();
   renderApp();
@@ -2649,7 +2943,15 @@ function deleteDriver(id) {
 }
 
 function openLeadModal() {
-  openModal(buildLeadFormHtml('modal_ld'));
+  closeModal();
+  state.selectedSection = 'LEADS';
+  renderApp();
+  const root = document.getElementById('ld-form-root');
+  if (root) {
+    root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const firstInput = document.getElementById('ld-name');
+    if (firstInput) firstInput.focus();
+  }
 }
 
 function submitLeadForm(e, prefix = 'ld') {
@@ -2710,8 +3012,16 @@ function deleteLead(id) {
 }
 
 function openCustomerModal(custId = null) {
-  const existing = state.customers.find(c => c.id === custId) || {};
-  openModal(buildCustomerFormHtml(existing, 'modal_cu'));
+  closeModal();
+  state.editingCustomerId = custId;
+  state.selectedSection = 'CUSTOMERS_ACCOUNTS';
+  renderApp();
+  const root = document.getElementById('cu-form-root');
+  if (root) {
+    root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const firstInput = document.getElementById('cu-name');
+    if (firstInput) firstInput.focus();
+  }
 }
 
 function submitCustomerForm(e, existingId, prefix = 'cu') {
@@ -2730,6 +3040,7 @@ function submitCustomerForm(e, existingId, prefix = 'cu') {
   } else {
     state.customers.unshift(payload);
   }
+  state.editingCustomerId = null;
   saveUserData();
   closeModal();
   renderApp();
@@ -2755,8 +3066,8 @@ function openInvoicePreviewModal(bookingId) {
     <div class="modal-body-scroll">
       <div class="crm-white-card">
         <div style="border-bottom:2px solid var(--primary-blue); padding-bottom:10px; margin-bottom:10px;">
-          <div style="font-size:18px; color:var(--primary-blue);">${state.settings.agencyName || 'FleetCRM Travel Agency'}</div>
-          <div style="font-size:12px; color:var(--text-secondary);">GSTIN: ${state.settings.agencyGstin || 'Unregistered'} • Date: ${b.tripDate}</div>
+          <div style="font-size:16px; color:var(--primary-blue);">${state.settings.agencyName || 'FleetCRM Travel Agency'}</div>
+          <div style="font-size:11.5px; color:var(--text-secondary);">GSTIN: ${state.settings.agencyGstin || 'Unregistered'} • Date: ${b.tripDate}</div>
         </div>
         <div class="meta-info-list">
           <div>Customer: ${b.customerName} (${b.customerPhone})</div>
@@ -2770,7 +3081,7 @@ function openInvoicePreviewModal(bookingId) {
           <div style="display:flex; justify-content:space-between;"><span>Parking Charges:</span><span>${formatInr(b.parkingCharges)}</span></div>
           <div style="display:flex; justify-content:space-between;"><span>GST Tax (${b.gstPercent || 0}%):</span><span>${formatInr(b.gstAmount)}</span></div>
           <hr style="border:none; border-top:1px solid var(--card-border); margin:6px 0;" />
-          <div style="display:flex; justify-content:space-between; font-size:16px;"><span>Grand Total (${b.paymentStatus}):</span><span>${formatInr(b.totalAmount)}</span></div>
+          <div style="display:flex; justify-content:space-between; font-size:15px;"><span>Grand Total (${b.paymentStatus}):</span><span>${formatInr(b.totalAmount)}</span></div>
         </div>
       </div>
     </div>
@@ -2793,6 +3104,6 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 });
 
-  </script>
+</script>
 </body>
 </html>

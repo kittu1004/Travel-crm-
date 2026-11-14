@@ -10,18 +10,19 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,13 +70,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -83,6 +84,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -110,8 +112,6 @@ import com.example.ui.theme.KpiTealBg
 import com.example.ui.theme.KpiTealIcon
 import com.example.ui.theme.NewBookingGreen
 import com.example.ui.theme.SidebarActiveBlue
-import com.example.ui.theme.SidebarNavy
-import com.example.ui.theme.SidebarTextMuted
 import com.example.ui.theme.TextPrimaryDark
 import com.example.ui.theme.TextSecondarySlate
 import java.text.SimpleDateFormat
@@ -143,199 +143,278 @@ fun CrmFormModalShell(
   subtitle: String,
   primaryButtonText: String,
   primaryButtonColor: Color = SidebarActiveBlue,
+  activeSection: CrmSection = CrmSection.BOOKING_HISTORY,
+  driverCount: Int = 0,
+  entryTabs: List<String> = emptyList(),
+  onSelectSection: ((CrmSection) -> Unit)? = null,
   onClearFields: (() -> Unit)? = null,
   onDismiss: () -> Unit,
   onConfirm: () -> Unit,
   content: @Composable ColumnScope.() -> Unit,
 ) {
+  var selectedEntryTabIndex by remember { mutableIntStateOf(0) }
+
   Dialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false)
   ) {
-    Surface(
-      shape = RoundedCornerShape(0.dp),
-      color = Color(0xFFEFF4FF),
-      tonalElevation = 8.dp,
-      shadowElevation = 18.dp,
-      modifier = Modifier.fillMaxWidth()
-    ) {
-      Column(modifier = Modifier.fillMaxWidth()) {
-        // Vibrant Navy-to-Royal-Blue & Cyan-Purple Wave Modal Header matching Screenshot 2
-        Box(
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+      val isWide = maxWidth >= 700.dp
+      val sidebarWidth = if (isWide) 220.dp else 116.dp
+
+      Row(modifier = Modifier.fillMaxSize()) {
+        // LEFT SIDEBAR — Kept on the left side when any form is selected
+        CrmDarkSidebar(
+          selectedSection = activeSection,
+          driverCount = driverCount,
+          compact = !isWide,
+          onSelectSection = { targetSection ->
+            onDismiss()
+            onSelectSection?.invoke(targetSection)
+          },
           modifier = Modifier
-            .fillMaxWidth()
-            .background(
-              Brush.horizontalGradient(
-                colors = listOf(
-                  Color(0xFF0A1D66),
-                  Color(0xFF0052D4),
-                  Color(0xFF0B8CF5),
-                  Color(0xFF7C3AED)
-                )
-              )
-            )
-        ) {
-          Canvas(modifier = Modifier.matchParentSize()) {
-            val w = size.width
-            val h = size.height
-            val headerWave = Path().apply {
-              moveTo(0f, h * 0.58f)
-              cubicTo(w * 0.34f, h * 0.92f, w * 0.68f, h * 0.25f, w, h * 0.52f)
-              lineTo(w, h)
-              lineTo(0f, h)
-              close()
-            }
-            drawPath(
-              path = headerWave,
-              brush = Brush.horizontalGradient(
-                colors = listOf(
-                  Color(0xFF38BDF8).copy(alpha = 0.24f),
-                  Color(0xFF60A5FA).copy(alpha = 0.16f),
-                  Color(0xFFC084FC).copy(alpha = 0.32f)
-                )
-              )
-            )
-          }
+            .width(sidebarWidth)
+            .fillMaxHeight()
+        )
 
-          Column(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(horizontal = 20.dp, vertical = 16.dp)
-          ) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Surface(
-                color = Color(0xFF0B4CC9).copy(alpha = 0.72f),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f))
-              ) {
-                Text(
-                  text = badgeText,
-                  color = Color.White,
-                  fontSize = 10.sp,
-                  fontWeight = FontWeight.ExtraBold,
-                  letterSpacing = 0.7.sp,
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-              }
-
-              IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                  .size(32.dp)
-                  .clip(CircleShape)
-                  .background(Color.White.copy(alpha = 0.18f))
-              ) {
-                Icon(
-                  imageVector = Icons.Default.Close,
-                  contentDescription = "Close Modal",
-                  tint = Color.White,
-                  modifier = Modifier.size(16.dp)
-                )
-              }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Text(
-                text = title,
-                color = Color.White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.weight(1f)
-              )
-              Icon(
-                imageVector = Icons.Default.DirectionsCar,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.32f),
-                modifier = Modifier.size(34.dp)
-              )
-            }
-          }
-        }
-
-        // Scrollable Structured Form Content on soft lavender-blue wave canvas
-        Box(
+        // RIGHT SIDE OF SIDEBAR — Selected Form with Up-and-Down Details Entry Tabs & Fields
+        Surface(
+          shape = RoundedCornerShape(0.dp),
+          color = Color(0xFFEFF4FF),
+          tonalElevation = 8.dp,
+          shadowElevation = 18.dp,
           modifier = Modifier
-            .weight(1f, fill = true)
-            .fillMaxWidth()
-            .background(
-              Brush.verticalGradient(
-                colors = listOf(
-                  Color(0xFFEEF3FF),
-                  Color(0xFFE7EFFD),
-                  Color(0xFFF3EEFF)
-                )
-              )
-            )
+            .weight(1f)
+            .fillMaxHeight()
         ) {
-          Column(
-            modifier = Modifier
-              .fillMaxWidth()
-              .verticalScroll(rememberScrollState())
-              .padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-          ) {
-            content()
-          }
-        }
-
-        HorizontalDivider(color = CardBorder)
-
-        // Sticky Action Footer with soft bottom wave tint
-        Box(
-          modifier = Modifier
-            .fillMaxWidth()
-            .background(
-              Brush.verticalGradient(
-                colors = listOf(
-                  Color(0xFFF8FAFF),
-                  Color(0xFFEDF2FF)
-                )
-              )
-            )
-        ) {
-          Column(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-          ) {
-            Button(
-              onClick = onConfirm,
-              colors = ButtonDefaults.buttonColors(containerColor = primaryButtonColor),
-              shape = RoundedCornerShape(12.dp),
-              contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+          Column(modifier = Modifier.fillMaxSize()) {
+            // Vibrant Navy-to-Royal-Blue & Cyan-Purple Wave Modal Header
+            Box(
               modifier = Modifier
                 .fillMaxWidth()
-                .testTag("modal_confirm_submit_button")
+                .background(
+                  Brush.horizontalGradient(
+                    colors = listOf(
+                      Color(0xFF0A1D66),
+                      Color(0xFF0052D4),
+                      Color(0xFF0B8CF5),
+                      Color(0xFF7C3AED)
+                    )
+                  )
+                )
             ) {
-              Text(primaryButtonText, fontWeight = FontWeight.ExtraBold, color = Color.White, fontSize = 14.sp)
-            }
+              Canvas(modifier = Modifier.matchParentSize()) {
+                val w = size.width
+                val h = size.height
+                val headerWave = Path().apply {
+                  moveTo(0f, h * 0.58f)
+                  cubicTo(w * 0.34f, h * 0.92f, w * 0.68f, h * 0.25f, w, h * 0.52f)
+                  lineTo(w, h)
+                  lineTo(0f, h)
+                  close()
+                }
+                drawPath(
+                  path = headerWave,
+                  brush = Brush.horizontalGradient(
+                    colors = listOf(
+                      Color(0xFF38BDF8).copy(alpha = 0.24f),
+                      Color(0xFF60A5FA).copy(alpha = 0.16f),
+                      Color(0xFFC084FC).copy(alpha = 0.32f)
+                    )
+                  )
+                )
+              }
 
-            OutlinedButton(
-              onClick = onDismiss,
-              shape = RoundedCornerShape(12.dp),
-              border = BorderStroke(1.dp, Color(0xFFC2D4F2)),
-              colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White),
-              modifier = Modifier.fillMaxWidth()
-            ) {
-              Text("Cancel", color = TextPrimaryDark, fontWeight = FontWeight.Bold)
-            }
-
-            if (onClearFields != null) {
-              TextButton(
-                onClick = onClearFields,
-                modifier = Modifier.fillMaxWidth()
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 12.dp, vertical = 12.dp)
               ) {
-                Text("Clear Form", color = SidebarActiveBlue, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Surface(
+                    color = Color(0xFF0B4CC9).copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f))
+                  ) {
+                    Text(
+                      text = badgeText,
+                      color = Color.White,
+                      fontSize = 9.5.sp,
+                      fontWeight = FontWeight.ExtraBold,
+                      letterSpacing = 0.5.sp,
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                  }
+
+                  IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                      .size(30.dp)
+                      .clip(CircleShape)
+                      .background(Color.White.copy(alpha = 0.18f))
+                  ) {
+                    Icon(
+                      imageVector = Icons.Default.Close,
+                      contentDescription = "Close Form",
+                      tint = Color.White,
+                      modifier = Modifier.size(16.dp)
+                    )
+                  }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                  )
+                  Icon(
+                    imageVector = Icons.Default.DirectionsCar,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.32f),
+                    modifier = Modifier.size(26.dp)
+                  )
+                }
+              }
+            }
+
+            // Scrollable Structured Form Content — Details Entry Tabs & Fields Stacked Up and Down
+            Box(
+              modifier = Modifier
+                .weight(1f, fill = true)
+                .fillMaxWidth()
+                .background(
+                  Brush.verticalGradient(
+                    colors = listOf(
+                      Color(0xFFEEF3FF),
+                      Color(0xFFE7EFFD),
+                      Color(0xFFF3EEFF)
+                    )
+                  )
+                )
+            ) {
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .verticalScroll(rememberScrollState())
+                  .padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+              ) {
+                // UP-AND-DOWN DETAILS ENTRY TABS LIST
+                if (entryTabs.isNotEmpty()) {
+                  Column(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .clip(RoundedCornerShape(10.dp))
+                      .background(Color(0xFFE5EFFF))
+                      .border(1.dp, CardBorder, RoundedCornerShape(10.dp))
+                      .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                  ) {
+                    entryTabs.forEachIndexed { idx, tabTitle ->
+                      val isActive = selectedEntryTabIndex == idx
+                      Surface(
+                        color = if (isActive) SidebarActiveBlue else Color.White,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(
+                          width = 1.dp,
+                          color = if (isActive) SidebarActiveBlue else Color(0xFFBFD6F6)
+                        ),
+                        modifier = Modifier
+                          .fillMaxWidth()
+                          .clip(RoundedCornerShape(8.dp))
+                          .clickable { selectedEntryTabIndex = idx }
+                      ) {
+                        Text(
+                          text = tabTitle,
+                          color = if (isActive) Color.White else SidebarActiveBlue,
+                          fontSize = 11.sp,
+                          fontWeight = FontWeight.ExtraBold,
+                          modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                      }
+                    }
+                  }
+                }
+
+                content()
+              }
+            }
+
+            HorizontalDivider(color = CardBorder)
+
+            // Sticky Action Footer — Buttons Stacked Up and Down
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                  Brush.verticalGradient(
+                    colors = listOf(
+                      Color(0xFFF8FAFF),
+                      Color(0xFFEDF2FF)
+                    )
+                  )
+                )
+            ) {
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                Button(
+                  onClick = onConfirm,
+                  colors = ButtonDefaults.buttonColors(containerColor = primaryButtonColor),
+                  shape = RoundedCornerShape(10.dp),
+                  contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("modal_confirm_submit_button")
+                ) {
+                  Text(
+                    text = primaryButtonText,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                    fontSize = 12.sp
+                  )
+                }
+
+                if (onClearFields != null) {
+                  OutlinedButton(
+                    onClick = onClearFields,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, Color(0xFFBFD6F6)),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                  ) {
+                    Text("Clear Fields", color = SidebarActiveBlue, fontWeight = FontWeight.ExtraBold, fontSize = 11.5.sp)
+                  }
+                }
+
+                OutlinedButton(
+                  onClick = onDismiss,
+                  shape = RoundedCornerShape(10.dp),
+                  border = BorderStroke(1.dp, Color(0xFFC2D4F2)),
+                  colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White),
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                  modifier = Modifier.fillMaxWidth()
+                ) {
+                  Text("Cancel", color = TextPrimaryDark, fontWeight = FontWeight.ExtraBold, fontSize = 11.5.sp)
+                }
               }
             }
           }
@@ -375,16 +454,15 @@ private fun FormSectionCard(
   Column(
     modifier = Modifier
       .fillMaxWidth()
-      .clip(RoundedCornerShape(16.dp))
+      .clip(RoundedCornerShape(14.dp))
       .background(CardSurface)
-      .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
+      .border(1.dp, CardBorder, RoundedCornerShape(14.dp))
   ) {
-    // Full-width colorful gradient header banner matching Screenshot 2
     Row(
       modifier = Modifier
         .fillMaxWidth()
         .background(sectionHeaderGradient(accentColor))
-        .padding(horizontal = 14.dp, vertical = 10.dp),
+        .padding(horizontal = 10.dp, vertical = 8.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -394,24 +472,26 @@ private fun FormSectionCard(
       ) {
         Box(
           modifier = Modifier
-            .size(24.dp)
-            .clip(RoundedCornerShape(7.dp))
+            .size(22.dp)
+            .clip(RoundedCornerShape(6.dp))
             .background(Color.White),
           contentAlignment = Alignment.Center
         ) {
           Text(
             text = stepNumber,
             color = accentColor,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.ExtraBold
           )
         }
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(8.dp))
         Text(
           text = sectionTitle,
-          fontSize = 13.5.sp,
+          fontSize = 12.sp,
           fontWeight = FontWeight.ExtraBold,
-          color = Color.White
+          color = Color.White,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
         )
       }
     }
@@ -419,8 +499,8 @@ private fun FormSectionCard(
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(14.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp)
+        .padding(10.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
       content()
     }
@@ -447,21 +527,21 @@ private fun FormFieldInput(
         onValueChange(next)
       }
     },
-    label = { Text(label, fontSize = 12.sp) },
-    placeholder = { Text(placeholder, fontSize = 12.sp, color = TextSecondarySlate.copy(alpha = 0.65f)) },
+    label = { Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    placeholder = { Text(placeholder, fontSize = 11.sp, color = TextSecondarySlate.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis) },
     leadingIcon = {
       Icon(
         imageVector = icon,
         contentDescription = null,
         tint = SidebarActiveBlue,
-        modifier = Modifier.size(18.dp)
+        modifier = Modifier.size(16.dp)
       )
     },
     singleLine = singleLine,
     keyboardOptions = KeyboardOptions(
       keyboardType = if (isNumeric) KeyboardType.Number else KeyboardType.Text
     ),
-    shape = RoundedCornerShape(12.dp),
+    shape = RoundedCornerShape(10.dp),
     colors = OutlinedTextFieldDefaults.colors(
       focusedBorderColor = SidebarActiveBlue,
       unfocusedBorderColor = Color(0xFFCBD9F3),
@@ -495,19 +575,19 @@ private fun FormSelectDropdown(
       onValueChange = {},
       readOnly = true,
       singleLine = true,
-      label = { Text(label, fontSize = 12.sp) },
+      label = { Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
       leadingIcon = {
         Icon(
           imageVector = icon,
           contentDescription = null,
           tint = SidebarActiveBlue,
-          modifier = Modifier.size(18.dp)
+          modifier = Modifier.size(16.dp)
         )
       },
       trailingIcon = {
         ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
       },
-      shape = RoundedCornerShape(12.dp),
+      shape = RoundedCornerShape(10.dp),
       colors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = SidebarActiveBlue,
         unfocusedBorderColor = Color(0xFFCBD9F3),
@@ -530,7 +610,7 @@ private fun FormSelectDropdown(
           text = {
             Text(
               text = option,
-              fontSize = 13.sp,
+              fontSize = 12.sp,
               fontWeight = if (option == selectedValue) FontWeight.ExtraBold else FontWeight.Bold,
               color = if (option == selectedValue) SidebarActiveBlue else TextPrimaryDark
             )
@@ -559,23 +639,23 @@ private fun FormCalendarDateField(
     OutlinedTextField(
       value = dateValue,
       onValueChange = { onDateChange(it) },
-      label = { Text(label, fontSize = 12.sp) },
-      placeholder = { Text("DD-MM-YYYY", fontSize = 12.sp, color = TextSecondarySlate.copy(alpha = 0.65f)) },
+      label = { Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+      placeholder = { Text("DD-MM-YYYY", fontSize = 11.sp, color = TextSecondarySlate.copy(alpha = 0.65f)) },
       leadingIcon = {
         IconButton(
           onClick = { showCalendarDialog = true },
-          modifier = Modifier.size(28.dp)
+          modifier = Modifier.size(24.dp)
         ) {
           Icon(
             imageVector = Icons.Default.CalendarMonth,
             contentDescription = "Open Calendar",
             tint = SidebarActiveBlue,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(16.dp)
           )
         }
       },
       singleLine = true,
-      shape = RoundedCornerShape(12.dp),
+      shape = RoundedCornerShape(10.dp),
       colors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = SidebarActiveBlue,
         unfocusedBorderColor = Color(0xFFCBD9F3),
@@ -638,6 +718,7 @@ fun NewBookingDialog(
   availableVehicles: List<Vehicle> = emptyList(),
   availableCustomers: List<Customer> = emptyList(),
   defaultGstPercent: Int = 0,
+  onSelectSection: ((CrmSection) -> Unit)? = null,
   onDismiss: () -> Unit,
   onConfirm: (
     customerName: String,
@@ -731,13 +812,22 @@ fun NewBookingDialog(
       isEditMode -> "Edit Booking Details"
       else -> "New Booking Form"
     },
-    subtitle = "All fields stacked vertically: customer, date, route, fleet category (default Sedan), vehicle model, driver, and billing.",
+    subtitle = "Details tabs and fields arranged up and down.",
     primaryButtonText = when {
-      isInvoiceForm -> "Save Invoice & Generate PDF"
-      isEditMode -> "Update Booking & Invoice"
-      else -> "Save Booking & Generate PDF"
+      isInvoiceForm -> "Save Invoice & PDF"
+      isEditMode -> "Update Booking"
+      else -> "Save Booking & PDF"
     },
     primaryButtonColor = NewBookingGreen,
+    activeSection = if (isInvoiceForm) CrmSection.INVOICES_BILLING else CrmSection.BOOKING_HISTORY,
+    driverCount = availableDrivers.size,
+    entryTabs = listOf(
+      "1. Customer & Company Details",
+      "2. Pickup & Drop Route Details",
+      "3. Vehicle Model & Driver Details",
+      "4. Fare, Toll, GST & Payment"
+    ),
+    onSelectSection = onSelectSection,
     onClearFields = {
       customerName = ""
       companyName = ""
@@ -786,12 +876,33 @@ fun NewBookingDialog(
       onDismiss()
     }
   ) {
-    // Section 1: Customer Name & Company Name (Stacked Up and Down)
+    // Section 1: Customer Name, Company Name, Mobile & Date (Up and Down)
     FormSectionCard(
       stepNumber = "1",
-      sectionTitle = "Customer Name & Company Name",
+      sectionTitle = "Customer Name & Company Details",
       accentColor = SidebarActiveBlue
     ) {
+      if (availableCustomers.isNotEmpty()) {
+        val customerOptions = listOf("Enter New Customer") + availableCustomers.map { "${it.name} (${it.phone})" }
+        var selectedCustomerLabel by remember { mutableStateOf("Enter New Customer") }
+        FormSelectDropdown(
+          selectedValue = selectedCustomerLabel,
+          options = customerOptions,
+          onValueSelected = { label ->
+            selectedCustomerLabel = label
+            val matched = availableCustomers.firstOrNull { "${it.name} (${it.phone})" == label }
+            if (matched != null) {
+              customerName = matched.name
+              customerPhone = matched.phone
+              companyName = matched.companyName.ifBlank { matched.address }
+            }
+          },
+          label = "Select Saved Customer",
+          icon = Icons.Default.Person,
+          modifier = Modifier.fillMaxWidth()
+        )
+      }
+
       FormFieldInput(
         value = customerName,
         onValueChange = { customerName = it },
@@ -812,28 +923,28 @@ fun NewBookingDialog(
         value = customerPhone,
         onValueChange = { customerPhone = it },
         label = "Contact Mobile",
-        placeholder = "Enter customer mobile number",
+        placeholder = "Enter mobile number",
         icon = Icons.Default.Phone,
         modifier = Modifier.fillMaxWidth()
       )
-    }
-
-    // Section 2: Pickup & Drop Details (with Date, Pickup, Drop & Distance)
-    FormSectionCard(
-      stepNumber = "2",
-      sectionTitle = "Pickup & Drop Details",
-      accentColor = KpiTealIcon
-    ) {
       FormCalendarDateField(
         dateValue = tripDate,
         onDateChange = { tripDate = it },
         label = "Date (DD-MM-YYYY)",
         modifier = Modifier.fillMaxWidth()
       )
+    }
+
+    // Section 2: Pickup & Drop Route Details (Up and Down)
+    FormSectionCard(
+      stepNumber = "2",
+      sectionTitle = "Pickup & Drop Route Details",
+      accentColor = KpiTealIcon
+    ) {
       FormFieldInput(
         value = pickup,
         onValueChange = { pickup = it },
-        label = "Pickup Location / Terminal / Hotel",
+        label = "Pickup Location",
         placeholder = "Enter pickup location",
         icon = Icons.Default.LocationOn,
         modifier = Modifier.fillMaxWidth()
@@ -841,7 +952,7 @@ fun NewBookingDialog(
       FormFieldInput(
         value = drop,
         onValueChange = { drop = it },
-        label = "Drop Location / Outstation Destination",
+        label = "Drop Location",
         placeholder = "Enter drop location",
         icon = Icons.Default.Route,
         modifier = Modifier.fillMaxWidth()
@@ -849,47 +960,86 @@ fun NewBookingDialog(
       FormFieldInput(
         value = distanceText,
         onValueChange = { distanceText = it },
-        label = "Est. Distance (km)",
+        label = "Distance (km)",
         placeholder = "Enter distance in km",
         icon = Icons.Default.Speed,
         isNumeric = true,
         modifier = Modifier.fillMaxWidth()
       )
-    }
-
-    // Section 3: Fleet Category (Default Sedan), Vehicle Model & Driver Details (Stacked Up and Down)
-    FormSectionCard(
-      stepNumber = "3",
-      sectionTitle = "Fleet Category, Vehicle Model & Driver Details",
-      accentColor = KpiPurpleIcon
-    ) {
       FormSelectDropdown(
         selectedValue = category,
         options = VEHICLE_CATEGORIES,
         onValueSelected = { category = it },
-        label = "Select Fleet Category (Default: Sedan)",
+        label = "Fleet Category",
         icon = Icons.Default.DirectionsCar,
         modifier = Modifier.fillMaxWidth(),
         testTagName = "select_fleet_category"
       )
+    }
+
+    // Section 3: Vehicle Model & Driver Details (Up and Down)
+    FormSectionCard(
+      stepNumber = "3",
+      sectionTitle = "Vehicle Model & Driver Details",
+      accentColor = KpiPurpleIcon
+    ) {
+      if (availableVehicles.isNotEmpty()) {
+        val vehicleOptions = listOf("Custom Vehicle Entry") + availableVehicles.map { "${it.modelName} (${it.registrationNumber})" }
+        var selectedVehicleOption by remember { mutableStateOf("Custom Vehicle Entry") }
+        FormSelectDropdown(
+          selectedValue = selectedVehicleOption,
+          options = vehicleOptions,
+          onValueSelected = { selected ->
+            selectedVehicleOption = selected
+            val matched = availableVehicles.firstOrNull { "${it.modelName} (${it.registrationNumber})" == selected }
+            if (matched != null) {
+              vehicleModel = matched.modelName
+              vehicleNumber = matched.registrationNumber
+              category = normalizeFleetCategory(matched.category)
+            }
+          },
+          label = "Select Saved Fleet Vehicle",
+          icon = Icons.Default.DirectionsCar,
+          modifier = Modifier.fillMaxWidth()
+        )
+      }
 
       FormFieldInput(
         value = vehicleModel,
         onValueChange = { vehicleModel = it },
         label = "Vehicle Model",
-        placeholder = "Enter vehicle model (e.g., Maruti Dzire / Toyota Innova)",
+        placeholder = "e.g. Swift Dzire / Innova Crysta",
         icon = Icons.Default.DirectionsCar,
         modifier = Modifier.fillMaxWidth().testTag("booking_vehicle_model_input")
       )
-
       FormFieldInput(
         value = vehicleNumber,
         onValueChange = { vehicleNumber = it.uppercase() },
-        label = "Vehicle Number Plate",
-        placeholder = "Enter vehicle registration number",
+        label = "Vehicle Number",
+        placeholder = "e.g. AP39Y8820",
         icon = Icons.Default.DirectionsCar,
         modifier = Modifier.fillMaxWidth()
       )
+
+      if (availableDrivers.isNotEmpty()) {
+        val driverOptions = listOf("Custom Driver Entry") + availableDrivers.map { "${it.name} (${it.phone})" }
+        var selectedDriverOption by remember { mutableStateOf("Custom Driver Entry") }
+        FormSelectDropdown(
+          selectedValue = selectedDriverOption,
+          options = driverOptions,
+          onValueSelected = { selected ->
+            selectedDriverOption = selected
+            val matched = availableDrivers.firstOrNull { "${it.name} (${it.phone})" == selected }
+            if (matched != null) {
+              driverName = matched.name
+              driverPhone = matched.phone
+            }
+          },
+          label = "Select Saved Driver",
+          icon = Icons.Default.Badge,
+          modifier = Modifier.fillMaxWidth()
+        )
+      }
 
       FormFieldInput(
         value = driverName,
@@ -899,76 +1049,73 @@ fun NewBookingDialog(
         icon = Icons.Default.Badge,
         modifier = Modifier.fillMaxWidth()
       )
-
       FormFieldInput(
         value = driverPhone,
         onValueChange = { driverPhone = it },
-        label = "Driver Phone Number",
-        placeholder = "Enter driver phone number",
+        label = "Driver Mobile",
+        placeholder = "Enter driver phone",
         icon = Icons.Default.Phone,
         modifier = Modifier.fillMaxWidth()
       )
     }
 
-    // Section 4: Base Fare, Toll & Parking Charges, Optional GST & Payment (Stacked Up and Down)
+    // Section 4: Fare, Toll & Parking Charges, GST Select Tabs & Payment (Up and Down)
     FormSectionCard(
       stepNumber = "4",
-      sectionTitle = "Fare, Toll & Parking Charges, Optional GST & Payment",
+      sectionTitle = "Fare, Toll, GST Select Tabs & Payment",
       accentColor = KpiGreenIcon
     ) {
       FormFieldInput(
         value = baseAmountText,
         onValueChange = { baseAmountText = it },
-        label = "Base Fare Amount (₹)",
-        placeholder = "Enter base fare amount",
+        label = "Base Fare (₹)",
+        placeholder = "Enter base fare",
         icon = Icons.Default.CurrencyRupee,
         isNumeric = true,
         modifier = Modifier.fillMaxWidth()
       )
-
       FormFieldInput(
         value = tollChargesText,
         onValueChange = { tollChargesText = it },
         label = "Toll / FASTag Charges (₹)",
-        placeholder = "0 (Optional)",
+        placeholder = "0",
         icon = Icons.Default.Route,
         isNumeric = true,
         modifier = Modifier.fillMaxWidth()
       )
-
       FormFieldInput(
         value = parkingChargesText,
         onValueChange = { parkingChargesText = it },
-        label = "Parking / Entry Charges (₹)",
-        placeholder = "0 (Optional)",
+        label = "Parking Charges (₹)",
+        placeholder = "0",
         icon = Icons.Default.LocationOn,
         isNumeric = true,
         modifier = Modifier.fillMaxWidth()
       )
 
-      // Optional GST Selection (Stacked Vertically Up and Down)
+      // GST Select Tabs Stacked Up and Down
       Column(
         modifier = Modifier
           .fillMaxWidth()
           .clip(RoundedCornerShape(10.dp))
           .background(CanvasBackground)
           .border(1.dp, CardBorder, RoundedCornerShape(10.dp))
-          .padding(horizontal = 12.dp, vertical = 10.dp),
+          .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
       ) {
         Text(
-          text = "GST Tax Option (Default: No GST / Optional)",
+          text = "GST Select Tabs",
           fontSize = 11.sp,
           fontWeight = FontWeight.ExtraBold,
-          color = TextPrimaryDark
+          color = SidebarActiveBlue
         )
         FilterChip(
           selected = !includeOptionalGst,
           onClick = { includeOptionalGst = false },
-          label = { Text("No GST (0%)", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+          label = { Text("0% GST (No GST)", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold) },
           colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = KpiBlueBg,
-            selectedLabelColor = SidebarActiveBlue
+            selectedContainerColor = SidebarActiveBlue,
+            selectedLabelColor = Color.White
           ),
           modifier = Modifier.fillMaxWidth()
         )
@@ -979,10 +1126,10 @@ fun NewBookingDialog(
               includeOptionalGst = true
               selectedGstSlab = slab
             },
-            label = { Text("+ $slab% GST", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+            label = { Text("$slab% GST Slab", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold) },
             colors = FilterChipDefaults.filterChipColors(
-              selectedContainerColor = KpiGreenBg,
-              selectedLabelColor = KpiGreenIcon
+              selectedContainerColor = SidebarActiveBlue,
+              selectedLabelColor = Color.White
             ),
             modifier = Modifier.fillMaxWidth()
           )
@@ -993,7 +1140,7 @@ fun NewBookingDialog(
         selectedValue = paymentStatus,
         options = PAYMENT_STATUSES,
         onValueSelected = { paymentStatus = it },
-        label = "Select Payment Status",
+        label = "Payment Status",
         icon = Icons.Default.ReceiptLong,
         modifier = Modifier.fillMaxWidth(),
         testTagName = "select_payment_status"
@@ -1009,43 +1156,33 @@ fun NewBookingDialog(
         testTagName = "select_payment_channel"
       )
 
-      // Live Invoice Breakdown Preview Card
+      // Live Invoice Breakdown Preview Card (Stacked Up and Down)
       Surface(
         color = KpiGreenBg,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, KpiGreenIcon.copy(alpha = 0.3f)),
         modifier = Modifier.fillMaxWidth()
       ) {
         Column(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
           verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
           Text(
-            text = "LIVE INVOICE BREAKDOWN PREVIEW",
-            fontSize = 10.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = KpiGreenIcon
-          )
-          Text(
-            text = "Base: ${formatInr(liveBase)} • Toll: ${formatInr(liveToll)} • Parking: ${formatInr(liveParking)}",
-            fontSize = 12.sp,
+            text = "Base: ${formatInr(liveBase)} • Toll: ${formatInr(liveToll)} • Park: ${formatInr(liveParking)}",
+            fontSize = 11.sp,
             color = TextPrimaryDark
           )
           Text(
-            text = if (includeOptionalGst) {
-              "Optional GST ($selectedGstSlab%): ${formatInr(liveGst)}"
-            } else {
-              "GST: ₹0 (Not Applied)"
-            },
+            text = if (includeOptionalGst) "GST ($selectedGstSlab%): ${formatInr(liveGst)}" else "GST: ₹0 (0%)",
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             color = KpiGreenIcon
           )
           Text(
-            text = "Total Amount: ${formatInr(liveTotal)}",
-            fontSize = 18.sp,
+            text = "TOTAL: ${formatInr(liveTotal)}",
+            fontSize = 15.sp,
             fontWeight = FontWeight.ExtraBold,
             color = TextPrimaryDark
           )
@@ -1059,6 +1196,7 @@ fun NewBookingDialog(
 fun AddDriverDialog(
   initialDriver: Driver? = null,
   availableVehicles: List<Vehicle> = emptyList(),
+  onSelectSection: ((CrmSection) -> Unit)? = null,
   onDismiss: () -> Unit,
   onConfirm: (
     name: String,
@@ -1095,7 +1233,6 @@ fun AddDriverDialog(
     mutableStateOf(if (initialDriver != null && initialDriver.earningsTotal > 0L) initialDriver.earningsTotal.toString() else "0")
   }
 
-  // Zero-permission Android Photo Picker for Driver Selfie Photo
   val selfiePhotoPickerLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.PickVisualMedia()
   ) { uri ->
@@ -1104,7 +1241,6 @@ fun AddDriverDialog(
     }
   }
 
-  // Camera preview capture option for Driver Selfie Photo
   val selfieCameraLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.TakePicturePreview()
   ) { bitmap ->
@@ -1113,7 +1249,6 @@ fun AddDriverDialog(
     }
   }
 
-  // Document Upload Launchers (Driving License, Aadhar Card, Additional Documents)
   val licenseDocLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.OpenDocument()
   ) { uri ->
@@ -1146,9 +1281,16 @@ fun AddDriverDialog(
     badgeBg = KpiPurpleBg,
     badgeFg = KpiPurpleIcon,
     title = if (isEditMode) "Edit Driver Details" else "Add Driver Details",
-    subtitle = "Driver name, phone, address, DL number, Aadhar number, selfie photo, and document uploads.",
+    subtitle = "Details tabs and fields arranged up and down.",
     primaryButtonText = if (isEditMode) "Update Driver" else "Save Driver",
     primaryButtonColor = SidebarActiveBlue,
+    activeSection = CrmSection.DRIVER_ROSTER,
+    entryTabs = listOf(
+      "1. Driver Personal & ID Details",
+      "2. Driver Selfie & Documents Upload",
+      "3. Fleet Vehicle Assignment & Duty"
+    ),
+    onSelectSection = onSelectSection,
     onClearFields = {
       name = ""
       phone = ""
@@ -1181,10 +1323,10 @@ fun AddDriverDialog(
       onDismiss()
     }
   ) {
-    // Section 1: Driver Personal & Identity Details (Stacked Vertically)
+    // Section 1: Driver Personal & Identity Details (Up and Down)
     FormSectionCard(
       stepNumber = "1",
-      sectionTitle = "Driver Name, Phone, Address, License & Aadhar",
+      sectionTitle = "Driver Name, Phone, License & Aadhar",
       accentColor = KpiPurpleIcon
     ) {
       FormFieldInput(
@@ -1195,59 +1337,48 @@ fun AddDriverDialog(
         icon = Icons.Default.Person,
         modifier = Modifier.fillMaxWidth().testTag("driver_name_input")
       )
-
       FormFieldInput(
         value = phone,
         onValueChange = { phone = it },
-        label = "Driver Phone Number",
-        placeholder = "Enter driver phone number",
+        label = "Driver Phone",
+        placeholder = "Enter phone number",
         icon = Icons.Default.Phone,
         modifier = Modifier.fillMaxWidth().testTag("driver_phone_input")
       )
-
-      FormFieldInput(
-        value = address,
-        onValueChange = { address = it },
-        label = "Driver Address",
-        placeholder = "Enter driver residential address",
-        icon = Icons.Default.LocationOn,
-        singleLine = false,
-        modifier = Modifier.fillMaxWidth().testTag("driver_address_input")
-      )
-
       FormFieldInput(
         value = license,
         onValueChange = { license = it.uppercase() },
-        label = "Driver Driving License Number",
-        placeholder = "Enter driving license number",
+        label = "Driving License No.",
+        placeholder = "Enter DL number",
         icon = Icons.Default.Badge,
         modifier = Modifier.fillMaxWidth().testTag("driver_license_input")
       )
-
       FormFieldInput(
         value = aadharNumber,
         onValueChange = { aadharNumber = it },
-        label = "Driver Aadhar Card Number",
-        placeholder = "Enter 12-digit Aadhar card number",
+        label = "Aadhar Card No.",
+        placeholder = "Enter 12-digit Aadhar number",
         icon = Icons.Default.Badge,
         isNumeric = true,
         modifier = Modifier.fillMaxWidth().testTag("driver_aadhar_input")
       )
+      FormFieldInput(
+        value = address,
+        onValueChange = { address = it },
+        label = "Driver Residential Address",
+        placeholder = "Enter residential address",
+        icon = Icons.Default.LocationOn,
+        singleLine = false,
+        modifier = Modifier.fillMaxWidth().testTag("driver_address_input")
+      )
     }
 
-    // Section 2: Driver Selfie Photo & Driver Documents Upload Options (Stacked Vertically)
+    // Section 2: Driver Selfie Photo & Documents Upload Options (Up and Down)
     FormSectionCard(
       stepNumber = "2",
-      sectionTitle = "Driver Selfie Photo & Documents Upload Options",
+      sectionTitle = "Driver Selfie Photo & Documents Upload",
       accentColor = KpiTealIcon
     ) {
-      Text(
-        text = "Driver Selfie Photo",
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Bold,
-        color = TextPrimaryDark
-      )
-
       Button(
         onClick = {
           selfiePhotoPickerLauncher.launch(
@@ -1256,74 +1387,70 @@ fun AddDriverDialog(
         },
         colors = ButtonDefaults.buttonColors(containerColor = SidebarActiveBlue),
         shape = RoundedCornerShape(10.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
         modifier = Modifier.fillMaxWidth().testTag("upload_driver_selfie_button")
       ) {
-        Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text("Select Driver Selfie Photo from Gallery", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(15.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Upload Selfie from Gallery", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
       }
 
       OutlinedButton(
         onClick = { selfieCameraLauncher.launch(null) },
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, SidebarActiveBlue),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
         modifier = Modifier.fillMaxWidth().testTag("capture_driver_selfie_button")
       ) {
-        Icon(Icons.Default.CameraAlt, contentDescription = null, tint = SidebarActiveBlue, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text("Take Driver Selfie Photo", color = SidebarActiveBlue, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Icon(Icons.Default.CameraAlt, contentDescription = null, tint = SidebarActiveBlue, modifier = Modifier.size(15.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Capture Camera Selfie", color = SidebarActiveBlue, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
       }
-
-      FormFieldInput(
-        value = selfiePhotoUri,
-        onValueChange = { selfiePhotoUri = it },
-        label = "Driver Selfie Photo Status / File Reference",
-        placeholder = "No selfie photo selected yet",
-        icon = Icons.Default.CameraAlt,
-        modifier = Modifier.fillMaxWidth()
-      )
-
-      HorizontalDivider(color = CardBorder)
-
-      Text(
-        text = "Driver Documents Upload Options",
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Bold,
-        color = TextPrimaryDark
-      )
 
       OutlinedButton(
         onClick = { licenseDocLauncher.launch(arrayOf("application/pdf", "image/*")) },
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, KpiTealIcon),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
         modifier = Modifier.fillMaxWidth().testTag("upload_driver_dl_doc_button")
       ) {
-        Icon(Icons.Default.UploadFile, contentDescription = null, tint = KpiTealIcon, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text("Upload Driving License Document (PDF / Image)", color = KpiTealIcon, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Icon(Icons.Default.UploadFile, contentDescription = null, tint = KpiTealIcon, modifier = Modifier.size(15.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Upload Driving License (DL)", color = KpiTealIcon, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
       }
 
       OutlinedButton(
         onClick = { aadharDocLauncher.launch(arrayOf("application/pdf", "image/*")) },
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, KpiTealIcon),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
         modifier = Modifier.fillMaxWidth().testTag("upload_driver_aadhar_doc_button")
       ) {
-        Icon(Icons.Default.UploadFile, contentDescription = null, tint = KpiTealIcon, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text("Upload Aadhar Card Document (PDF / Image)", color = KpiTealIcon, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Icon(Icons.Default.UploadFile, contentDescription = null, tint = KpiTealIcon, modifier = Modifier.size(15.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Upload Aadhar Document", color = KpiTealIcon, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
       }
 
       OutlinedButton(
         onClick = { otherDocLauncher.launch(arrayOf("application/pdf", "image/*")) },
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, KpiTealIcon),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
         modifier = Modifier.fillMaxWidth().testTag("upload_driver_other_doc_button")
       ) {
-        Icon(Icons.Default.UploadFile, contentDescription = null, tint = KpiTealIcon, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text("Upload Police Verification / Badge Document", color = KpiTealIcon, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Icon(Icons.Default.UploadFile, contentDescription = null, tint = KpiTealIcon, modifier = Modifier.size(15.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Upload Badge / Other Document", color = KpiTealIcon, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
       }
+
+      FormFieldInput(
+        value = selfiePhotoUri,
+        onValueChange = { selfiePhotoUri = it },
+        label = "Selfie Status",
+        placeholder = "Selfie status",
+        icon = Icons.Default.CameraAlt,
+        modifier = Modifier.fillMaxWidth()
+      )
 
       FormFieldInput(
         value = documentsUploaded,
@@ -1336,49 +1463,65 @@ fun AddDriverDialog(
       )
     }
 
-    // Section 3: Fleet Vehicle Assignment & Duty Status (Stacked Vertically)
+    // Section 3: Fleet Vehicle Assignment & Duty Status (Up and Down)
     FormSectionCard(
       stepNumber = "3",
       sectionTitle = "Fleet Vehicle Assignment & Duty Status",
       accentColor = SidebarActiveBlue
     ) {
+      if (availableVehicles.isNotEmpty()) {
+        val vehicleOptions = listOf("Custom Vehicle Entry") + availableVehicles.map { "${it.modelName} (${it.registrationNumber})" }
+        var selectedVehicleOption by remember { mutableStateOf("Custom Vehicle Entry") }
+        FormSelectDropdown(
+          selectedValue = selectedVehicleOption,
+          options = vehicleOptions,
+          onValueSelected = { selected ->
+            selectedVehicleOption = selected
+            val matched = availableVehicles.firstOrNull { "${it.modelName} (${it.registrationNumber})" == selected }
+            if (matched != null) {
+              vehicle = "${matched.modelName} (${matched.registrationNumber})"
+              category = normalizeFleetCategory(matched.category)
+            }
+          },
+          label = "Select Saved Fleet Vehicle",
+          icon = Icons.Default.DirectionsCar,
+          modifier = Modifier.fillMaxWidth()
+        )
+      }
+
       FormFieldInput(
         value = vehicle,
         onValueChange = { vehicle = it },
-        label = "Assigned Vehicle Make & Registration Plate",
-        placeholder = "Enter assigned vehicle",
+        label = "Assigned Vehicle",
+        placeholder = "Enter vehicle make & plate",
         icon = Icons.Default.DirectionsCar,
         modifier = Modifier.fillMaxWidth()
       )
-
       FormSelectDropdown(
         selectedValue = category,
         options = VEHICLE_CATEGORIES,
         onValueSelected = { category = it },
-        label = "Select Fleet Category (Default: Sedan)",
+        label = "Fleet Category",
         icon = Icons.Default.DirectionsCar,
         modifier = Modifier.fillMaxWidth()
       )
-
       FormSelectDropdown(
         selectedValue = status,
         options = DRIVER_STATUSES,
         onValueSelected = { status = it },
-        label = "Select Duty Status",
+        label = "Duty Status",
         icon = Icons.Default.Badge,
         modifier = Modifier.fillMaxWidth()
       )
-
       FormFieldInput(
         value = tripsText,
         onValueChange = { tripsText = it },
-        label = "Completed Trips Count",
+        label = "Completed Trips",
         placeholder = "0",
         icon = Icons.Default.Route,
         isNumeric = true,
         modifier = Modifier.fillMaxWidth()
       )
-
       FormFieldInput(
         value = earningsText,
         onValueChange = { earningsText = it },
@@ -1393,11 +1536,12 @@ fun AddDriverDialog(
 }
 
 /**
- * FORM 1: Vehicle Details & Vehicle Documents (with Document Expiry Dates) in one form.
+ * FORM 1: Vehicle Details & Vehicle Documents (Stacked Up and Down).
  */
 @Composable
 fun AddVehicleDetailsDialog(
   initialVehicle: Vehicle? = null,
+  onSelectSection: ((CrmSection) -> Unit)? = null,
   onDismiss: () -> Unit,
   onConfirm: (
     registrationNumber: String,
@@ -1450,10 +1594,16 @@ fun AddVehicleDetailsDialog(
     badgeText = if (isEditMode) "UPDATE VEHICLE & DOCUMENTS" else "VEHICLE DETAILS & DOCUMENTS FORM",
     badgeBg = KpiOrangeBg,
     badgeFg = KpiOrangeIcon,
-    title = if (isEditMode) "Edit Vehicle Details & Documents" else "Add Vehicle Details & Documents",
-    subtitle = "Vehicle make/model, registration number, fleet category (default Sedan), and document expiry dates.",
-    primaryButtonText = if (isEditMode) "Update Vehicle & Documents" else "Save Vehicle & Documents",
+    title = if (isEditMode) "Edit Vehicle & Documents" else "Add Vehicle & Documents",
+    subtitle = "Details tabs and fields arranged up and down.",
+    primaryButtonText = if (isEditMode) "Update Vehicle" else "Save Vehicle",
     primaryButtonColor = SidebarActiveBlue,
+    activeSection = CrmSection.VEHICLES_MAINTENANCE,
+    entryTabs = listOf(
+      "1. Vehicle Identification Details",
+      "2. Vehicle Documents & Expiry Dates"
+    ),
+    onSelectSection = onSelectSection,
     onClearFields = {
       model = ""
       regNo = ""
@@ -1494,42 +1644,39 @@ fun AddVehicleDetailsDialog(
   ) {
     FormSectionCard(
       stepNumber = "1",
-      sectionTitle = "Vehicle Details (Default Fleet Category: Sedan)",
+      sectionTitle = "Vehicle Details",
       accentColor = KpiOrangeIcon
     ) {
       FormFieldInput(
         value = model,
         onValueChange = { model = it },
-        label = "Vehicle Name, Make and Model",
-        placeholder = "Enter vehicle name, make and model",
+        label = "Vehicle Make & Model",
+        placeholder = "e.g. Swift Dzire / Innova Crysta",
         icon = Icons.Default.DirectionsCar,
         modifier = Modifier.fillMaxWidth()
       )
-
       FormFieldInput(
         value = regNo,
         onValueChange = { regNo = it.uppercase() },
-        label = "Registration Number Plate",
-        placeholder = "Enter registration number plate",
+        label = "Registration Plate",
+        placeholder = "e.g. AP39Y8820",
         icon = Icons.Default.Badge,
         modifier = Modifier.fillMaxWidth()
       )
-
       FormFieldInput(
         value = manufacturingYear,
         onValueChange = { manufacturingYear = it },
         label = "Manufacturing Year",
-        placeholder = "Enter manufacturing year",
+        placeholder = "e.g. 2024",
         icon = Icons.Default.CalendarMonth,
         isNumeric = true,
         modifier = Modifier.fillMaxWidth()
       )
-
       FormSelectDropdown(
         selectedValue = category,
         options = VEHICLE_CATEGORIES,
         onValueSelected = { category = it },
-        label = "Select Fleet Category (Default: Sedan)",
+        label = "Fleet Category",
         icon = Icons.Default.DirectionsCar,
         modifier = Modifier.fillMaxWidth(),
         testTagName = "vehicle_select_fleet_category"
@@ -1538,24 +1685,23 @@ fun AddVehicleDetailsDialog(
 
     FormSectionCard(
       stepNumber = "2",
-      sectionTitle = "Vehicle Documents & Document Expiry Dates",
+      sectionTitle = "Vehicle Documents & Expiry Dates",
       accentColor = SidebarActiveBlue
     ) {
       FormFieldInput(
         value = insuranceDetails,
         onValueChange = { insuranceDetails = it },
-        label = "Insurance Details",
-        placeholder = "Enter insurance policy details",
+        label = "Insurance Policy Details",
+        placeholder = "Enter insurance company / policy number",
         icon = Icons.Default.ReceiptLong,
         modifier = Modifier.fillMaxWidth()
       )
       FormCalendarDateField(
         dateValue = insuranceExpiryDate,
         onDateChange = { insuranceExpiryDate = it },
-        label = "Insurance Document Expiry Date (DD-MM-YYYY)",
+        label = "Insurance Expiry Date (DD-MM-YYYY)",
         modifier = Modifier.fillMaxWidth()
       )
-
       FormFieldInput(
         value = fitnessDetails,
         onValueChange = { fitnessDetails = it },
@@ -1567,22 +1713,21 @@ fun AddVehicleDetailsDialog(
       FormCalendarDateField(
         dateValue = fitnessExpiryDate,
         onDateChange = { fitnessExpiryDate = it },
-        label = "Fitness Document Expiry Date (DD-MM-YYYY)",
+        label = "Fitness Expiry Date (DD-MM-YYYY)",
         modifier = Modifier.fillMaxWidth()
       )
-
       FormFieldInput(
         value = pollutionDetails,
         onValueChange = { pollutionDetails = it },
         label = "Pollution (PUC) Details",
-        placeholder = "Enter pollution certificate details",
+        placeholder = "Enter PUC certificate details",
         icon = Icons.Default.Build,
         modifier = Modifier.fillMaxWidth()
       )
       FormCalendarDateField(
         dateValue = pollutionExpiryDate,
         onDateChange = { pollutionExpiryDate = it },
-        label = "Pollution Document Expiry Date (DD-MM-YYYY)",
+        label = "Pollution Expiry Date (DD-MM-YYYY)",
         modifier = Modifier.fillMaxWidth()
       )
     }
@@ -1590,12 +1735,13 @@ fun AddVehicleDetailsDialog(
 }
 
 /**
- * FORM 2: Separate Vehicle Maintenance Form (with Odometer/Service Dates and "What are the parts changed in the present service" tab).
+ * FORM 2: Separate Vehicle Maintenance Form (Stacked Up and Down, Next Service Note at End).
  */
 @Composable
 fun AddVehicleMaintenanceDialog(
   initialVehicle: Vehicle? = null,
   availableVehicles: List<Vehicle> = emptyList(),
+  onSelectSection: ((CrmSection) -> Unit)? = null,
   onDismiss: () -> Unit,
   onConfirm: (
     targetVehicle: Vehicle?,
@@ -1623,7 +1769,6 @@ fun AddVehicleMaintenanceDialog(
   var selectedVehicle by remember(initialVehicle) {
     mutableStateOf(initialVehicle ?: availableVehicles.firstOrNull())
   }
-  var activeMaintenanceTab by remember { mutableStateOf(0) } // 0 = Odometer & Service Schedule, 1 = What are the parts changed in the present service
 
   var model by remember(selectedVehicle) { mutableStateOf(selectedVehicle?.modelName ?: "") }
   var regNo by remember(selectedVehicle) { mutableStateOf(selectedVehicle?.registrationNumber ?: "") }
@@ -1672,9 +1817,16 @@ fun AddVehicleMaintenanceDialog(
     badgeBg = KpiBlueBg,
     badgeFg = SidebarActiveBlue,
     title = if (selectedVehicle != null) "Edit Vehicle Maintenance" else "Add Vehicle Maintenance",
-    subtitle = "Present odometer km, present service date & km, next service date & km, and parts changed in present service.",
-    primaryButtonText = "Save Vehicle Maintenance",
+    subtitle = "Details tabs and fields arranged up and down.",
+    primaryButtonText = "Save Maintenance",
     primaryButtonColor = SidebarActiveBlue,
+    activeSection = CrmSection.VEHICLES_MAINTENANCE,
+    entryTabs = listOf(
+      "1. Vehicle Identification",
+      "2. Odometer & Service Schedule",
+      "3. Next Service Note"
+    ),
+    onSelectSection = onSelectSection,
     onClearFields = {
       presentRunningKmText = ""
       serviceDate = ""
@@ -1739,16 +1891,15 @@ fun AddVehicleMaintenanceDialog(
       FormFieldInput(
         value = model,
         onValueChange = { model = it },
-        label = "Vehicle Name, Make and Model",
+        label = "Vehicle Make & Model",
         placeholder = "Enter vehicle make and model",
         icon = Icons.Default.DirectionsCar,
         modifier = Modifier.fillMaxWidth()
       )
-
       FormFieldInput(
         value = regNo,
         onValueChange = { regNo = it.uppercase() },
-        label = "Registration Number Plate",
+        label = "Registration Plate",
         placeholder = "Enter registration number",
         icon = Icons.Default.Badge,
         modifier = Modifier.fillMaxWidth()
@@ -1763,57 +1914,51 @@ fun AddVehicleMaintenanceDialog(
       FormFieldInput(
         value = presentRunningKmText,
         onValueChange = { presentRunningKmText = it },
-        label = "Present Odometer KM",
-        placeholder = "Enter present odometer reading (km)",
+        label = "Present Running Odometer KM",
+        placeholder = "Enter current odometer km",
         icon = Icons.Default.Speed,
         isNumeric = true,
         modifier = Modifier.fillMaxWidth()
       )
-
       FormCalendarDateField(
         dateValue = serviceDate,
         onDateChange = { serviceDate = it },
         label = "Present Service Date (DD-MM-YYYY)",
         modifier = Modifier.fillMaxWidth()
       )
-
       FormFieldInput(
         value = serviceKmText,
         onValueChange = { serviceKmText = it },
         label = "Present Service KM",
-        placeholder = "Enter kilometers at present service",
+        placeholder = "Enter service odometer km",
         icon = Icons.Default.Speed,
         isNumeric = true,
         modifier = Modifier.fillMaxWidth()
       )
-
       FormCalendarDateField(
         dateValue = nextServiceDate,
         onDateChange = { nextServiceDate = it },
         label = "Next Service Date (DD-MM-YYYY)",
         modifier = Modifier.fillMaxWidth()
       )
-
       FormFieldInput(
         value = nextServiceKmText,
         onValueChange = { nextServiceKmText = it },
-        label = "Next Service Kilometers",
-        placeholder = "Enter next service due kilometers",
+        label = "Next Service KM",
+        placeholder = "Enter next due service km",
         icon = Icons.Default.Speed,
         isNumeric = true,
         modifier = Modifier.fillMaxWidth()
       )
-
       FormFieldInput(
         value = costText,
         onValueChange = { costText = it },
-        label = "Service / Maintenance Cost (₹)",
-        placeholder = "Enter service cost",
+        label = "Maintenance / Service Cost (₹)",
+        placeholder = "Enter maintenance cost",
         icon = Icons.Default.CurrencyRupee,
         isNumeric = true,
         modifier = Modifier.fillMaxWidth()
       )
-
       FormFieldInput(
         value = partsChanged,
         onValueChange = {
@@ -1833,6 +1978,7 @@ fun AddVehicleMaintenanceDialog(
 @Composable
 fun AddLeadDialog(
   initialLead: Lead? = null,
+  onSelectSection: ((CrmSection) -> Unit)? = null,
   onDismiss: () -> Unit,
   onConfirm: (
     clientName: String,
@@ -1865,10 +2011,16 @@ fun AddLeadDialog(
     badgeText = if (isEditMode) "UPDATE TRAVEL LEAD" else "TRAVEL LEAD & QUOTATION",
     badgeBg = KpiBlueBg,
     badgeFg = KpiBlueIcon,
-    title = if (isEditMode) "Edit Travel Lead & Quote" else "Create Travel Lead & Package Quote",
-    subtitle = "Capture prospective customer details, tour itinerary, preferred fleet category (default Sedan), and quote.",
-    primaryButtonText = if (isEditMode) "Update Lead" else "Save Lead to Pipeline",
+    title = if (isEditMode) "Edit Travel Lead" else "Create Travel Lead",
+    subtitle = "Details tabs and fields arranged up and down.",
+    primaryButtonText = if (isEditMode) "Update Lead" else "Save Lead",
     primaryButtonColor = SidebarActiveBlue,
+    activeSection = CrmSection.LEADS,
+    entryTabs = listOf(
+      "1. Prospective Traveler & Date",
+      "2. Itinerary Route & Quotation"
+    ),
+    onSelectSection = onSelectSection,
     onClearFields = {
       name = ""
       phone = ""
@@ -1906,8 +2058,8 @@ fun AddLeadDialog(
       FormFieldInput(
         value = phone,
         onValueChange = { phone = it },
-        label = "Customer Mobile Number",
-        placeholder = "Enter customer mobile number",
+        label = "Customer Mobile",
+        placeholder = "Enter mobile number",
         icon = Icons.Default.Phone,
         modifier = Modifier.fillMaxWidth()
       )
@@ -1915,54 +2067,51 @@ fun AddLeadDialog(
         selectedValue = source,
         options = LEAD_SOURCES,
         onValueSelected = { source = it },
-        label = "Select Lead Source",
+        label = "Lead Source",
         icon = Icons.Default.Business,
         modifier = Modifier.fillMaxWidth()
       )
       FormCalendarDateField(
         dateValue = followUpDate,
         onDateChange = { followUpDate = it },
-        label = "Travel Date (DD-MM-YYYY)",
+        label = "Travel / Follow-Up Date (DD-MM-YYYY)",
         modifier = Modifier.fillMaxWidth()
       )
     }
 
     FormSectionCard(
       stepNumber = "2",
-      sectionTitle = "Itinerary Route, Fleet Category & Quoted Tariff",
+      sectionTitle = "Itinerary Route, Fleet Category & Quote",
       accentColor = KpiGreenIcon
     ) {
       FormFieldInput(
         value = route,
         onValueChange = { route = it },
-        label = "Pickup to Destination / Tour Package Summary",
-        placeholder = "Enter pickup and destination route",
+        label = "Route Summary",
+        placeholder = "e.g. Vijayawada to Tirupati",
         icon = Icons.Default.Route,
         modifier = Modifier.fillMaxWidth()
       )
-
       FormSelectDropdown(
         selectedValue = category,
         options = VEHICLE_CATEGORIES,
         onValueSelected = { category = it },
-        label = "Select Fleet Category (Default: Sedan)",
+        label = "Preferred Fleet Category",
         icon = Icons.Default.DirectionsCar,
         modifier = Modifier.fillMaxWidth()
       )
-
       FormSelectDropdown(
         selectedValue = status,
         options = LEAD_STATUSES,
         onValueSelected = { status = it },
-        label = "Select Lead Status",
+        label = "Lead Status",
         icon = Icons.Default.ReceiptLong,
         modifier = Modifier.fillMaxWidth()
       )
-
       FormFieldInput(
         value = quoteText,
         onValueChange = { quoteText = it },
-        label = "Quoted Package Price (₹)",
+        label = "Quoted Price (₹)",
         placeholder = "Enter quoted amount",
         icon = Icons.Default.CurrencyRupee,
         isNumeric = true,
@@ -1975,6 +2124,7 @@ fun AddLeadDialog(
 @Composable
 fun AddCustomerDialog(
   initialCustomer: Customer? = null,
+  onSelectSection: ((CrmSection) -> Unit)? = null,
   onDismiss: () -> Unit,
   onConfirm: (
     name: String,
@@ -2005,9 +2155,15 @@ fun AddCustomerDialog(
     badgeBg = KpiTealBg,
     badgeFg = KpiTealIcon,
     title = if (isEditMode) "Edit Customer Details" else "Add Customer Details",
-    subtitle = "Save customer name, address, mobile number, and total trips.",
+    subtitle = "Details tabs and fields arranged up and down.",
     primaryButtonText = if (isEditMode) "Update Customer" else "Save Customer",
     primaryButtonColor = SidebarActiveBlue,
+    activeSection = CrmSection.CUSTOMERS_ACCOUNTS,
+    entryTabs = listOf(
+      "1. Customer Name & Mobile",
+      "2. Address & Total Trips"
+    ),
+    onSelectSection = onSelectSection,
     onClearFields = {
       customerName = ""
       address = ""
@@ -2034,7 +2190,7 @@ fun AddCustomerDialog(
   ) {
     FormSectionCard(
       stepNumber = "1",
-      sectionTitle = "Customer Details (Stacked Vertically)",
+      sectionTitle = "Customer Details",
       accentColor = KpiTealIcon
     ) {
       FormFieldInput(
@@ -2045,25 +2201,22 @@ fun AddCustomerDialog(
         icon = Icons.Default.Person,
         modifier = Modifier.fillMaxWidth()
       )
-
-      FormFieldInput(
-        value = address,
-        onValueChange = { address = it },
-        label = "Address",
-        placeholder = "Enter customer address",
-        icon = Icons.Default.LocationOn,
-        modifier = Modifier.fillMaxWidth()
-      )
-
       FormFieldInput(
         value = phone,
         onValueChange = { phone = it },
         label = "Mobile Number",
-        placeholder = "Enter customer mobile number",
+        placeholder = "Enter mobile number",
         icon = Icons.Default.Phone,
         modifier = Modifier.fillMaxWidth()
       )
-
+      FormFieldInput(
+        value = address,
+        onValueChange = { address = it },
+        label = "Customer / Company Address",
+        placeholder = "Enter customer address",
+        icon = Icons.Default.LocationOn,
+        modifier = Modifier.fillMaxWidth()
+      )
       FormFieldInput(
         value = bookingsCountText,
         onValueChange = { bookingsCountText = it },
@@ -2080,6 +2233,7 @@ fun AddCustomerDialog(
 @Composable
 fun TripExpenseEntryDialog(
   booking: Booking,
+  onSelectSection: ((CrmSection) -> Unit)? = null,
   onDismiss: () -> Unit,
   onConfirm: (newTotalExpense: Long, newDistanceKm: Long) -> Unit,
 ) {
@@ -2105,10 +2259,16 @@ fun TripExpenseEntryDialog(
     badgeText = "TRIP EXPENSE & ODOMETER LOG",
     badgeBg = KpiOrangeBg,
     badgeFg = KpiOrangeIcon,
-    title = "Update Trip Expenses & Odometer",
+    title = "Update Trip Expenses",
     subtitle = "${booking.customerName} • ${booking.pickupLocation} → ${booking.dropLocation}",
-    primaryButtonText = "Save Expense Breakdown",
+    primaryButtonText = "Save Expenses",
     primaryButtonColor = NewBookingGreen,
+    activeSection = CrmSection.TRIP_EXPENSES,
+    entryTabs = listOf(
+      "1. Itemized Trip Operating Expenses",
+      "2. Trip Profitability Summary"
+    ),
+    onSelectSection = onSelectSection,
     onClearFields = {
       fuelText = "0"
       tollText = "0"
@@ -2136,9 +2296,18 @@ fun TripExpenseEntryDialog(
         modifier = Modifier.fillMaxWidth()
       )
       FormFieldInput(
+        value = odometerKmText,
+        onValueChange = { odometerKmText = it },
+        label = "Odometer Distance (km)",
+        placeholder = "0",
+        icon = Icons.Default.Speed,
+        isNumeric = true,
+        modifier = Modifier.fillMaxWidth()
+      )
+      FormFieldInput(
         value = fuelText,
         onValueChange = { fuelText = it },
-        label = "Diesel / Fuel Cost (₹)",
+        label = "Diesel / Fuel Expense (₹)",
         placeholder = "0",
         icon = Icons.Default.LocalGasStation,
         isNumeric = true,
@@ -2147,7 +2316,7 @@ fun TripExpenseEntryDialog(
       FormFieldInput(
         value = tollText,
         onValueChange = { tollText = it },
-        label = "FASTag / Highway Toll (₹)",
+        label = "FASTag / Toll Expense (₹)",
         placeholder = "0",
         icon = Icons.Default.Route,
         isNumeric = true,
@@ -2165,7 +2334,7 @@ fun TripExpenseEntryDialog(
       FormFieldInput(
         value = permitParkingText,
         onValueChange = { permitParkingText = it },
-        label = "State Permit & Parking (₹)",
+        label = "Permit & Parking Expense (₹)",
         placeholder = "0",
         icon = Icons.Default.ReceiptLong,
         isNumeric = true,
@@ -2175,34 +2344,24 @@ fun TripExpenseEntryDialog(
 
     FormSectionCard(
       stepNumber = "2",
-      sectionTitle = "Logged Odometer Distance & Profitability",
+      sectionTitle = "Trip Profitability Summary",
       accentColor = KpiGreenIcon
     ) {
-      FormFieldInput(
-        value = odometerKmText,
-        onValueChange = { odometerKmText = it },
-        label = "Total Logged Odometer Distance (km)",
-        placeholder = "0",
-        icon = Icons.Default.Speed,
-        isNumeric = true,
-        modifier = Modifier.fillMaxWidth()
-      )
-
       Surface(
         color = KpiGreenBg,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, KpiGreenIcon.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth()
       ) {
         Column(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
           verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-          Text("Total Billed: ${formatInr(booking.totalAmount)}", fontSize = 12.sp, color = TextPrimaryDark)
-          Text("Total Trip Expenses: ${formatInr(totalExpense)}", fontSize = 12.sp, color = KpiOrangeIcon, fontWeight = FontWeight.Bold)
-          Text("NET PROFIT: ${formatInr(netProfit)}", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = KpiGreenIcon)
+          Text("Total Billed: ${formatInr(booking.totalAmount)}", fontSize = 11.5.sp, color = TextPrimaryDark)
+          Text("Total Trip Expenses: ${formatInr(totalExpense)}", fontSize = 11.5.sp, color = KpiOrangeIcon, fontWeight = FontWeight.Bold)
+          Text("NET PROFIT: ${formatInr(netProfit)}", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = KpiGreenIcon)
         }
       }
     }
@@ -2223,6 +2382,8 @@ fun KpiDetailsDialog(
     subtitle = "Synchronized in real time with Cloud Firestore.",
     primaryButtonText = "Open ${spec.targetSection.title}",
     primaryButtonColor = SidebarActiveBlue,
+    activeSection = spec.targetSection,
+    onSelectSection = onOpenSection,
     onDismiss = onDismiss,
     onConfirm = {
       onDismiss()
@@ -2238,7 +2399,7 @@ fun KpiDetailsDialog(
       Column(modifier = Modifier.padding(18.dp)) {
         Text("CURRENT LIVE METRIC", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = spec.iconTint)
         Spacer(modifier = Modifier.height(6.dp))
-        Text(spec.valueText, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = TextPrimaryDark)
+        Text(spec.valueText, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = TextPrimaryDark)
       }
     }
     Text(

@@ -76,7 +76,6 @@ import com.example.ui.components.CommandCenterHeader
 import com.example.ui.components.CrmDarkSidebar
 import com.example.ui.components.CrmModuleDispatcher
 import com.example.ui.components.DashboardOverviewContent
-import com.example.ui.components.EmbeddedWebPagePreviewScreen
 import com.example.ui.components.GstTaxPdfDownloadDialog
 import com.example.ui.components.InvoicePdfGeneratedDialog
 import com.example.ui.components.KpiCardSpec
@@ -122,30 +121,6 @@ fun AppNavigation() {
   val context = LocalContext.current
   var isMobileLoggedIn by remember { mutableStateOf(MobileAuthStore.isLoggedIn(context)) }
   var activeMobile by remember { mutableStateOf(MobileAuthStore.getLastMobile(context)) }
-  var showLiveWebsitePreview by remember { mutableStateOf(true) }
-  var showDownloadModal by remember { mutableStateOf(false) }
-
-  if (showLiveWebsitePreview) {
-    Box(
-      modifier = Modifier
-        .fillMaxSize()
-        .background(SidebarNavy)
-        .windowInsetsPadding(WindowInsets.safeDrawing)
-    ) {
-      EmbeddedWebPagePreviewScreen(
-        activeMobile = activeMobile,
-        onSwitchToAndroidApp = { showLiveWebsitePreview = false },
-        onOpenDownloadDialog = { showDownloadModal = true }
-      )
-      if (showDownloadModal) {
-        ApkDownloadCenterDialog(
-          onDismiss = { showDownloadModal = false },
-          onStatusMessage = {}
-        )
-      }
-    }
-    return
-  }
 
   if (!isMobileLoggedIn || activeMobile.isBlank()) {
     AuthScreen(
@@ -598,6 +573,7 @@ fun FleetCrmCommandCenterScreen(
       availableVehicles = vehicles,
       availableCustomers = customers,
       defaultGstPercent = defaultGstPercent,
+      onSelectSection = { viewModel.selectSection(it) },
       onDismiss = {
         showNewBookingDialog = false
         editingBooking = null
@@ -637,6 +613,7 @@ fun FleetCrmCommandCenterScreen(
     AddDriverDialog(
       initialDriver = editingDriver,
       availableVehicles = vehicles,
+      onSelectSection = { viewModel.selectSection(it) },
       onDismiss = {
         showAddDriverDialog = false
         editingDriver = null
@@ -665,6 +642,7 @@ fun FleetCrmCommandCenterScreen(
   if (showAddVehicleDetailsDialog) {
     AddVehicleDetailsDialog(
       initialVehicle = editingVehicleDetails,
+      onSelectSection = { viewModel.selectSection(it) },
       onDismiss = {
         showAddVehicleDetailsDialog = false
         editingVehicleDetails = null
@@ -701,6 +679,7 @@ fun FleetCrmCommandCenterScreen(
     AddVehicleMaintenanceDialog(
       initialVehicle = editingVehicleMaintenance,
       availableVehicles = vehicles,
+      onSelectSection = { viewModel.selectSection(it) },
       onDismiss = {
         showAddVehicleMaintenanceDialog = false
         editingVehicleMaintenance = null
@@ -747,6 +726,7 @@ fun FleetCrmCommandCenterScreen(
   if (showAddLeadDialog) {
     AddLeadDialog(
       initialLead = editingLead,
+      onSelectSection = { viewModel.selectSection(it) },
       onDismiss = {
         showAddLeadDialog = false
         editingLead = null
@@ -770,6 +750,7 @@ fun FleetCrmCommandCenterScreen(
   if (showAddCustomerDialog) {
     AddCustomerDialog(
       initialCustomer = editingCustomer,
+      onSelectSection = { viewModel.selectSection(it) },
       onDismiss = {
         showAddCustomerDialog = false
         editingCustomer = null
@@ -796,6 +777,7 @@ fun FleetCrmCommandCenterScreen(
   editingExpenseBooking?.let { targetBooking ->
     TripExpenseEntryDialog(
       booking = targetBooking,
+      onSelectSection = { viewModel.selectSection(it) },
       onDismiss = { editingExpenseBooking = null },
       onConfirm = { newExpense, newDistanceKm ->
         viewModel.updateBookingExpenses(targetBooking, newExpense, newDistanceKm)
