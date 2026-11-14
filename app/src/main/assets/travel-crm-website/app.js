@@ -751,12 +751,21 @@ function renderModuleHeader(title, actionLabel, onActionClickJs) {
    1. DASHBOARD OVERVIEW (12 VIBRANT GRADIENT WAVE KPI CARDS)
    ========================================================================== */
 function renderDashboardSection() {
+  const totalBookingsCount = state.bookings.length;
+  const completedBookingsCount = state.bookings.filter(b => b.tripStatus === 'Completed').length;
+  const canceledTripsCount = state.bookings.filter(b => b.tripStatus === 'Cancelled').length;
   const valid = state.bookings.filter(b => b.tripStatus !== 'Cancelled');
   const today = todayDdMmYyyy();
-  const todaysTrips = valid.filter(b => b.tripDate === today).length;
+  const todaysRevenue = valid
+    .filter(b => b.tripDate === today && b.paymentStatus === 'Paid')
+    .reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
+  const monthlyRevenue = valid
+    .filter(b => b.paymentStatus === 'Paid')
+    .reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
   const totalRevenue = valid.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
-  const realizedRevenue = valid.filter(b => b.paymentStatus === 'Paid').reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
-  const pendingRevenue = valid.filter(b => b.paymentStatus !== 'Paid').reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
+  const pendingRevenue = valid
+    .filter(b => b.paymentStatus !== 'Paid')
+    .reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
   const totalGst = valid.reduce((s, b) => s + (Number(b.gstAmount) || 0), 0);
   const tripExpenses = valid.reduce((s, b) => s + (Number(b.expenseAmount) || 0), 0);
   const maintExpenses = state.vehicles.reduce((s, v) => s + (Number(v.maintenanceCost) || 0), 0);
@@ -764,18 +773,18 @@ function renderDashboardSection() {
   const netProfit = totalRevenue - totalExpenses - totalGst;
 
   const kpis = [
-    { title: 'TOTAL BOOKINGS', value: valid.length, sub: 'Saved bookings', badge: 'Open →', section: 'BOOKING_HISTORY', grad: 'linear-gradient(135deg,#0058DF,#008BF8,#0EA5E9)', icon: '&#128197;' },
-    { title: "TODAY'S TRIPS", value: todaysTrips, sub: today, badge: 'Trips →', section: 'BOOKING_HISTORY', grad: 'linear-gradient(135deg,#0284C7,#06B6D4,#22D3EE)', icon: '&#128663;' },
-    { title: 'GROSS REVENUE', value: formatInr(totalRevenue), sub: 'Total billed', badge: 'Invoices →', section: 'INVOICES_BILLING', grad: 'linear-gradient(135deg,#0D9B5C,#10B981,#34D399)', icon: '&#128176;' },
-    { title: 'REALIZED (PAID)', value: formatInr(realizedRevenue), sub: 'Collected inflows', badge: 'Paid →', section: 'INVOICES_BILLING', grad: 'linear-gradient(135deg,#0891B2,#06B6D4,#2DD4BF)', icon: '&#9989;' },
-    { title: 'PENDING DUES', value: formatInr(pendingRevenue), sub: 'Receivables', badge: 'Collect →', section: 'CUSTOMERS_ACCOUNTS', grad: 'linear-gradient(135deg,#E11D48,#F43F5E,#FB7185)', icon: '&#9203;' },
-    { title: 'GST COLLECTED', value: formatInr(totalGst), sub: 'Tax (' + (state.settings.defaultGstPercent || 0) + '% Slab)', badge: 'GST Tab →', section: 'GST_TAX', grad: 'linear-gradient(135deg,#6D28D9,#7C3AED,#A855F7)', icon: '&#37;' },
-    { title: 'TRIP & FLEET EXPENSES', value: formatInr(totalExpenses), sub: 'Fuel, toll & service', badge: 'Expenses →', section: 'TRIP_EXPENSES', grad: 'linear-gradient(135deg,#EA580C,#F97316,#FBBF24)', icon: '&#9981;' },
-    { title: 'NET OPERATING PROFIT', value: formatInr(netProfit), sub: 'After expenses & GST', badge: 'Reports →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#2563EB,#3B82F6,#60A5FA)', icon: '&#128200;' },
-    { title: 'FLEET VEHICLES', value: state.vehicles.length, sub: 'Registered vehicles', badge: 'Fleet →', section: 'VEHICLES_MAINTENANCE', grad: 'linear-gradient(135deg,#4F46E5,#6366F1,#818CF8)', icon: '&#128661;' },
-    { title: 'DRIVER ROSTER', value: state.drivers.length, sub: 'Active drivers', badge: 'Drivers →', section: 'DRIVER_ROSTER', grad: 'linear-gradient(135deg,#9333EA,#A855F7,#C084FC)', icon: '&#129706;' },
-    { title: 'CUSTOMER ACCOUNTS', value: state.customers.length, sub: 'Saved clients', badge: 'Customers →', section: 'CUSTOMERS_ACCOUNTS', grad: 'linear-gradient(135deg,#0369A1,#0284C7,#38BDF8)', icon: '&#128101;' },
-    { title: 'ACTIVE LEADS', value: state.leads.length, sub: 'Inquiries pipeline', badge: 'Leads →', section: 'LEADS', grad: 'linear-gradient(135deg,#D97706,#F59E0B,#FBBF24)', icon: '&#128222;' }
+    { title: 'Leads', value: state.leads.length, sub: 'Inquiries pipeline', badge: 'Leads →', section: 'LEADS', grad: 'linear-gradient(135deg,#D97706,#F59E0B,#FBBF24)', icon: '&#128222;' },
+    { title: 'Totals Bookings', value: totalBookingsCount, sub: 'Saved bookings', badge: 'Open →', section: 'BOOKING_HISTORY', grad: 'linear-gradient(135deg,#0058DF,#008BF8,#0EA5E9)', icon: '&#128197;' },
+    { title: 'Completed Bookings', value: completedBookingsCount, sub: 'Finished trips', badge: 'Completed →', section: 'BOOKING_HISTORY', grad: 'linear-gradient(135deg,#128822,#28BC29,#3BD52A)', icon: '&#9989;' },
+    { title: 'Canceled Trips', value: canceledTripsCount, sub: 'Cancelled bookings', badge: 'Canceled →', section: 'BOOKING_HISTORY', grad: 'linear-gradient(135deg,#C8194E,#EE426B,#FF6E8E)', icon: '&#10060;' },
+    { title: 'Total Drivers', value: state.drivers.length, sub: 'Active drivers', badge: 'Drivers →', section: 'DRIVER_ROSTER', grad: 'linear-gradient(135deg,#5A14D1,#833CE2,#A265F2)', icon: '&#129706;' },
+    { title: 'Total Vehicles', value: state.vehicles.length, sub: 'Registered vehicles', badge: 'Fleet →', section: 'VEHICLES_MAINTENANCE', grad: 'linear-gradient(135deg,#E56700,#F69608,#FFC115)', icon: '&#128663;' },
+    { title: 'Total Customers', value: state.customers.length, sub: 'Saved clients', badge: 'Customers →', section: 'CUSTOMERS_ACCOUNTS', grad: 'linear-gradient(135deg,#007590,#00A8C6,#05D2E8)', icon: '&#128101;' },
+    { title: 'todays Revenue', value: formatInr(todaysRevenue), sub: today, badge: 'Revenue →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#005AE0,#00A0FA,#0EC3FF)', icon: '&#128176;' },
+    { title: 'Monthly Revenue', value: formatInr(monthlyRevenue), sub: 'Collected inflows', badge: 'Monthly →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#6512D6,#9338EA,#B661F8)', icon: '&#128200;' },
+    { title: 'Pending Payment', value: formatInr(pendingRevenue), sub: 'Receivables', badge: 'Collect →', section: 'INVOICES_BILLING', grad: 'linear-gradient(135deg,#E53A24,#F55D3B,#FF8258)', icon: '&#9203;' },
+    { title: 'Net Proft', value: formatInr(netProfit), sub: 'After expenses & GST', badge: 'Profit →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#0D9B5C,#10B981,#34D399)', icon: '&#128184;' },
+    { title: 'Gst Details', value: formatInr(totalGst), sub: 'Tax (' + (state.settings.defaultGstPercent || 0) + '% Slab)', badge: 'GST Tab →', section: 'GST_TAX', grad: 'linear-gradient(135deg,#158228,#2AB034,#42CF47)', icon: '&#37;' }
   ];
 
   const kpiCardsHtml = kpis.map(k => `

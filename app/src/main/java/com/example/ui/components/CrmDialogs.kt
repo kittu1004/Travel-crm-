@@ -158,36 +158,14 @@ fun CrmFormModalShell(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false)
   ) {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-      val isWide = maxWidth >= 700.dp
-      val sidebarWidth = if (isWide) 220.dp else 116.dp
-
-      Row(modifier = Modifier.fillMaxSize()) {
-        // LEFT SIDEBAR — Kept on the left side when any form is selected
-        CrmDarkSidebar(
-          selectedSection = activeSection,
-          driverCount = driverCount,
-          compact = !isWide,
-          onSelectSection = { targetSection ->
-            onDismiss()
-            onSelectSection?.invoke(targetSection)
-          },
-          modifier = Modifier
-            .width(sidebarWidth)
-            .fillMaxHeight()
-        )
-
-        // RIGHT SIDE OF SIDEBAR — Selected Form with Up-and-Down Details Entry Tabs & Fields
-        Surface(
-          shape = RoundedCornerShape(0.dp),
-          color = Color(0xFFEFF4FF),
-          tonalElevation = 8.dp,
-          shadowElevation = 18.dp,
-          modifier = Modifier
-            .weight(1f)
-            .fillMaxHeight()
-        ) {
-          Column(modifier = Modifier.fillMaxSize()) {
+    Surface(
+      shape = RoundedCornerShape(0.dp),
+      color = Color(0xFFEFF4FF),
+      tonalElevation = 8.dp,
+      shadowElevation = 18.dp,
+      modifier = Modifier.fillMaxSize()
+    ) {
+      Column(modifier = Modifier.fillMaxSize()) {
             // Vibrant Navy-to-Royal-Blue & Cyan-Purple Wave Modal Header
             Box(
               modifier = Modifier
@@ -418,8 +396,6 @@ fun CrmFormModalShell(
               }
             }
           }
-        }
-      }
     }
   }
 }

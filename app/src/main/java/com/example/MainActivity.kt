@@ -221,7 +221,7 @@ fun FleetCrmCommandCenterScreen(
       .windowInsetsPadding(WindowInsets.safeDrawing)
   ) {
     val isWideScreen = maxWidth >= 700.dp
-    val showPermanentSidebar = isWideScreen
+    val showPermanentSidebar = isWideScreen && !showNewBookingDialog
     val kpiColumns = when {
       maxWidth >= 840.dp -> 4
       else -> 2
@@ -436,6 +436,7 @@ fun FleetCrmCommandCenterScreen(
               drivers = drivers,
               vehicles = vehicles,
               customers = customers,
+              leads = leads,
               todayDate = viewModel.todayDateString(),
               selectedCategory = selectedInflowCategory,
               columnsPerRow = kpiColumns,

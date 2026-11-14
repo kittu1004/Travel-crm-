@@ -112,6 +112,7 @@ fun DashboardOverviewContent(
   drivers: List<Driver>,
   vehicles: List<Vehicle>,
   customers: List<Customer>,
+  leads: List<com.example.data.Lead> = emptyList(),
   todayDate: String,
   selectedCategory: InflowCategory,
   columnsPerRow: Int,
@@ -121,6 +122,7 @@ fun DashboardOverviewContent(
   onInspectKpiDetails: (KpiCardSpec) -> Unit,
   onToggleBookingPayment: (Booking) -> Unit,
 ) {
+  val totalLeads = leads.size
   val totalBookings = bookings.size
   val completedTrips = bookings.count { it.tripStatus == "Completed" }
   val cancelledTrips = bookings.count { it.tripStatus == "Cancelled" }
@@ -145,10 +147,25 @@ fun DashboardOverviewContent(
   val totalGst = validBookings
     .sumOf { it.gstAmount }
 
+  val totalRevenue = validBookings.sumOf { it.totalAmount }
+  val tripExpenses = validBookings.sumOf { it.expenseAmount }
+  val maintExpenses = vehicles.sumOf { it.maintenanceCost }
+  val netProfit = totalRevenue - (tripExpenses + maintExpenses) - totalGst
+
   val kpiCards = listOf(
     KpiCardSpec(
+      id = "leads",
+      title = "Leads",
+      valueText = totalLeads.toString(),
+      icon = Icons.Default.Support,
+      iconTint = Color(0xFFD97706),
+      iconBg = Color(0xFFFFF4C4),
+      gradientColors = listOf(Color(0xFFD97706), Color(0xFFF59E0B), Color(0xFFFBBF24)),
+      targetSection = CrmSection.LEADS
+    ),
+    KpiCardSpec(
       id = "total_bookings",
-      title = "TOTAL\nBOOKINGS",
+      title = "Totals\nBookings",
       valueText = totalBookings.toString(),
       icon = Icons.Default.Receipt,
       iconTint = Color(0xFF0062E6),
@@ -158,7 +175,7 @@ fun DashboardOverviewContent(
     ),
     KpiCardSpec(
       id = "completed_trips",
-      title = "COMPLETED\nTRIPS",
+      title = "Completed\nBookings",
       valueText = completedTrips.toString(),
       icon = Icons.Default.CheckCircle,
       iconTint = Color(0xFF1B9B28),
@@ -168,7 +185,7 @@ fun DashboardOverviewContent(
     ),
     KpiCardSpec(
       id = "cancelled_trips",
-      title = "CANCELLED\nTRIPS",
+      title = "Canceled\nTrips",
       valueText = cancelledTrips.toString(),
       icon = Icons.Default.Cancel,
       iconTint = Color(0xFFD91522),
@@ -178,7 +195,7 @@ fun DashboardOverviewContent(
     ),
     KpiCardSpec(
       id = "total_drivers",
-      title = "TOTAL\nDRIVERS",
+      title = "Total\nDrivers",
       valueText = totalDrivers.toString(),
       icon = Icons.Default.HowToReg,
       iconTint = Color(0xFF6B20E0),
@@ -188,7 +205,7 @@ fun DashboardOverviewContent(
     ),
     KpiCardSpec(
       id = "total_vehicles",
-      title = "TOTAL\nVEHICLES",
+      title = "Total\nVehicles",
       valueText = totalVehicles.toString(),
       icon = Icons.Default.DirectionsCar,
       iconTint = Color(0xFFE06800),
@@ -198,7 +215,7 @@ fun DashboardOverviewContent(
     ),
     KpiCardSpec(
       id = "total_customers",
-      title = "TOTAL\nCUSTOMERS",
+      title = "Total\nCustomers",
       valueText = totalCustomers.toString(),
       icon = Icons.Default.People,
       iconTint = Color(0xFF0083A1),
@@ -208,7 +225,7 @@ fun DashboardOverviewContent(
     ),
     KpiCardSpec(
       id = "todays_revenue",
-      title = "TODAY'S\nREVENUE",
+      title = "todays\nRevenue",
       valueText = formatInr(todaysRevenue),
       icon = Icons.Default.CurrencyRupee,
       iconTint = Color(0xFF0068E8),
@@ -218,7 +235,7 @@ fun DashboardOverviewContent(
     ),
     KpiCardSpec(
       id = "monthly_revenue",
-      title = "MONTHLY\nREVENUE",
+      title = "Monthly\nRevenue",
       valueText = formatInr(monthlyRevenue),
       icon = Icons.Default.TrendingUp,
       iconTint = Color(0xFF701BE0),
@@ -228,7 +245,7 @@ fun DashboardOverviewContent(
     ),
     KpiCardSpec(
       id = "pending_payments",
-      title = "PENDING\nPAYMENTS",
+      title = "Pending\nPayment",
       valueText = formatInr(pendingPayments),
       icon = Icons.Default.NotificationsActive,
       iconTint = Color(0xFFDF5900),
@@ -237,8 +254,18 @@ fun DashboardOverviewContent(
       targetSection = CrmSection.INVOICES_BILLING
     ),
     KpiCardSpec(
+      id = "net_profit",
+      title = "Net\nProft",
+      valueText = formatInr(netProfit),
+      icon = Icons.Default.TrendingUp,
+      iconTint = Color(0xFF0D9B5C),
+      iconBg = Color(0xFFE2FCE3),
+      gradientColors = listOf(Color(0xFF0D9B5C), Color(0xFF10B981), Color(0xFF34D399)),
+      targetSection = CrmSection.REPORTS_EXPORT
+    ),
+    KpiCardSpec(
       id = "gst_details",
-      title = "GST\nDETAILS",
+      title = "Gst\nDetails",
       valueText = formatInr(totalGst),
       icon = Icons.Default.Percent,
       iconTint = Color(0xFF0E8A45),
