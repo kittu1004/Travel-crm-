@@ -153,15 +153,11 @@ fun CrmFormModalShell(
     properties = DialogProperties(usePlatformDefaultWidth = false)
   ) {
     Surface(
-      shape = RoundedCornerShape(22.dp),
+      shape = RoundedCornerShape(0.dp),
       color = Color(0xFFEFF4FF),
       tonalElevation = 8.dp,
       shadowElevation = 18.dp,
-      border = BorderStroke(1.dp, CardBorder),
-      modifier = Modifier
-        .fillMaxWidth(0.95f)
-        .widthIn(max = 640.dp)
-        .heightIn(max = 760.dp)
+      modifier = Modifier.fillMaxWidth()
     ) {
       Column(modifier = Modifier.fillMaxWidth()) {
         // Vibrant Navy-to-Royal-Blue & Cyan-Purple Wave Modal Header matching Screenshot 2
@@ -268,7 +264,7 @@ fun CrmFormModalShell(
         // Scrollable Structured Form Content on soft lavender-blue wave canvas
         Box(
           modifier = Modifier
-            .weight(1f, fill = false)
+            .weight(1f, fill = true)
             .fillMaxWidth()
             .background(
               Brush.verticalGradient(

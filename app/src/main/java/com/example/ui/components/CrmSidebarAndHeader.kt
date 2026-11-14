@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.ManageAccounts
@@ -34,6 +36,8 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -350,13 +354,41 @@ fun CommandCenterHeader(
         }
       }
 
-      if (!isDashboard) {
-        Icon(
-          imageVector = Icons.Default.DirectionsCar,
-          contentDescription = null,
-          tint = Color.White.copy(alpha = 0.85f),
-          modifier = Modifier.size(30.dp)
-        )
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+      ) {
+        Button(
+          onClick = onDownloadApk,
+          colors = ButtonDefaults.buttonColors(
+            containerColor = if (isDashboard) SidebarActiveBlue else Color.White,
+            contentColor = if (isDashboard) Color.White else SidebarActiveBlue
+          ),
+          shape = RoundedCornerShape(10.dp),
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+          modifier = Modifier.testTag("header_download_website_folder_button")
+        ) {
+          Icon(
+            imageVector = Icons.Default.Download,
+            contentDescription = "Download Website Folder",
+            modifier = Modifier.size(16.dp)
+          )
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(
+            text = "Website Folder (ZIP)",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.ExtraBold
+          )
+        }
+
+        if (!isDashboard) {
+          Icon(
+            imageVector = Icons.Default.DirectionsCar,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.size(30.dp)
+          )
+        }
       }
     }
   }

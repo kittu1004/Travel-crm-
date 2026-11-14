@@ -71,10 +71,12 @@ import com.example.ui.components.AddDriverDialog
 import com.example.ui.components.AddLeadDialog
 import com.example.ui.components.AddVehicleDetailsDialog
 import com.example.ui.components.AddVehicleMaintenanceDialog
+import com.example.ui.components.ApkDownloadCenterDialog
 import com.example.ui.components.CommandCenterHeader
 import com.example.ui.components.CrmDarkSidebar
 import com.example.ui.components.CrmModuleDispatcher
 import com.example.ui.components.DashboardOverviewContent
+import com.example.ui.components.EmbeddedWebPagePreviewScreen
 import com.example.ui.components.GstTaxPdfDownloadDialog
 import com.example.ui.components.InvoicePdfGeneratedDialog
 import com.example.ui.components.KpiCardSpec
@@ -120,6 +122,30 @@ fun AppNavigation() {
   val context = LocalContext.current
   var isMobileLoggedIn by remember { mutableStateOf(MobileAuthStore.isLoggedIn(context)) }
   var activeMobile by remember { mutableStateOf(MobileAuthStore.getLastMobile(context)) }
+  var showLiveWebsitePreview by remember { mutableStateOf(true) }
+  var showDownloadModal by remember { mutableStateOf(false) }
+
+  if (showLiveWebsitePreview) {
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .background(SidebarNavy)
+        .windowInsetsPadding(WindowInsets.safeDrawing)
+    ) {
+      EmbeddedWebPagePreviewScreen(
+        activeMobile = activeMobile,
+        onSwitchToAndroidApp = { showLiveWebsitePreview = false },
+        onOpenDownloadDialog = { showDownloadModal = true }
+      )
+      if (showDownloadModal) {
+        ApkDownloadCenterDialog(
+          onDismiss = { showDownloadModal = false },
+          onStatusMessage = {}
+        )
+      }
+    }
+    return
+  }
 
   if (!isMobileLoggedIn || activeMobile.isBlank()) {
     AuthScreen(
@@ -210,6 +236,7 @@ fun FleetCrmCommandCenterScreen(
 
   var editingExpenseBooking by remember { mutableStateOf<Booking?>(null) }
   var inspectedKpiSpec by remember { mutableStateOf<KpiCardSpec?>(null) }
+  var showWebsiteDownloadDialog by remember { mutableStateOf(false) }
 
   val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
@@ -392,7 +419,8 @@ fun FleetCrmCommandCenterScreen(
               editingBooking = null
               isInvoiceFormMode = false
               showNewBookingDialog = true
-            }
+            },
+            onDownloadApk = { showWebsiteDownloadDialog = true }
           )
 
           AnimatedVisibility(visible = statusBanner != null) {
@@ -796,6 +824,13 @@ fun FleetCrmCommandCenterScreen(
         showNewBookingDialog = true
       },
       onDismiss = { viewModel.dismissInvoicePdfDialog() },
+      onStatusMessage = { msg -> viewModel.showStatusMessage(msg) }
+    )
+  }
+
+  if (showWebsiteDownloadDialog) {
+    ApkDownloadCenterDialog(
+      onDismiss = { showWebsiteDownloadDialog = false },
       onStatusMessage = { msg -> viewModel.showStatusMessage(msg) }
     )
   }

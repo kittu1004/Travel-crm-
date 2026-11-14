@@ -26,8 +26,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Visibility
@@ -71,6 +73,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.components.ApkDownloadCenterDialog
 import com.example.ui.theme.CanvasBackground
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardSurface
@@ -78,6 +81,7 @@ import com.example.ui.theme.KpiGreenBg
 import com.example.ui.theme.KpiGreenIcon
 import com.example.ui.theme.KpiRedBg
 import com.example.ui.theme.KpiRedIcon
+import com.example.ui.theme.NewBookingGreen
 import com.example.ui.theme.SidebarActiveBlue
 import com.example.ui.theme.TextPrimaryDark
 import com.example.ui.theme.TextSecondarySlate
@@ -111,6 +115,7 @@ fun AuthScreen(
   var errorMessage by remember { mutableStateOf<String?>(null) }
   var infoMessage by remember { mutableStateOf<String?>(null) }
   var showForgotPasswordDialog by remember { mutableStateOf(false) }
+  var showWebsiteDownloadCenter by remember { mutableStateOf(false) }
 
   fun completeMobileAuth(verifiedMobile: String) {
     MobileAuthStore.markSessionLoggedIn(context, verifiedMobile)
@@ -502,8 +507,41 @@ fun AuthScreen(
             )
           }
         }
+
+        // Direct Download Travel CRM Website Folder Button right on Login Page
+        Button(
+          onClick = { showWebsiteDownloadCenter = true },
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .testTag("auth_download_website_folder_button"),
+          shape = RoundedCornerShape(14.dp),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = NewBookingGreen,
+            contentColor = Color.White
+          )
+        ) {
+          Icon(
+            imageVector = Icons.Default.Download,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp)
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = "Direct Download Website Folder (ZIP)",
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.ExtraBold
+          )
+        }
       }
     }
+  }
+
+  if (showWebsiteDownloadCenter) {
+    ApkDownloadCenterDialog(
+      onDismiss = { showWebsiteDownloadCenter = false },
+      onStatusMessage = { msg -> infoMessage = msg }
+    )
   }
 
   if (showForgotPasswordDialog) {
