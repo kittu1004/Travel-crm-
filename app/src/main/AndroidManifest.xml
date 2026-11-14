@@ -26,21 +26,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".ChromeWebsiteLauncherActivity"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_chrome"
-            android:roundIcon="@mipmap/ic_launcher_chrome_round"
-            android:label="@string/chrome_index_html_label"
-            android:taskAffinity="com.aistudio.travelcrm.indexhtml"
-            android:theme="@style/Theme.MyApplication">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
