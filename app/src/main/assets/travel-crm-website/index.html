@@ -1113,16 +1113,313 @@ body.desktop-webpage-mode .step-card-body {
   cursor: pointer;
 }
 
+.btn-download-blue {
+  flex: 1.4;
+  height: 42px;
+  background: linear-gradient(135deg, #1D63B8 0%, #0A66EE 100%);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 800 !important;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  box-shadow: 0 3px 10px rgba(29, 99, 184, 0.25);
+}
+
+.btn-download-blue:hover {
+  background: linear-gradient(135deg, #154D93 0%, #0052D4 100%);
+}
+
+/* ==========================================================================
+   ANDROID APP EXACT TAX INVOICE FORMAT (.android-tax-invoice-sheet)
+   ========================================================================== */
+.android-tax-invoice-sheet {
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  border-radius: 14px;
+  padding: 16px;
+  color: #0F172A;
+  max-width: 820px;
+  margin: 0 auto 14px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+}
+
+.ati-header-banner {
+  background: #1D63B8;
+  border-radius: 10px;
+  padding: 14px 16px;
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.ati-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ati-logo-box {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  background: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 3px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.ati-agency-name {
+  font-size: 17px;
+  font-weight: 800 !important;
+  color: #FFFFFF;
+  letter-spacing: 0.4px;
+}
+
+.ati-agency-sub {
+  font-size: 11px;
+  color: #DBEAFE;
+  margin-top: 2px;
+}
+
+.ati-header-right {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.ati-yellow-badge {
+  background: #F5B014;
+  color: #0F172A;
+  font-size: 10px;
+  font-weight: 800 !important;
+  padding: 3px 10px;
+  border-radius: 5px;
+  letter-spacing: 0.5px;
+}
+
+.ati-inv-no {
+  font-size: 13px;
+  font-weight: 800 !important;
+  color: #FFFFFF;
+}
+
+.ati-inv-date {
+  font-size: 10.5px;
+  color: #DBEAFE;
+}
+
+.ati-info-grid {
+  display: grid;
+  grid-template-columns: 0.95fr 1.15fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 560px) {
+  .ati-info-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ati-info-box {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 11px 12px;
+}
+
+.ati-info-box-label {
+  font-size: 9.5px;
+  font-weight: 800 !important;
+  color: #1D63B8;
+  letter-spacing: 0.4px;
+  margin-bottom: 4px;
+}
+
+.ati-info-primary {
+  font-size: 13px;
+  font-weight: 800 !important;
+  color: #0F172A;
+  margin-bottom: 3px;
+}
+
+.ati-info-secondary {
+  font-size: 11px;
+  color: #475569;
+  margin-bottom: 2px;
+}
+
+.ati-table-wrap {
+  border: 1px solid #E2E8F0;
+  border-radius: 7px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.ati-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ati-table thead tr {
+  background: #1D63B8;
+  color: #FFFFFF;
+}
+
+.ati-table th {
+  font-size: 9.5px;
+  font-weight: 800 !important;
+  padding: 8px 10px;
+  text-align: left;
+}
+
+.ati-table td {
+  padding: 9px 10px;
+  border-top: 1px solid #E2E8F0;
+  font-size: 11.5px;
+  color: #0F172A;
+  vertical-align: middle;
+}
+
+.ati-table tbody tr:nth-child(even) {
+  background: #F8FAFC;
+}
+
+.ati-desc-main {
+  font-size: 11.5px;
+  font-weight: 800 !important;
+  color: #0F172A;
+}
+
+.ati-desc-sub {
+  font-size: 9.5px;
+  color: #64748B;
+  margin-top: 2px;
+}
+
+.ati-summary-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.95fr;
+  gap: 12px;
+  align-items: start;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 560px) {
+  .ati-summary-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ati-words-box {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 11px 12px;
+}
+
+.ati-words-title {
+  font-size: 9.5px;
+  font-weight: 800 !important;
+  color: #64748B;
+  margin-bottom: 4px;
+}
+
+.ati-words-value {
+  font-size: 11.5px;
+  font-style: italic;
+  font-weight: 800 !important;
+  color: #0F172A;
+  margin-bottom: 6px;
+}
+
+.ati-pay-status {
+  font-size: 10.5px;
+  font-weight: 800 !important;
+}
+
+.ati-totals-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ati-total-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  color: #475569;
+  padding: 0 4px;
+}
+
+.ati-grand-total-bar {
+  background: #1D63B8;
+  color: #FFFFFF;
+  border-radius: 6px;
+  padding: 9px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 800 !important;
+}
+
+.ati-footer-row {
+  border-top: 1px solid #E2E8F0;
+  padding-top: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.ati-signatory-box {
+  text-align: center;
+  min-width: 140px;
+}
+
+.ati-signatory-line {
+  border-top: 1px solid #94A3B8;
+  margin: 4px 0;
+}
+
 /* Print / Invoice PDF Styling */
 @media print {
-  .crm-sidebar, .top-command-bar, .module-header-row, .card-actions-row, .no-print {
+  .crm-sidebar, .top-command-bar, .module-header-row, .card-actions-row, .no-print, .modal-wave-header, .modal-footer-bar, .form-entry-tabs-row {
     display: none !important;
+  }
+  .modal-backdrop {
+    position: static !important;
+    background: #FFFFFF !important;
+  }
+  .crm-form-modal, .modal-body-scroll {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #FFFFFF !important;
+    padding: 0 !important;
   }
   body, .crm-main {
     background: #FFFFFF !important;
     padding: 0 !important;
   }
 }
+
 
 </style>
 </head>
@@ -1225,10 +1522,12 @@ body.desktop-webpage-mode .step-card-body {
    - Only Mobile Number + Password Login & Registration (No Email Login)
    - Left Sidebar is ALWAYS visible on the left; selecting any New Form keeps
      the form on the RIGHT SIDE of the sidebar
-   - In all forms, Details Entry Tabs and input fields are placed SIDE BY SIDE
-   - Dedicated GST Select Tabs (0% No GST, 5% GST, 12% GST, 18% GST) with live
-     CGST + SGST + Grand Total calculation
-   - Next Service Note placed at the very end of the Vehicle Form
+   - In all website forms, Details Entry Tabs and input fields are placed SIDE BY SIDE
+   - Download option available in ALL forms and on all saved records
+   - Invoice format in website matches the exact Royal-Blue Taxi Tax Invoice
+     format available in the Android app (INV-2026-1001-XX, SAC 996412,
+     Amount in Indian Words, Billed To Passenger & Trip/Vehicle/Driver boxes,
+     Sub Total / GST / Grand Total, and Authorized Signatory)
    ========================================================================== */
 
 const STORAGE_KEYS = {
@@ -1305,6 +1604,312 @@ function todayDdMmYyyy() {
 function formatInr(amount) {
   const num = Number(amount) || 0;
   return '₹' + num.toLocaleString('en-IN');
+}
+
+/* ==========================================================================
+   ANDROID APP INVOICE HELPERS (buildInvoiceNumber, formatRsDecimal, amountToIndianWords)
+   ========================================================================== */
+function buildInvoiceNumber(booking) {
+  const rawId = String(booking?.id || '');
+  const digits = rawId.replace(/\D/g, '').slice(-2);
+  let twoDigit = digits.length === 2 ? digits : '';
+  if (!twoDigit) {
+    const name = String(booking?.customerName || 'Client');
+    let hash = 0;
+    for (let i = 0; i < name.length; i++) {
+      hash = ((hash << 5) - hash) + name.charCodeAt(i);
+      hash |= 0;
+    }
+    twoDigit = String(((Math.abs(hash) & 0x7FFF) % 89) + 10);
+  }
+  return `INV-2026-1001-${twoDigit}`;
+}
+
+function formatRsDecimal(amount) {
+  const num = Math.round(Number(amount) || 0);
+  return 'Rs. ' + num.toLocaleString('en-IN') + '.00';
+}
+
+function amountToIndianWords(amount) {
+  const num = Math.floor(Number(amount) || 0);
+  if (num <= 0) return 'Rupees Zero Only';
+  const units = [
+    '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+    'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'
+  ];
+  const tens = [
+    '', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'
+  ];
+
+  function twoDigitsToWords(n) {
+    if (n < 20) return units[n];
+    const t = tens[Math.floor(n / 10)];
+    const u = units[n % 10];
+    return u ? `${t} ${u}` : t;
+  }
+
+  let rem = num;
+  const parts = [];
+  const crore = Math.floor(rem / 10000000);
+  rem %= 10000000;
+  const lakh = Math.floor(rem / 100000);
+  rem %= 100000;
+  const thousand = Math.floor(rem / 1000);
+  rem %= 1000;
+  const hundred = Math.floor(rem / 100);
+  const lastTwo = rem % 100;
+
+  if (crore > 0) parts.push(`${twoDigitsToWords(crore)} Crore`);
+  if (lakh > 0) parts.push(`${twoDigitsToWords(lakh)} Lakh`);
+  if (thousand > 0) parts.push(`${twoDigitsToWords(thousand)} Thousand`);
+  if (hundred > 0) parts.push(`${units[hundred]} Hundred`);
+  if (lastTwo > 0) parts.push(twoDigitsToWords(lastTwo));
+
+  return `Rupees ${parts.join(' ')} Only`;
+}
+
+function getTaxiInvoiceLogoSvg() {
+  return `
+    <svg width="48" height="48" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+      <rect width="64" height="64" rx="12" fill="#1D63B8"/>
+      <rect x="22" y="12" width="20" height="7" rx="3" fill="#F5B014"/>
+      <path d="M12 34 L18 21 H46 L52 34 V47 C52 49 50 51 48 51 H45 C43 51 41 49 41 47 V45 H23 V47 C23 49 21 51 19 51 H16 C14 51 12 49 12 47 Z" fill="#FFFFFF"/>
+      <path d="M19 24 L15 32 H49 L45 24 Z" fill="#1D63B8"/>
+      <circle cx="19" cy="39" r="3.5" fill="#F5B014"/>
+      <circle cx="45" cy="39" r="3.5" fill="#F5B014"/>
+      <rect x="27" y="37" width="10" height="4" rx="2" fill="#1D63B8"/>
+    </svg>
+  `;
+}
+
+/* ==========================================================================
+   EXACT ANDROID APP ROYAL-BLUE TAXI TAX INVOICE HTML GENERATOR
+   ========================================================================== */
+function renderAndroidInvoiceSheetHtml(b) {
+  const invoiceNo = buildInvoiceNumber(b);
+  const displayAgency = (state.settings.agencyName || '').trim() || 'APEX CABS';
+  const displayGstin = (state.settings.agencyGstin || '').trim() || '37ABCDE1234F1Z5';
+  const displayPhone = (b.driverPhone || b.customerPhone || '+91 7670868036').trim();
+  const rawCity = (b.pickupLocation || 'Vijayawada').trim();
+  const displayCity = rawCity.includes(',') ? rawCity : `${rawCity}, Andhra Pradesh`;
+  const formattedDate = b.tripDate || todayDdMmYyyy();
+
+  const baseAmount = Math.max(0, Number(b.baseAmount) || 0);
+  const tollCharges = Math.max(0, Number(b.tollCharges) || 0);
+  const parkingCharges = Math.max(0, Number(b.parkingCharges) || 0);
+  const gstAmount = Math.max(0, Number(b.gstAmount) || 0);
+  const subTotal = baseAmount + tollCharges + parkingCharges;
+  const totalAmount = Number(b.totalAmount) || (subTotal + gstAmount);
+  const hasGst = gstAmount > 0;
+  const effectiveGstRate = b.gstPercent !== undefined
+    ? Number(b.gstPercent)
+    : (hasGst && baseAmount > 0 ? Math.max(1, Math.round((gstAmount * 100) / baseAmount)) : 0);
+
+  const pickupUpper = (b.pickupLocation || 'PICKUP').toUpperCase();
+  const dropUpper = (b.dropLocation || 'DROP').toUpperCase();
+  const distKm = Number(b.distanceKm) || 0;
+  const vehicleLabel = (b.vehicleModel || b.vehicleCategory || 'Sedan').trim();
+  const regNo = (b.vehicleNumber || 'N/A').trim();
+  const driverLabel = (b.driverName || 'N/A').trim();
+  const payStatusUpper = String(b.paymentStatus || 'Paid').toUpperCase();
+  const payChannel = b.paymentChannel || 'UPI';
+  const isPaid = payStatusUpper === 'PAID';
+
+  const parkingRowHtml = parkingCharges > 0 ? `
+    <tr>
+      <td style="text-align:center; width:44px; color:#475569;">3</td>
+      <td>
+        <div class="ati-desc-main">Parking &amp; Entry Charges</div>
+        <div class="ati-desc-sub">Airport and terminal parking fee</div>
+      </td>
+      <td style="text-align:center; width:90px; color:#475569;">996412</td>
+      <td style="text-align:right; width:130px; font-weight:800;">${formatRsDecimal(parkingCharges)}</td>
+    </tr>
+  ` : '';
+
+  return `
+    <div class="android-tax-invoice-sheet" id="printable-android-invoice">
+      <!-- 1. Top Royal-Blue Rounded Header Banner -->
+      <div class="ati-header-banner">
+        <div class="ati-header-left">
+          <div class="ati-logo-box">
+            ${getTaxiInvoiceLogoSvg()}
+          </div>
+          <div>
+            <div class="ati-agency-name">${displayAgency.toUpperCase()}</div>
+            <div class="ati-agency-sub">${displayCity}</div>
+            <div class="ati-agency-sub">Ph: ${displayPhone} &nbsp;|&nbsp; GSTIN: ${displayGstin}</div>
+          </div>
+        </div>
+        <div class="ati-header-right">
+          <span class="ati-yellow-badge">TAX INVOICE</span>
+          <div class="ati-inv-no">${invoiceNo}</div>
+          <div class="ati-inv-date">Date: ${formattedDate}</div>
+        </div>
+      </div>
+
+      <!-- 2. Two Side-by-Side Rounded Info Boxes -->
+      <div class="ati-info-grid">
+        <div class="ati-info-box">
+          <div class="ati-info-box-label">BILLED TO (PASSENGER)</div>
+          <div class="ati-info-primary">${b.customerName || 'Passenger'}</div>
+          <div class="ati-info-secondary">Mobile: ${b.customerPhone || 'N/A'}</div>
+          <div class="ati-info-secondary">${b.companyName || b.pickupLocation || 'N/A'}</div>
+        </div>
+        <div class="ati-info-box">
+          <div class="ati-info-box-label">TRIP, VEHICLE &amp; DRIVER DETAILS</div>
+          <div class="ati-info-primary">${pickupUpper} &nbsp;--&gt;&nbsp; ${dropUpper} (${distKm} KM)</div>
+          <div class="ati-info-secondary" style="color:#0F172A;">Vehicle: ${vehicleLabel} &nbsp;|&nbsp; Reg No: ${regNo}</div>
+          <div class="ati-info-secondary">Driver: ${driverLabel} &nbsp;|&nbsp; Package: One Way</div>
+        </div>
+      </div>
+
+      <!-- 3. Fare Particulars Table -->
+      <div class="ati-table-wrap">
+        <table class="ati-table">
+          <thead>
+            <tr>
+              <th style="text-align:center; width:44px;">S.NO</th>
+              <th>FARE PARTICULARS / DESCRIPTION</th>
+              <th style="text-align:center; width:90px;">SAC CODE</th>
+              <th style="text-align:right; width:130px;">AMOUNT (INR)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="text-align:center; width:44px; color:#475569;">1</td>
+              <td>
+                <div class="ati-desc-main">Base Taxi Fare (One Way)</div>
+                <div class="ati-desc-sub">Route: ${pickupUpper} to ${dropUpper} (${distKm} KM)</div>
+              </td>
+              <td style="text-align:center; width:90px; color:#475569;">996412</td>
+              <td style="text-align:right; width:130px; font-weight:800;">${formatRsDecimal(baseAmount)}</td>
+            </tr>
+            <tr>
+              <td style="text-align:center; width:44px; color:#475569;">2</td>
+              <td>
+                <div class="ati-desc-main">Tollgate &amp; Fastag Charges</div>
+                <div class="ati-desc-sub">Highway and expressway toll plaza fee</div>
+              </td>
+              <td style="text-align:center; width:90px; color:#475569;">996412</td>
+              <td style="text-align:right; width:130px; font-weight:800;">${formatRsDecimal(tollCharges)}</td>
+            </tr>
+            ${parkingRowHtml}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 4. Bottom Summary Section (Words Box on Left, SubTotal/GST/GrandTotal on Right) -->
+      <div class="ati-summary-grid">
+        <div class="ati-words-box">
+          <div class="ati-words-title">TOTAL AMOUNT IN WORDS</div>
+          <div class="ati-words-value">${amountToIndianWords(totalAmount)}</div>
+          <div class="ati-pay-status" style="color:${isPaid ? '#16A34A' : '#D97706'};">
+            Payment Status: ${payStatusUpper} (${payChannel})
+          </div>
+        </div>
+        <div class="ati-totals-col">
+          <div class="ati-total-row">
+            <span>Sub Total:</span>
+            <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(subTotal)}</span>
+          </div>
+          <div class="ati-total-row" style="font-size:10.5px; color:#64748B;">
+            <span>GST (${effectiveGstRate}%):</span>
+            <span>${formatRsDecimal(gstAmount)}</span>
+          </div>
+          <div class="ati-grand-total-bar">
+            <span>GRAND TOTAL</span>
+            <span>${formatRsDecimal(totalAmount)}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. Footer & Authorized Signatory -->
+      <div class="ati-footer-row">
+        <div>
+          <div style="font-size:11px; font-weight:800; color:#0F172A;">Thank you for riding with ${displayAgency}!</div>
+          <div style="font-size:9.5px; color:#64748B; margin-top:2px;">This is a computer-generated tax invoice and does not require a physical seal.</div>
+        </div>
+        <div class="ati-signatory-box">
+          <div style="font-size:11px; font-weight:800; color:#0F172A;">${b.driverName || displayAgency}</div>
+          <div class="ati-signatory-line"></div>
+          <div style="font-size:9.5px; color:#64748B;">Authorized Signatory</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/* ==========================================================================
+   UNIVERSAL STANDALONE DOCUMENT DOWNLOADER (FOR INVOICES & ALL FORMS)
+   ========================================================================== */
+function triggerStandaloneDocDownload(fileName, docTitle, innerBodyHtml) {
+  const standaloneHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${docTitle}</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-weight: 700; }
+    body { background: #F1F5F9; padding: 24px; color: #0F172A; }
+    .top-print-bar { max-width: 820px; margin: 0 auto 14px; display: flex; justify-content: space-between; align-items: center; background: #0B1120; color: #FFF; padding: 10px 16px; border-radius: 10px; }
+    .top-print-btn { background: #16A34A; color: #FFF; border: none; border-radius: 8px; padding: 8px 16px; font-size: 13px; cursor: pointer; font-weight: 800; }
+    .android-tax-invoice-sheet { background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 14px; padding: 20px; color: #0F172A; max-width: 820px; margin: 0 auto; box-shadow: 0 6px 20px rgba(15,23,42,0.08); }
+    .ati-header-banner { background: #1D63B8; border-radius: 10px; padding: 14px 16px; color: #FFFFFF; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .ati-header-left { display: flex; align-items: center; gap: 12px; }
+    .ati-logo-box { width: 56px; height: 56px; border-radius: 10px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 3px; }
+    .ati-agency-name { font-size: 17px; font-weight: 800; color: #FFFFFF; }
+    .ati-agency-sub { font-size: 11px; color: #DBEAFE; margin-top: 2px; }
+    .ati-header-right { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+    .ati-yellow-badge { background: #F5B014; color: #0F172A; font-size: 10px; font-weight: 800; padding: 3px 10px; border-radius: 5px; }
+    .ati-inv-no { font-size: 13px; font-weight: 800; color: #FFFFFF; }
+    .ati-inv-date { font-size: 10.5px; color: #DBEAFE; }
+    .ati-info-grid { display: grid; grid-template-columns: 0.95fr 1.15fr; gap: 10px; margin-bottom: 12px; }
+    .ati-info-box { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 11px 12px; }
+    .ati-info-box-label { font-size: 9.5px; font-weight: 800; color: #1D63B8; margin-bottom: 4px; }
+    .ati-info-primary { font-size: 13px; font-weight: 800; color: #0F172A; margin-bottom: 3px; }
+    .ati-info-secondary { font-size: 11px; color: #475569; margin-bottom: 2px; }
+    .ati-table-wrap { border: 1px solid #E2E8F0; border-radius: 7px; overflow: hidden; margin-bottom: 12px; }
+    .ati-table { width: 100%; border-collapse: collapse; }
+    .ati-table thead tr { background: #1D63B8; color: #FFFFFF; }
+    .ati-table th { font-size: 9.5px; font-weight: 800; padding: 8px 10px; text-align: left; }
+    .ati-table td { padding: 9px 10px; border-top: 1px solid #E2E8F0; font-size: 11.5px; color: #0F172A; }
+    .ati-table tbody tr:nth-child(even) { background: #F8FAFC; }
+    .ati-desc-main { font-size: 11.5px; font-weight: 800; color: #0F172A; }
+    .ati-desc-sub { font-size: 9.5px; color: #64748B; margin-top: 2px; }
+    .ati-summary-grid { display: grid; grid-template-columns: 1.15fr 0.95fr; gap: 12px; align-items: start; margin-bottom: 14px; }
+    .ati-words-box { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 11px 12px; }
+    .ati-words-title { font-size: 9.5px; font-weight: 800; color: #64748B; margin-bottom: 4px; }
+    .ati-words-value { font-size: 11.5px; font-style: italic; font-weight: 800; color: #0F172A; margin-bottom: 6px; }
+    .ati-pay-status { font-size: 10.5px; font-weight: 800; }
+    .ati-totals-col { display: flex; flex-direction: column; gap: 6px; }
+    .ati-total-row { display: flex; justify-content: space-between; font-size: 11.5px; color: #475569; padding: 0 4px; }
+    .ati-grand-total-bar { background: #1D63B8; color: #FFFFFF; border-radius: 6px; padding: 9px 12px; display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 800; }
+    .ati-footer-row { border-top: 1px solid #E2E8F0; padding-top: 12px; display: flex; justify-content: space-between; align-items: flex-end; }
+    .ati-signatory-box { text-align: center; min-width: 140px; }
+    .ati-signatory-line { border-top: 1px solid #94A3B8; margin: 4px 0; }
+    @media print { .top-print-bar { display: none !important; } body { background: #FFF; padding: 0; } .android-tax-invoice-sheet { border: none; box-shadow: none; } }
+  </style>
+</head>
+<body>
+  <div class="top-print-bar">
+    <span>${docTitle}</span>
+    <button class="top-print-btn" onclick="window.print()">&#128424; Print / Save as PDF</button>
+  </div>
+  ${innerBodyHtml}
+</body>
+</html>`;
+
+  const blob = new Blob([standaloneHtml], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName.endsWith('.html') ? fileName : `${fileName}.html`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 function normalizeMobile(raw) {
@@ -1733,6 +2338,7 @@ function renderDashboardSection() {
               <div style="font-size:13px;">${formatInr(b.totalAmount)}</div>
               <div style="font-size:10.5px; color:var(--text-secondary);">GST (${b.gstPercent || 0}%): ${formatInr(b.gstAmount)}</div>
             </div>
+            <button class="btn-outlined" style="padding:4px 8px; font-size:10.5px;" onclick="openInvoicePreviewModal('${b.id}')">&#11015; Invoice</button>
             <span class="status-badge ${b.paymentStatus === 'Paid' ? 'green' : 'amber'}" style="cursor:pointer;" onclick="toggleBookingPayment('${b.id}')">${b.paymentStatus}</span>
           </div>
         </div>
@@ -1757,11 +2363,11 @@ function setInflowCategory(cat) {
 }
 
 /* ==========================================================================
-   2. BOOKING HISTORY, INVOICES & GST SELECT TAB SECTION (RIGHT OF SIDEBAR + SIDE-BY-SIDE TABS)
+   2. BOOKING HISTORY, INVOICES & GST SELECT TAB SECTION (WITH DOWNLOAD IN ALL FORMS)
    ========================================================================== */
 function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix = 'bk') {
   const title = existing.id
-    ? 'Edit Booking Form (Right of Sidebar • Side-by-Side Entry Tabs)'
+    ? 'Edit Booking / Invoice Form (Side-by-Side Entry Tabs)'
     : (isInvoiceForm ? 'Generate New Invoice Form (Side-by-Side Details Entry Tabs)' : 'New Booking Form (Side-by-Side Details Entry Tabs)');
   const badge = isInvoiceForm ? 'TAX INVOICE ENTRY FORM' : 'BOOKING ENTRY FORM';
   const currentRate = existing.gstPercent !== undefined ? Number(existing.gstPercent) : state.activeFormGstRate;
@@ -1778,7 +2384,10 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
           <div class="modal-badge-pill">${badge}</div>
           <div class="modal-title">${title}</div>
         </div>
-        ${existing.id ? `<button type="button" class="module-primary-action-btn" onclick="resetEditingStateAndFocusForm()">&#43; New Blank Form</button>` : ''}
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button type="button" class="module-primary-action-btn" onclick="downloadFormEntry('booking', '${prefix}')">&#11015; Download Form / Invoice</button>
+          ${existing.id ? `<button type="button" class="module-primary-action-btn" onclick="resetEditingStateAndFocusForm()">&#43; New Blank Form</button>` : ''}
+        </div>
       </div>
 
       <!-- SIDE-BY-SIDE DETAILS ENTRY TABS BAR -->
@@ -1945,7 +2554,8 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
           </div>
         </div>
         <div class="modal-footer-bar">
-          <button type="submit" class="btn-save-green">&#128196; Save Booking &amp; Generate PDF</button>
+          <button type="submit" class="btn-save-green">&#128190; Save Booking &amp; Invoice</button>
+          <button type="button" class="btn-download-blue" onclick="downloadFormEntry('booking', '${prefix}')">&#11015; Download Invoice / Form</button>
           <button type="button" class="btn-cancel-outline" onclick="resetEditingStateAndFocusForm()">Clear / Reset</button>
         </div>
       </form>
@@ -2006,7 +2616,7 @@ function renderBookingHistorySection() {
   const editingObj = state.bookings.find(b => b.id === state.editingBookingId) || {};
   const inlineForm = buildBookingFormFieldsHtml(editingObj, false, 'bk');
   const historyList = state.bookings.length === 0
-    ? `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved bookings yet. Fill the New Booking Form above (right side of sidebar) to save your first booking.</div>`
+    ? `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved bookings yet. Fill the New Booking Form above (right side of sidebar) to save or download your first booking.</div>`
     : state.bookings.map(b => `
       <div class="crm-white-card">
         <div class="card-header-line">
@@ -2032,7 +2642,8 @@ function renderBookingHistorySection() {
           <span class="status-badge ${b.paymentStatus === 'Paid' ? 'green' : 'amber'}" style="cursor:pointer;" onclick="toggleBookingPayment('${b.id}')">${b.paymentStatus} (${b.paymentChannel})</span>
         </div>
         <div class="card-actions-row">
-          <button class="btn-blue-filled" onclick="openInvoicePreviewModal('${b.id}')">&#128196; Invoice PDF</button>
+          <button class="btn-blue-filled" onclick="openInvoicePreviewModal('${b.id}')">&#128196; View Tax Invoice</button>
+          <button class="btn-outlined" onclick="downloadBookingInvoiceDoc('${b.id}')">&#11015; Download Invoice</button>
           <button class="btn-outlined" onclick="openBookingModal('${b.id}')">&#9998; Edit Details</button>
           ${b.tripStatus !== 'Completed' ? `<button class="btn-outlined" onclick="setBookingStatus('${b.id}','Completed')">&#10003; Complete</button>` : ''}
           <button class="btn-outlined danger" onclick="deleteBooking('${b.id}')">&#128465; Delete</button>
@@ -2047,27 +2658,17 @@ function renderInvoicesSection() {
   const editingObj = state.bookings.find(b => b.id === state.editingBookingId) || {};
   const inlineForm = buildBookingFormFieldsHtml(editingObj, true, 'bk');
   if (state.bookings.length === 0) {
-    return header + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved invoices yet. Fill the Invoice Form above to create one.</div>`;
+    return header + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved invoices yet. Fill the Invoice Form above to create or download one.</div>`;
   }
   return header + inlineForm + state.bookings.map(b => `
     <div class="crm-white-card">
-      <div class="card-header-line">
-        <div class="card-title-group">
-          <div class="blue-icon-tile">&#129534;</div>
-          <div>
-            <div class="card-main-heading">${b.customerName} ${b.companyName ? '• ' + b.companyName : ''}</div>
-            <div class="card-route-sub">${b.pickupLocation} → ${b.dropLocation} (${b.tripDate})</div>
-          </div>
-        </div>
-        <span class="status-badge ${b.paymentStatus === 'Paid' ? 'green' : 'amber'}" style="cursor:pointer;" onclick="toggleBookingPayment('${b.id}')">${b.paymentStatus}</span>
-      </div>
-      <div class="icy-summary-box">
-        <div class="icy-total-text">Invoice Total: ${formatInr(b.totalAmount)}</div>
-        <div class="icy-breakdown-text">Base: ${formatInr(b.baseAmount)} • Toll: ${formatInr(b.tollCharges)} • Parking: ${formatInr(b.parkingCharges)} • GST (${b.gstPercent || 0}%): ${formatInr(b.gstAmount)}</div>
+      <div style="margin-bottom:10px;">
+        ${renderAndroidInvoiceSheetHtml(b)}
       </div>
       <div class="card-actions-row">
-        <button class="btn-blue-filled" onclick="openInvoicePreviewModal('${b.id}')">&#128196; View / Print Invoice PDF</button>
-        <button class="btn-outlined" onclick="openBookingModal('${b.id}', true)">&#9998; Edit Invoice</button>
+        <button class="btn-blue-filled" onclick="openInvoicePreviewModal('${b.id}')">&#128196; Open / Print Tax Invoice</button>
+        <button class="btn-outlined" onclick="downloadBookingInvoiceDoc('${b.id}')">&#11015; Download Invoice File</button>
+        <button class="btn-outlined" onclick="openBookingModal('${b.id}', true)">&#9998; Edit Invoice / Toll / GST</button>
       </div>
     </div>
   `).join('');
@@ -2082,7 +2683,7 @@ function selectDefaultGstRateFromGstPage(rate) {
 }
 
 function renderGstTaxSection() {
-  const header = renderModuleHeader('GST Select & Tax Details', 'Download GST Details', 'window.print()');
+  const header = renderModuleHeader('GST Select & Tax Details', 'Download GST Details', 'downloadGstStatementDoc()');
   const taxable = state.bookings.filter(b => b.tripStatus !== 'Cancelled');
   const filteredByGst = taxable.filter(b => {
     if (state.selectedGstFilterTab === 'ALL') return true;
@@ -2113,9 +2714,12 @@ function renderGstTaxSection() {
             <div style="font-size:13px;">${b.customerName} (${b.tripDate})</div>
             <div style="font-size:11px; color:var(--text-secondary);">${b.pickupLocation} → ${b.dropLocation} • Base: ${formatInr(b.baseAmount)}</div>
           </div>
-          <div style="text-align:right;">
-            <span class="status-badge blue">GST ${b.gstPercent || 0}%: ${formatInr(b.gstAmount)}</span>
-            <div style="font-size:11.5px; margin-top:3px;">Total: ${formatInr(b.totalAmount)}</div>
+          <div style="text-align:right; display:flex; align-items:center; gap:8px;">
+            <div>
+              <span class="status-badge blue">GST ${b.gstPercent || 0}%: ${formatInr(b.gstAmount)}</span>
+              <div style="font-size:11.5px; margin-top:3px;">Total: ${formatInr(b.totalAmount)}</div>
+            </div>
+            <button class="btn-outlined" style="padding:4px 8px; font-size:10.5px;" onclick="downloadBookingInvoiceDoc('${b.id}')">&#11015; Invoice</button>
           </div>
         </div>
       `).join('');
@@ -2127,6 +2731,7 @@ function renderGstTaxSection() {
           <div class="modal-badge-pill">GST SELECT TAB &amp; TAX CONFIGURATION</div>
           <div class="modal-title">GST Select Tab &amp; Agency Tax Control</div>
         </div>
+        <button type="button" class="module-primary-action-btn" onclick="downloadGstStatementDoc()">&#11015; Download GST Statement</button>
       </div>
       <div class="form-entry-tabs-row">
         <button type="button" class="form-entry-tab-pill active" onclick="focusStepSection('gst-step-1', this)">
@@ -2150,7 +2755,6 @@ function renderGstTaxSection() {
                   <div class="icy-total-text">Total GST Collected: ${formatInr(totalGst)}</div>
                   <div class="icy-breakdown-text">Taxable Base: ${formatInr(totalBase)} • CGST: ${formatInr(cgst)} • SGST: ${formatInr(sgst)}</div>
                 </div>
-                <button class="btn-blue-filled" onclick="window.print()">&#128196; Print / Save GST PDF</button>
               </div>
             </div>
           </div>
@@ -2167,12 +2771,16 @@ function renderGstTaxSection() {
           </div>
         </div>
       </div>
+      <div class="modal-footer-bar">
+        <button type="button" class="btn-download-blue" onclick="downloadGstStatementDoc()">&#11015; Download GST Tax Details Statement</button>
+        <button type="button" class="btn-save-green" onclick="window.print()">&#128424; Print GST Statement PDF</button>
+      </div>
     </div>
   `;
 }
 
 /* ==========================================================================
-   3. VEHICLES MAINTENANCE (SIDE-BY-SIDE TABS & NEXT SERVICE NOTE AT END)
+   3. VEHICLES MAINTENANCE (SIDE-BY-SIDE TABS, NEXT SERVICE NOTE AT END & DOWNLOAD)
    ========================================================================== */
 function buildVehicleFormHtml(existing = {}, isMaint = false, prefix = 'vh') {
   return `
@@ -2182,7 +2790,10 @@ function buildVehicleFormHtml(existing = {}, isMaint = false, prefix = 'vh') {
           <div class="modal-badge-pill">${isMaint ? 'VEHICLE MAINTENANCE FORM' : 'VEHICLE REGISTRY FORM'}</div>
           <div class="modal-title">${existing.id ? 'Edit Vehicle (Side-by-Side Tabs)' : (isMaint ? 'Add Vehicle Maintenance' : 'Add Vehicle & Documents')}</div>
         </div>
-        ${existing.id ? `<button type="button" class="module-primary-action-btn" onclick="resetEditingStateAndFocusForm()">&#43; New Blank Vehicle</button>` : ''}
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button type="button" class="module-primary-action-btn" onclick="downloadFormEntry('vehicle', '${prefix}')">&#11015; Download Vehicle Form</button>
+          ${existing.id ? `<button type="button" class="module-primary-action-btn" onclick="resetEditingStateAndFocusForm()">&#43; New Blank Vehicle</button>` : ''}
+        </div>
       </div>
 
       <!-- SIDE-BY-SIDE DETAILS ENTRY TABS BAR -->
@@ -2267,7 +2878,8 @@ function buildVehicleFormHtml(existing = {}, isMaint = false, prefix = 'vh') {
           </div>
         </div>
         <div class="modal-footer-bar">
-          <button type="submit" class="btn-save-green">Save Vehicle Record</button>
+          <button type="submit" class="btn-save-green">&#128190; Save Vehicle Record</button>
+          <button type="button" class="btn-download-blue" onclick="downloadFormEntry('vehicle', '${prefix}')">&#11015; Download Vehicle Form</button>
           <button type="button" class="btn-cancel-outline" onclick="resetEditingStateAndFocusForm()">Clear / Reset</button>
         </div>
       </form>
@@ -2314,6 +2926,7 @@ function renderVehiclesSection() {
             <div>Next Service Note: ${v.partsChanged || 'Not specified'}</div>
           </div>
           <div class="card-actions-row">
+            <button class="btn-blue-filled" onclick="downloadSingleVehicleDoc('${v.id}')">&#11015; Download Vehicle Sheet</button>
             <button class="btn-outlined" onclick="openVehicleModal('${v.id}', false)">&#9998; Edit Vehicle &amp; Documents</button>
             <button class="btn-outlined danger" onclick="deleteVehicle('${v.id}')">&#128465; Delete</button>
           </div>
@@ -2336,6 +2949,7 @@ function renderVehiclesSection() {
             <div>Next Service Note: ${v.partsChanged || 'Not specified'}</div>
           </div>
           <div class="card-actions-row">
+            <button class="btn-blue-filled" onclick="downloadSingleVehicleDoc('${v.id}')">&#11015; Download Maintenance Sheet</button>
             <button class="btn-outlined" onclick="openVehicleModal('${v.id}', true)">&#9998; Edit Vehicle Maintenance</button>
             <button class="btn-outlined danger" onclick="deleteVehicle('${v.id}')">&#128465; Delete</button>
           </div>
@@ -2358,6 +2972,7 @@ function buildLeadFormHtml(prefix = 'ld') {
           <div class="modal-badge-pill">NEW INQUIRY LEAD (SIDE-BY-SIDE ENTRY TABS)</div>
           <div class="modal-title">Add Travel Lead</div>
         </div>
+        <button type="button" class="module-primary-action-btn" onclick="downloadFormEntry('lead', '${prefix}')">&#11015; Download Lead Form</button>
       </div>
       <div class="form-entry-tabs-row">
         <button type="button" class="form-entry-tab-pill active" onclick="focusStepSection('${prefix}-step-1', this)">
@@ -2388,7 +3003,8 @@ function buildLeadFormHtml(prefix = 'ld') {
           </div>
         </div>
         <div class="modal-footer-bar">
-          <button type="submit" class="btn-save-green">Save Lead</button>
+          <button type="submit" class="btn-save-green">&#128190; Save Lead</button>
+          <button type="button" class="btn-download-blue" onclick="downloadFormEntry('lead', '${prefix}')">&#11015; Download Lead Quote</button>
           <button type="reset" class="btn-cancel-outline">Clear</button>
         </div>
       </form>
@@ -2400,7 +3016,7 @@ function renderLeadsSection() {
   const header = renderModuleHeader('Leads & Inquiries Pipeline', 'Add Lead', 'openLeadModal()');
   const inlineForm = buildLeadFormHtml('ld');
   if (state.leads.length === 0) {
-    return header + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved travel leads yet. Fill the side-by-side form above to add a lead.</div>`;
+    return header + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved travel leads yet. Fill the side-by-side form above to add or download a lead.</div>`;
   }
   return header + inlineForm + state.leads.map(l => `
     <div class="crm-white-card">
@@ -2420,6 +3036,7 @@ function renderLeadsSection() {
       </div>
       <div class="card-actions-row">
         <button class="btn-green-filled" onclick="convertLeadToBooking('${l.id}')">&#10003; Convert to Booking</button>
+        <button class="btn-blue-filled" onclick="downloadSingleLeadDoc('${l.id}')">&#11015; Download Lead Quote</button>
         <button class="btn-outlined danger" onclick="deleteLead('${l.id}')">&#128465; Delete</button>
       </div>
     </div>
@@ -2434,7 +3051,10 @@ function buildDriverFormHtml(existing = {}, prefix = 'dr') {
           <div class="modal-badge-pill">DRIVER ROSTER FORM (SIDE-BY-SIDE ENTRY TABS)</div>
           <div class="modal-title">${existing.id ? 'Edit Driver' : 'Add Driver'}</div>
         </div>
-        ${existing.id ? `<button type="button" class="module-primary-action-btn" onclick="resetEditingStateAndFocusForm()">&#43; New Blank Driver</button>` : ''}
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button type="button" class="module-primary-action-btn" onclick="downloadFormEntry('driver', '${prefix}')">&#11015; Download Driver Form</button>
+          ${existing.id ? `<button type="button" class="module-primary-action-btn" onclick="resetEditingStateAndFocusForm()">&#43; New Blank Driver</button>` : ''}
+        </div>
       </div>
       <div class="form-entry-tabs-row">
         <button type="button" class="form-entry-tab-pill active" onclick="focusStepSection('${prefix}-step-1', this)">
@@ -2466,7 +3086,8 @@ function buildDriverFormHtml(existing = {}, prefix = 'dr') {
           </div>
         </div>
         <div class="modal-footer-bar">
-          <button type="submit" class="btn-save-green">Save Driver</button>
+          <button type="submit" class="btn-save-green">&#128190; Save Driver</button>
+          <button type="button" class="btn-download-blue" onclick="downloadFormEntry('driver', '${prefix}')">&#11015; Download Driver Form</button>
           <button type="button" class="btn-cancel-outline" onclick="resetEditingStateAndFocusForm()">Clear / Reset</button>
         </div>
       </form>
@@ -2498,6 +3119,7 @@ function renderDriversSection() {
         <div>Assigned Vehicle: ${d.assignedVehicle || 'Unassigned'} (${d.vehicleCategory || 'Sedan'})</div>
       </div>
       <div class="card-actions-row">
+        <button class="btn-blue-filled" onclick="downloadSingleDriverDoc('${d.id}')">&#11015; Download Driver Sheet</button>
         <button class="btn-outlined" onclick="openDriverModal('${d.id}')">&#9998; Edit Driver</button>
         <button class="btn-outlined danger" onclick="deleteDriver('${d.id}')">&#128465; Delete</button>
       </div>
@@ -2524,7 +3146,10 @@ function renderTripExpensesSection() {
               <div class="card-route-sub">Driver: ${b.driverName || 'N/A'} • ${b.vehicleNumber || 'N/A'} • ${b.distanceKm || 0} km</div>
             </div>
           </div>
-          <button class="btn-outlined" onclick="openBookingModal('${b.id}')">&#9998; Edit Expenses</button>
+          <div style="display:flex; gap:8px;">
+            <button class="btn-blue-filled" onclick="downloadSingleTripExpenseDoc('${b.id}')">&#11015; Download Expense Sheet</button>
+            <button class="btn-outlined" onclick="openBookingModal('${b.id}')">&#9998; Edit Expenses</button>
+          </div>
         </div>
         <div class="icy-summary-box">
           <div>Gross: ${formatInr(b.totalAmount)} • Trip Expenses: ${formatInr(b.expenseAmount)} • GST: ${formatInr(b.gstAmount)}</div>
@@ -2543,7 +3168,10 @@ function buildCustomerFormHtml(existing = {}, prefix = 'cu') {
           <div class="modal-badge-pill">CUSTOMER RECORD (SIDE-BY-SIDE ENTRY TABS)</div>
           <div class="modal-title">${existing.id ? 'Edit Customer' : 'Add Customer'}</div>
         </div>
-        ${existing.id ? `<button type="button" class="module-primary-action-btn" onclick="resetEditingStateAndFocusForm()">&#43; New Blank Customer</button>` : ''}
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button type="button" class="module-primary-action-btn" onclick="downloadFormEntry('customer', '${prefix}')">&#11015; Download Customer Form</button>
+          ${existing.id ? `<button type="button" class="module-primary-action-btn" onclick="resetEditingStateAndFocusForm()">&#43; New Blank Customer</button>` : ''}
+        </div>
       </div>
       <div class="form-entry-tabs-row">
         <button type="button" class="form-entry-tab-pill active" onclick="focusStepSection('${prefix}-step-1', this)">
@@ -2573,7 +3201,8 @@ function buildCustomerFormHtml(existing = {}, prefix = 'cu') {
           </div>
         </div>
         <div class="modal-footer-bar">
-          <button type="submit" class="btn-save-green">Save Customer</button>
+          <button type="submit" class="btn-save-green">&#128190; Save Customer</button>
+          <button type="button" class="btn-download-blue" onclick="downloadFormEntry('customer', '${prefix}')">&#11015; Download Customer Form</button>
           <button type="button" class="btn-cancel-outline" onclick="resetEditingStateAndFocusForm()">Clear / Reset</button>
         </div>
       </form>
@@ -2582,7 +3211,7 @@ function buildCustomerFormHtml(existing = {}, prefix = 'cu') {
 }
 
 function renderCustomersSection() {
-  const header = renderModuleHeader('Customer Data', 'Add Customer', 'openCustomerModal()');
+  const header = renderModuleHeader('Customer Data', 'Download All Customers PDF', 'downloadCustomerDataDoc(null)');
   const editingObj = state.customers.find(c => c.id === state.editingCustomerId) || {};
   const inlineForm = buildCustomerFormHtml(editingObj, 'cu');
   if (state.customers.length === 0) {
@@ -2605,6 +3234,7 @@ function renderCustomersSection() {
         <div>Address: ${c.address || 'N/A'} • Total Billed: ${formatInr(c.totalBilled)}</div>
       </div>
       <div class="card-actions-row">
+        <button class="btn-blue-filled" onclick="downloadCustomerDataDoc('${c.id}')">&#11015; Download Customer PDF</button>
         <button class="btn-outlined" onclick="openCustomerModal('${c.id}')">&#9998; Edit Customer</button>
         <button class="btn-outlined danger" onclick="deleteCustomer('${c.id}')">&#128465; Delete</button>
       </div>
@@ -2632,7 +3262,7 @@ function renderUserRolesSection() {
 }
 
 function renderReportsSection() {
-  const header = renderModuleHeader('Reports & Export', 'Save Report PDF', 'window.print()');
+  const header = renderModuleHeader('Reports & Export', 'Download Full Report', "downloadFinancialReportDoc('ALL')");
   const valid = state.bookings.filter(b => b.tripStatus !== 'Cancelled');
   const totalRevenue = valid.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
   const tripExpenses = valid.reduce((s, b) => s + (Number(b.expenseAmount) || 0), 0);
@@ -2649,7 +3279,12 @@ function renderReportsSection() {
         <div>GST Collected: ${formatInr(totalGst)}</div>
         <div class="icy-total-text" style="color:var(--kpi-green-icon);">Net Profit: ${formatInr(netProfit)}</div>
       </div>
-      <button class="btn-blue-filled" onclick="window.print()">&#128196; Print / Save Full Financial Report PDF</button>
+      <div class="card-actions-row">
+        <button class="btn-blue-filled" onclick="downloadFinancialReportDoc('ALL')">&#11015; Download Complete Report</button>
+        <button class="btn-outlined" onclick="downloadFinancialReportDoc('REVENUE')">&#11015; Download Revenue Report</button>
+        <button class="btn-outlined" onclick="downloadFinancialReportDoc('EXPENSES')">&#11015; Download Expenses Report</button>
+        <button class="btn-outlined" onclick="downloadFinancialReportDoc('PROFITS')">&#11015; Download Profits Report</button>
+      </div>
     </div>
   `;
 }
@@ -2662,7 +3297,7 @@ function selectSettingsGstTab(rate) {
 }
 
 function renderSettingsSection() {
-  const header = renderModuleHeader('System Settings & Tariff Control', null, null);
+  const header = renderModuleHeader('System Settings & Tariff Control', 'Download Settings', "downloadFormEntry('settings')");
   const currentRate = Number(state.settings.defaultGstPercent) || 0;
   return header + `
     <div class="inline-webpage-form-card">
@@ -2671,6 +3306,7 @@ function renderSettingsSection() {
           <div class="modal-badge-pill">AGENCY &amp; GST TARIFF CONFIGURATION</div>
           <div class="modal-title">System Settings &amp; GST Select Tab</div>
         </div>
+        <button type="button" class="module-primary-action-btn" onclick="downloadFormEntry('settings')">&#11015; Download Settings Form</button>
       </div>
       <div class="form-entry-tabs-row">
         <button type="button" class="form-entry-tab-pill active" onclick="focusStepSection('settings-step-1', this)">
@@ -2717,7 +3353,8 @@ function renderSettingsSection() {
           </div>
         </div>
         <div class="modal-footer-bar">
-          <button type="submit" class="btn-save-green">Save Configuration</button>
+          <button type="submit" class="btn-save-green">&#128190; Save Configuration</button>
+          <button type="button" class="btn-download-blue" onclick="downloadFormEntry('settings')">&#11015; Download Settings Sheet</button>
           <button type="button" class="btn-outlined danger" style="justify-content:center; height:42px;" onclick="signOutMobile()">Sign Out (+91 ${state.activeMobile})</button>
         </div>
       </form>
@@ -2733,6 +3370,523 @@ function saveSystemSettings(e) {
   state.activeFormGstRate = state.settings.defaultGstPercent;
   saveUserData();
   showStatusBanner('System settings & GST Select rate saved.');
+}
+
+/* ==========================================================================
+   DOWNLOAD HANDLERS FOR ALL FORMS & ANDROID-FORMAT DOCUMENTS
+   ========================================================================== */
+function collectBookingDraftFromDom(prefix = 'bk') {
+  const base = Math.max(0, Number(document.getElementById(`${prefix}-base`)?.value) || 0);
+  const toll = Math.max(0, Number(document.getElementById(`${prefix}-toll`)?.value) || 0);
+  const parking = Math.max(0, Number(document.getElementById(`${prefix}-parking`)?.value) || 0);
+  const gstPercent = Math.max(0, Number(document.getElementById(`${prefix}-gst-percent`)?.value) || 0);
+  const gst = Math.max(0, Number(document.getElementById(`${prefix}-gst`)?.value) || Math.round((base * gstPercent) / 100));
+  const total = base + toll + parking + gst;
+
+  return {
+    id: state.editingBookingId || ('bk_' + Date.now()),
+    customerName: document.getElementById(`${prefix}-customer`)?.value.trim() || 'Passenger',
+    companyName: document.getElementById(`${prefix}-company`)?.value.trim() || '',
+    customerPhone: document.getElementById(`${prefix}-phone`)?.value.trim() || '',
+    tripDate: document.getElementById(`${prefix}-date`)?.value.trim() || todayDdMmYyyy(),
+    pickupLocation: document.getElementById(`${prefix}-pickup`)?.value.trim() || 'Vijayawada',
+    dropLocation: document.getElementById(`${prefix}-drop`)?.value.trim() || 'Destination',
+    distanceKm: Number(document.getElementById(`${prefix}-distance`)?.value) || 0,
+    vehicleCategory: document.getElementById(`${prefix}-category`)?.value || 'Sedan',
+    vehicleModel: document.getElementById(`${prefix}-veh-model`)?.value.trim() || '',
+    vehicleNumber: document.getElementById(`${prefix}-veh-no`)?.value.trim() || '',
+    driverName: document.getElementById(`${prefix}-driver`)?.value.trim() || '',
+    driverPhone: document.getElementById(`${prefix}-driver-phone`)?.value.trim() || '',
+    baseAmount: base,
+    tollCharges: toll,
+    parkingCharges: parking,
+    gstPercent: gstPercent,
+    gstAmount: gst,
+    totalAmount: total,
+    expenseAmount: Number(document.getElementById(`${prefix}-expense`)?.value) || 0,
+    paymentStatus: document.getElementById(`${prefix}-pay-status`)?.value || 'Paid',
+    paymentChannel: document.getElementById(`${prefix}-pay-channel`)?.value || 'UPI'
+  };
+}
+
+function buildGenericAndroidSheetHtml(badgeText, docTitle, docSub, rowsArray, footerRightLabel = '') {
+  const displayAgency = (state.settings.agencyName || '').trim() || 'APEX CABS';
+  const displayGstin = (state.settings.agencyGstin || '').trim() || '37ABCDE1234F1Z5';
+  const rowsHtml = rowsArray.map((r, i) => `
+    <tr>
+      <td style="text-align:center; width:48px; color:#475569;">${i + 1}</td>
+      <td><div class="ati-desc-main">${r.label}</div></td>
+      <td style="text-align:right; font-weight:800;">${r.value}</td>
+    </tr>
+  `).join('');
+
+  return `
+    <div class="android-tax-invoice-sheet">
+      <div class="ati-header-banner">
+        <div class="ati-header-left">
+          <div class="ati-logo-box">${getTaxiInvoiceLogoSvg()}</div>
+          <div>
+            <div class="ati-agency-name">${displayAgency.toUpperCase()}</div>
+            <div class="ati-agency-sub">GSTIN: ${displayGstin}</div>
+            <div class="ati-agency-sub">${docSub}</div>
+          </div>
+        </div>
+        <div class="ati-header-right">
+          <span class="ati-yellow-badge">${badgeText}</span>
+          <div class="ati-inv-no">${docTitle}</div>
+          <div class="ati-inv-date">Date: ${todayDdMmYyyy()}</div>
+        </div>
+      </div>
+      <div class="ati-table-wrap">
+        <table class="ati-table">
+          <thead>
+            <tr>
+              <th style="text-align:center; width:48px;">S.NO</th>
+              <th>FIELD / PARTICULAR</th>
+              <th style="text-align:right;">DETAILS / VALUE</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+      <div class="ati-footer-row">
+        <div>
+          <div style="font-size:11px; font-weight:800; color:#0F172A;">Generated by ${displayAgency} Travel CRM</div>
+          <div style="font-size:9.5px; color:#64748B; margin-top:2px;">Official computer-generated CRM record.</div>
+        </div>
+        <div class="ati-signatory-box">
+          <div style="font-size:11px; font-weight:800; color:#0F172A;">${footerRightLabel || displayAgency}</div>
+          <div class="ati-signatory-line"></div>
+          <div style="font-size:9.5px; color:#64748B;">Authorized Signatory</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function downloadFormEntry(formType, prefix = '') {
+  if (formType === 'booking' || formType === 'invoice') {
+    const draft = collectBookingDraftFromDom(prefix || 'bk');
+    const invNo = buildInvoiceNumber(draft);
+    const safeName = (draft.customerName || 'Client').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const sheetHtml = renderAndroidInvoiceSheetHtml(draft);
+    triggerStandaloneDocDownload(`${invNo}_${safeName}.html`, `Tax Invoice ${invNo}`, sheetHtml);
+    openPreviewSheetModal(`Invoice ${invNo} Ready`, sheetHtml, `${invNo}_${safeName}.html`);
+    showStatusBanner(`Downloaded Invoice ${invNo} for ${draft.customerName}`);
+    return;
+  }
+
+  if (formType === 'vehicle') {
+    const p = prefix || 'vh';
+    const reg = document.getElementById(`${p}-reg`)?.value.trim() || 'N/A';
+    const model = document.getElementById(`${p}-model`)?.value.trim() || 'Vehicle';
+    const rows = [
+      { label: 'Registration Plate No.', value: reg },
+      { label: 'Vehicle Make & Model', value: model },
+      { label: 'Manufacturing Year', value: document.getElementById(`${p}-year`)?.value.trim() || 'N/A' },
+      { label: 'Fleet Category', value: document.getElementById(`${p}-category`)?.value || 'Sedan' },
+      { label: 'Running Odometer (KM)', value: (document.getElementById(`${p}-run-km`)?.value || '0') + ' KM' },
+      { label: 'Present Service Date & KM', value: `${document.getElementById(`${p}-srv-date`)?.value || 'N/A'} (${document.getElementById(`${p}-srv-km`)?.value || '0'} KM)` },
+      { label: 'Next Service Date & KM', value: `${document.getElementById(`${p}-next-date`)?.value || 'N/A'} (${document.getElementById(`${p}-next-km`)?.value || '0'} KM)` },
+      { label: 'Service / Maintenance Cost', value: formatRsDecimal(document.getElementById(`${p}-cost`)?.value || 0) },
+      { label: 'Insurance Details & Expiry', value: `${document.getElementById(`${p}-ins`)?.value || 'N/A'} (Exp: ${document.getElementById(`${p}-ins-exp`)?.value || 'N/A'})` },
+      { label: 'Fitness & Pollution Expiry', value: `FC: ${document.getElementById(`${p}-fit-exp`)?.value || 'N/A'} | PUC: ${document.getElementById(`${p}-pol-exp`)?.value || 'N/A'}` },
+      { label: 'Next Service Note', value: document.getElementById(`${p}-next-note`)?.value.trim() || 'None' }
+    ];
+    const sheetHtml = buildGenericAndroidSheetHtml('VEHICLE & MAINTENANCE', `${model} (${reg})`, 'Fleet Vehicle & Maintenance Record', rows);
+    triggerStandaloneDocDownload(`Vehicle_${reg.replace(/[^a-zA-Z0-9]/g, '_')}.html`, `Vehicle Record - ${reg}`, sheetHtml);
+    openPreviewSheetModal(`Vehicle Sheet — ${reg}`, sheetHtml, `Vehicle_${reg}.html`);
+    return;
+  }
+
+  if (formType === 'lead') {
+    const p = prefix || 'ld';
+    const client = document.getElementById(`${p}-name`)?.value.trim() || 'Prospective Client';
+    const quote = Number(document.getElementById(`${p}-quote`)?.value) || 0;
+    const rows = [
+      { label: 'Client Name', value: client },
+      { label: 'Client Mobile Number', value: document.getElementById(`${p}-phone`)?.value.trim() || 'N/A' },
+      { label: 'Itinerary Route Summary', value: document.getElementById(`${p}-route`)?.value.trim() || 'N/A' },
+      { label: 'Lead Source', value: document.getElementById(`${p}-source`)?.value.trim() || 'Direct Call' },
+      { label: 'Quoted Fare Amount', value: formatRsDecimal(quote) },
+      { label: 'Amount in Words', value: amountToIndianWords(quote) }
+    ];
+    const sheetHtml = buildGenericAndroidSheetHtml('TRAVEL QUOTATION', `Lead — ${client}`, 'Travel Inquiry & Fare Quotation', rows);
+    triggerStandaloneDocDownload(`Lead_Quote_${client.replace(/[^a-zA-Z0-9]/g, '_')}.html`, `Lead Quote - ${client}`, sheetHtml);
+    openPreviewSheetModal(`Lead Quote — ${client}`, sheetHtml, `Lead_Quote_${client}.html`);
+    return;
+  }
+
+  if (formType === 'driver') {
+    const p = prefix || 'dr';
+    const dName = document.getElementById(`${p}-name`)?.value.trim() || 'Driver';
+    const rows = [
+      { label: 'Driver Full Name', value: dName },
+      { label: 'Mobile Number', value: document.getElementById(`${p}-phone`)?.value.trim() || 'N/A' },
+      { label: 'Residential Address', value: document.getElementById(`${p}-address`)?.value.trim() || 'N/A' },
+      { label: 'Driving License No.', value: document.getElementById(`${p}-lic`)?.value.trim() || 'N/A' },
+      { label: 'Aadhar Card No.', value: document.getElementById(`${p}-aadhar`)?.value.trim() || 'N/A' },
+      { label: 'Assigned Fleet Vehicle', value: document.getElementById(`${p}-veh`)?.value.trim() || 'Unassigned' }
+    ];
+    const sheetHtml = buildGenericAndroidSheetHtml('DRIVER ROSTER RECORD', dName, 'Driver Verification & Assignment Sheet', rows, dName);
+    triggerStandaloneDocDownload(`Driver_${dName.replace(/[^a-zA-Z0-9]/g, '_')}.html`, `Driver Sheet - ${dName}`, sheetHtml);
+    openPreviewSheetModal(`Driver Record — ${dName}`, sheetHtml, `Driver_${dName}.html`);
+    return;
+  }
+
+  if (formType === 'customer') {
+    const p = prefix || 'cu';
+    const cName = document.getElementById(`${p}-name`)?.value.trim() || 'Customer';
+    const rows = [
+      { label: 'Customer Name', value: cName },
+      { label: 'Mobile Number', value: document.getElementById(`${p}-phone`)?.value.trim() || 'N/A' },
+      { label: 'Company Name', value: document.getElementById(`${p}-company`)?.value.trim() || 'N/A' },
+      { label: 'Billing Address', value: document.getElementById(`${p}-address`)?.value.trim() || 'N/A' }
+    ];
+    const sheetHtml = buildGenericAndroidSheetHtml('CUSTOMER DATA PROFILE', cName, 'Saved Customer Account Profile', rows);
+    triggerStandaloneDocDownload(`Customer_${cName.replace(/[^a-zA-Z0-9]/g, '_')}.html`, `Customer Profile - ${cName}`, sheetHtml);
+    openPreviewSheetModal(`Customer Profile — ${cName}`, sheetHtml, `Customer_${cName}.html`);
+    return;
+  }
+
+  if (formType === 'settings') {
+    const aName = document.getElementById('set-agency-name')?.value.trim() || state.settings.agencyName || 'APEX CABS';
+    const aGstin = document.getElementById('set-agency-gstin')?.value.trim() || state.settings.agencyGstin || '37ABCDE1234F1Z5';
+    const aSlab = document.getElementById('set-gst-slab')?.value || state.settings.defaultGstPercent || 0;
+    const rows = [
+      { label: 'Travel Agency / Company Name', value: aName },
+      { label: 'Company GSTIN', value: aGstin },
+      { label: 'Default Passenger Transport GST Slab', value: `${aSlab}% GST` },
+      { label: 'Registered Admin Mobile', value: `+91 ${state.activeMobile}` }
+    ];
+    const sheetHtml = buildGenericAndroidSheetHtml('SYSTEM CONFIGURATION', aName, 'Agency & GST Tariff Configuration', rows);
+    triggerStandaloneDocDownload(`Agency_Settings_${aName.replace(/[^a-zA-Z0-9]/g, '_')}.html`, `Agency Settings - ${aName}`, sheetHtml);
+    openPreviewSheetModal(`Agency Settings — ${aName}`, sheetHtml, `Agency_Settings.html`);
+  }
+}
+
+function downloadBookingInvoiceDoc(bookingId) {
+  const b = state.bookings.find(x => x.id === bookingId);
+  if (!b) return;
+  const invNo = buildInvoiceNumber(b);
+  const safeName = (b.customerName || 'Client').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const sheetHtml = renderAndroidInvoiceSheetHtml(b);
+  triggerStandaloneDocDownload(`${invNo}_${safeName}.html`, `Tax Invoice ${invNo}`, sheetHtml);
+  showStatusBanner(`Downloaded Tax Invoice ${invNo} (${b.customerName})`);
+}
+
+function downloadSingleVehicleDoc(vehId) {
+  const v = state.vehicles.find(x => x.id === vehId);
+  if (!v) return;
+  const rows = [
+    { label: 'Registration Plate No.', value: v.registrationNumber || 'N/A' },
+    { label: 'Vehicle Make & Model', value: v.modelName || 'N/A' },
+    { label: 'Manufacturing Year', value: v.manufacturingYear || 'N/A' },
+    { label: 'Fleet Category', value: v.category || 'Sedan' },
+    { label: 'Present Running Odometer', value: `${v.presentRunningKilometers || 0} KM` },
+    { label: 'Present Service Date & KM', value: `${v.serviceDate || 'N/A'} (${v.serviceKilometers || 0} KM)` },
+    { label: 'Next Service Date & KM', value: `${v.nextServiceDate || 'N/A'} (${v.nextServiceKilometers || 0} KM)` },
+    { label: 'Maintenance / Service Cost', value: formatRsDecimal(v.maintenanceCost || 0) },
+    { label: 'Insurance Details & Expiry', value: `${v.insuranceDetails || 'N/A'} (Exp: ${v.insuranceExpiryDate || 'N/A'})` },
+    { label: 'Fitness & Pollution Expiry', value: `FC: ${v.fitnessExpiryDate || 'N/A'} | PUC: ${v.pollutionExpiryDate || 'N/A'}` },
+    { label: 'Next Service Note', value: v.partsChanged || 'Not specified' }
+  ];
+  const sheetHtml = buildGenericAndroidSheetHtml('VEHICLE & MAINTENANCE', `${v.modelName} (${v.registrationNumber})`, 'Fleet Vehicle & Service Record', rows);
+  triggerStandaloneDocDownload(`Vehicle_${v.registrationNumber}.html`, `Vehicle - ${v.registrationNumber}`, sheetHtml);
+  openPreviewSheetModal(`Vehicle Sheet — ${v.registrationNumber}`, sheetHtml, `Vehicle_${v.registrationNumber}.html`);
+}
+
+function downloadSingleLeadDoc(leadId) {
+  const l = state.leads.find(x => x.id === leadId);
+  if (!l) return;
+  const rows = [
+    { label: 'Client Name', value: l.clientName || 'N/A' },
+    { label: 'Client Mobile', value: l.clientPhone || 'N/A' },
+    { label: 'Route Summary', value: l.routeSummary || 'N/A' },
+    { label: 'Lead Source & Status', value: `${l.source || 'Direct'} (${l.status || 'New'})` },
+    { label: 'Quoted Fare', value: formatRsDecimal(l.quotedAmount || 0) },
+    { label: 'Amount in Words', value: amountToIndianWords(l.quotedAmount || 0) }
+  ];
+  const sheetHtml = buildGenericAndroidSheetHtml('TRAVEL QUOTATION', `Lead — ${l.clientName}`, 'Prospective Traveler Quotation', rows);
+  triggerStandaloneDocDownload(`Lead_Quote_${l.clientName.replace(/[^a-zA-Z0-9]/g, '_')}.html`, `Lead Quote - ${l.clientName}`, sheetHtml);
+  openPreviewSheetModal(`Lead Quote — ${l.clientName}`, sheetHtml, `Lead_Quote_${l.clientName}.html`);
+}
+
+function downloadSingleDriverDoc(drvId) {
+  const d = state.drivers.find(x => x.id === drvId);
+  if (!d) return;
+  const rows = [
+    { label: 'Driver Full Name', value: d.name || 'N/A' },
+    { label: 'Driver Mobile', value: d.phone || 'N/A' },
+    { label: 'Residential Address', value: d.address || 'N/A' },
+    { label: 'Driving License No.', value: d.licenseNumber || 'N/A' },
+    { label: 'Aadhar Card No.', value: d.aadharNumber || 'N/A' },
+    { label: 'Assigned Vehicle', value: `${d.assignedVehicle || 'Unassigned'} (${d.vehicleCategory || 'Sedan'})` },
+    { label: 'Duty Status', value: d.status || 'Available' }
+  ];
+  const sheetHtml = buildGenericAndroidSheetHtml('DRIVER ROSTER RECORD', d.name, 'Driver Verification & Duty Roster', rows, d.name);
+  triggerStandaloneDocDownload(`Driver_${d.name.replace(/[^a-zA-Z0-9]/g, '_')}.html`, `Driver - ${d.name}`, sheetHtml);
+  openPreviewSheetModal(`Driver Sheet — ${d.name}`, sheetHtml, `Driver_${d.name}.html`);
+}
+
+function downloadSingleTripExpenseDoc(bookingId) {
+  const b = state.bookings.find(x => x.id === bookingId);
+  if (!b) return;
+  const netProfit = (Number(b.totalAmount) || 0) - (Number(b.expenseAmount) || 0) - (Number(b.gstAmount) || 0);
+  const rows = [
+    { label: 'Customer & Trip Date', value: `${b.customerName} (${b.tripDate})` },
+    { label: 'Route & Distance', value: `${b.pickupLocation} --> ${b.dropLocation} (${b.distanceKm || 0} KM)` },
+    { label: 'Vehicle & Driver', value: `${b.vehicleModel || b.vehicleCategory} (${b.vehicleNumber || 'N/A'}) • Driver: ${b.driverName || 'N/A'}` },
+    { label: 'Gross Billed Amount', value: formatRsDecimal(b.totalAmount || 0) },
+    { label: 'Trip Operating Expenses', value: formatRsDecimal(b.expenseAmount || 0) },
+    { label: 'GST Collected', value: formatRsDecimal(b.gstAmount || 0) },
+    { label: 'Net Operating Profit', value: formatRsDecimal(netProfit) }
+  ];
+  const sheetHtml = buildGenericAndroidSheetHtml('TRIP EXPENSE LOG', `${b.pickupLocation} to ${b.dropLocation}`, 'Trip Operating Expense & Profitability Sheet', rows, b.driverName);
+  triggerStandaloneDocDownload(`Trip_Expense_${b.id}.html`, `Trip Expense - ${b.customerName}`, sheetHtml);
+  openPreviewSheetModal(`Trip Expense Sheet — ${b.customerName}`, sheetHtml, `Trip_Expense_${b.id}.html`);
+}
+
+function downloadGstStatementDoc() {
+  const activeBookings = state.bookings.filter(b => b.tripStatus !== 'Cancelled');
+  const taxableValue = activeBookings.reduce((s, b) => s + (Number(b.baseAmount) || 0), 0);
+  const totalGst = activeBookings.reduce((s, b) => s + (Number(b.gstAmount) || 0), 0);
+  const cgst = Math.round(totalGst / 2);
+  const sgst = totalGst - cgst;
+  const defaultSlab = Number(state.settings.defaultGstPercent) || 5;
+  const displayAgency = (state.settings.agencyName || '').trim() || 'APEX CABS';
+  const displayGstin = (state.settings.agencyGstin || '').trim() || '37ABCDE1234F1Z5';
+
+  const recentRows = activeBookings.slice(0, 15).map((b, idx) => `
+    <tr>
+      <td style="text-align:center;">${idx + 1}</td>
+      <td>${b.customerName}</td>
+      <td>${b.tripDate}</td>
+      <td style="text-align:right;">${formatRsDecimal(b.baseAmount)}</td>
+      <td style="text-align:right; font-weight:800;">${formatRsDecimal(b.gstAmount)}</td>
+    </tr>
+  `).join('');
+
+  const sheetHtml = `
+    <div class="android-tax-invoice-sheet">
+      <div class="ati-header-banner" style="background:#0B1120;">
+        <div class="ati-header-left">
+          <div class="ati-logo-box">${getTaxiInvoiceLogoSvg()}</div>
+          <div>
+            <div class="ati-agency-name">GST Tax Details Statement</div>
+            <div class="ati-agency-sub">${displayAgency} &nbsp;•&nbsp; GSTIN: ${displayGstin}</div>
+            <div class="ati-agency-sub">SAC Code: 996411 (Passenger Transport Services)</div>
+          </div>
+        </div>
+        <div class="ati-header-right">
+          <span class="ati-yellow-badge">GST STATEMENT</span>
+          <div class="ati-inv-date">Date: ${todayDdMmYyyy()}</div>
+        </div>
+      </div>
+
+      <div class="ati-info-box" style="margin-bottom:12px;">
+        <div class="ati-info-box-label">GST TAX SUMMARY</div>
+        <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
+          <span>Total Taxable Passenger Fare Value</span>
+          <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(taxableValue)}</span>
+        </div>
+        <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
+          <span>Output CGST (${defaultSlab / 2}%)</span>
+          <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(cgst)}</span>
+        </div>
+        <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
+          <span>Output SGST (${defaultSlab / 2}%)</span>
+          <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(sgst)}</span>
+        </div>
+        <div class="ati-total-row" style="padding:6px 0;">
+          <span>Gross Output GST Collected</span>
+          <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(totalGst)}</span>
+        </div>
+        <div style="background:#CCFBF1; border:1px solid #99F6E4; border-radius:8px; padding:10px 12px; margin-top:8px; display:flex; justify-content:space-between; align-items:center;">
+          <span style="color:#0F172A; font-weight:800;">Collected Net GST</span>
+          <span style="color:#0F766E; font-size:15px; font-weight:800;">${formatRsDecimal(totalGst)}</span>
+        </div>
+      </div>
+
+      <div class="ati-table-wrap">
+        <table class="ati-table">
+          <thead>
+            <tr style="background:#0B1120;">
+              <th style="text-align:center; width:44px;">S.NO</th>
+              <th>CUSTOMER</th>
+              <th>DATE</th>
+              <th style="text-align:right;">BASE FARE</th>
+              <th style="text-align:right;">GST COLLECTED</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${recentRows || '<tr><td colspan="5" style="text-align:center; padding:14px;">No GST bookings recorded yet.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  triggerStandaloneDocDownload('GST_Tax_Details_Statement.html', 'GST Tax Details Statement', sheetHtml);
+  openPreviewSheetModal('GST Tax Details Statement', sheetHtml, 'GST_Tax_Details_Statement.html');
+}
+
+function downloadCustomerDataDoc(custId = null) {
+  const selectedCustomer = custId ? state.customers.find(c => c.id === custId) : null;
+  const targetCustomers = selectedCustomer ? [selectedCustomer] : state.customers;
+  const displayAgency = (state.settings.agencyName || '').trim() || 'APEX CABS';
+  const displayGstin = (state.settings.agencyGstin || '').trim() || '37ABCDE1234F1Z5';
+
+  const rowsHtml = targetCustomers.map((c, idx) => `
+    <tr>
+      <td style="text-align:center;">${idx + 1}</td>
+      <td><div class="ati-desc-main">${c.name}</div></td>
+      <td>${c.phone || 'N/A'}</td>
+      <td>${c.address || c.companyName || 'N/A'}</td>
+      <td style="text-align:center;">${c.totalBookings || 1}</td>
+      <td style="text-align:right; font-weight:800;">${formatRsDecimal(c.totalBilled || 0)}</td>
+    </tr>
+  `).join('');
+
+  const docTitle = selectedCustomer ? `Customer Data Profile: ${selectedCustomer.name}` : 'Customers Data Report';
+  const sheetHtml = `
+    <div class="android-tax-invoice-sheet">
+      <div class="ati-header-banner" style="background:#0B1120;">
+        <div class="ati-header-left">
+          <div class="ati-logo-box">${getTaxiInvoiceLogoSvg()}</div>
+          <div>
+            <div class="ati-agency-name">${docTitle}</div>
+            <div class="ati-agency-sub">${displayAgency} &nbsp;•&nbsp; GSTIN: ${displayGstin}</div>
+            <div class="ati-agency-sub">Total Saved Customers: ${targetCustomers.length} &nbsp;•&nbsp; Total Trips: ${targetCustomers.reduce((s, c) => s + (Number(c.totalBookings) || 1), 0)}</div>
+          </div>
+        </div>
+        <div class="ati-header-right">
+          <span class="ati-yellow-badge">CUSTOMER DATA PDF</span>
+          <div class="ati-inv-date">Date: ${todayDdMmYyyy()}</div>
+        </div>
+      </div>
+      <div class="ati-table-wrap">
+        <table class="ati-table">
+          <thead>
+            <tr style="background:#0B1120;">
+              <th style="text-align:center; width:44px;">S.NO</th>
+              <th>CUSTOMER NAME</th>
+              <th>MOBILE NUMBER</th>
+              <th>ADDRESS / COMPANY</th>
+              <th style="text-align:center;">TRIPS</th>
+              <th style="text-align:right;">TOTAL BILLED</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml || '<tr><td colspan="6" style="text-align:center; padding:14px;">No customer records found.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  const fileName = selectedCustomer ? `Customer_Data_${selectedCustomer.name.replace(/[^a-zA-Z0-9]/g, '_')}.html` : 'Customers_Data_Report.html';
+  triggerStandaloneDocDownload(fileName, docTitle, sheetHtml);
+  openPreviewSheetModal(docTitle, sheetHtml, fileName);
+}
+
+function downloadFinancialReportDoc(reportType = 'ALL') {
+  const validBookings = state.bookings.filter(b => b.tripStatus !== 'Cancelled');
+  const totalRevenue = validBookings.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
+  const paidRevenue = validBookings.filter(b => b.paymentStatus === 'Paid').reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
+  const pendingRevenue = validBookings.filter(b => b.paymentStatus !== 'Paid').reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
+  const tripExpenses = validBookings.reduce((s, b) => s + (Number(b.expenseAmount) || 0), 0);
+  const maintenanceExpenses = state.vehicles.reduce((s, v) => s + (Number(v.maintenanceCost) || 0), 0);
+  const totalExpenses = tripExpenses + maintenanceExpenses;
+  const totalGst = validBookings.reduce((s, b) => s + (Number(b.gstAmount) || 0), 0);
+  const netProfit = totalRevenue - totalExpenses - totalGst;
+
+  const displayAgency = (state.settings.agencyName || '').trim() || 'APEX CABS';
+  const displayGstin = (state.settings.agencyGstin || '').trim() || '37ABCDE1234F1Z5';
+  const headerTitle = reportType === 'REVENUE'
+    ? 'Revenue History Report'
+    : reportType === 'EXPENSES'
+    ? 'Expenses History Report'
+    : reportType === 'PROFITS'
+    ? 'Profits History Report'
+    : 'Revenue, Expenses & Profits History Report';
+
+  const ledgerRows = validBookings.map(b => {
+    const tripProfit = (Number(b.totalAmount) || 0) - (Number(b.expenseAmount) || 0) - (Number(b.gstAmount) || 0);
+    return `
+      <tr>
+        <td>${b.tripDate}</td>
+        <td>${b.customerName} (${b.pickupLocation} → ${b.dropLocation})</td>
+        <td style="text-align:right; font-weight:800;">${formatRsDecimal(b.totalAmount)}</td>
+        <td style="text-align:right;">${formatRsDecimal(b.expenseAmount)}</td>
+        <td style="text-align:right; font-weight:800; color:#15803D;">${formatRsDecimal(tripProfit)}</td>
+      </tr>
+    `;
+  }).join('');
+
+  const sheetHtml = `
+    <div class="android-tax-invoice-sheet">
+      <div class="ati-header-banner">
+        <div class="ati-header-left">
+          <div class="ati-logo-box">${getTaxiInvoiceLogoSvg()}</div>
+          <div>
+            <div class="ati-agency-name">${headerTitle}</div>
+            <div class="ati-agency-sub">${displayAgency} &nbsp;|&nbsp; GSTIN: ${displayGstin}</div>
+            <div class="ati-agency-sub">Saved Trips: ${validBookings.length} &nbsp;|&nbsp; Saved Vehicles: ${state.vehicles.length}</div>
+          </div>
+        </div>
+        <div class="ati-header-right">
+          <span class="ati-yellow-badge">FINANCIAL REPORT</span>
+          <div class="ati-inv-date">Date: ${todayDdMmYyyy()}</div>
+        </div>
+      </div>
+
+      <div class="ati-info-box" style="margin-bottom:12px;">
+        <div class="ati-info-box-label">FINANCIAL HISTORY SUMMARY</div>
+        <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
+          <span>Total Gross Revenue (Paid: ${formatRsDecimal(paidRevenue)} | Pending: ${formatRsDecimal(pendingRevenue)})</span>
+          <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(totalRevenue)}</span>
+        </div>
+        <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
+          <span>Total Trip Operating Expenses (${validBookings.length} Trips)</span>
+          <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(tripExpenses)}</span>
+        </div>
+        <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
+          <span>Total Vehicle Maintenance Expenses (${state.vehicles.length} Vehicles)</span>
+          <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(maintenanceExpenses)}</span>
+        </div>
+        <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
+          <span>Combined Total Expenses (Trip + Maintenance)</span>
+          <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(totalExpenses)}</span>
+        </div>
+        <div class="ati-grand-total-bar" style="margin-top:8px;">
+          <span>NET OPERATING PROFIT (Revenue - Expenses - GST)</span>
+          <span>${formatRsDecimal(netProfit)}</span>
+        </div>
+      </div>
+
+      <div class="ati-table-wrap">
+        <table class="ati-table">
+          <thead>
+            <tr>
+              <th>DATE</th>
+              <th>CUSTOMER / ROUTE</th>
+              <th style="text-align:right;">REVENUE</th>
+              <th style="text-align:right;">EXPENSE</th>
+              <th style="text-align:right;">PROFIT</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${ledgerRows || '<tr><td colspan="5" style="text-align:center; padding:14px;">No trips recorded yet.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  const fileName = `${headerTitle.replace(/[^a-zA-Z0-9]/g, '_')}.html`;
+  triggerStandaloneDocDownload(fileName, headerTitle, sheetHtml);
+  openPreviewSheetModal(headerTitle, sheetHtml, fileName);
 }
 
 /* ==========================================================================
@@ -2824,7 +3978,8 @@ function submitBookingForm(e, existingId, prefix = 'bk') {
   saveUserData();
   closeModal();
   renderApp();
-  showStatusBanner(`Saved booking for ${payload.customerName} (${formatInr(total)}) with ${gstPercent}% GST`);
+  openInvoicePreviewModal(payload.id);
+  showStatusBanner(`Saved booking & generated Tax Invoice for ${payload.customerName} (${formatInr(total)})`);
 }
 
 function toggleBookingPayment(id) {
@@ -3052,41 +4207,52 @@ function deleteCustomer(id) {
   renderApp();
 }
 
-function openInvoicePreviewModal(bookingId) {
-  const b = state.bookings.find(x => x.id === bookingId);
-  if (!b) return;
+function openPreviewSheetModal(title, sheetHtml, downloadFileName) {
+  window.__lastPreviewSheetHtml = sheetHtml;
+  window.__lastPreviewFileName = downloadFileName || 'CRM_Document.html';
+  window.__lastPreviewTitle = title || 'CRM Document';
   openModal(`
     <div class="modal-wave-header">
       <div>
-        <div class="modal-badge-pill">PRINTABLE TAX INVOICE PDF</div>
-        <div class="modal-title">Invoice — ${b.customerName}</div>
+        <div class="modal-badge-pill">ANDROID FORMAT PREVIEW &amp; DOWNLOAD READY</div>
+        <div class="modal-title">${title}</div>
       </div>
       <button class="back-white-btn" onclick="closeModal()">&#10005;</button>
     </div>
     <div class="modal-body-scroll">
-      <div class="crm-white-card">
-        <div style="border-bottom:2px solid var(--primary-blue); padding-bottom:10px; margin-bottom:10px;">
-          <div style="font-size:16px; color:var(--primary-blue);">${state.settings.agencyName || 'FleetCRM Travel Agency'}</div>
-          <div style="font-size:11.5px; color:var(--text-secondary);">GSTIN: ${state.settings.agencyGstin || 'Unregistered'} • Date: ${b.tripDate}</div>
-        </div>
-        <div class="meta-info-list">
-          <div>Customer: ${b.customerName} (${b.customerPhone})</div>
-          <div>Route: ${b.pickupLocation} → ${b.dropLocation}</div>
-          <div>Vehicle: ${b.vehicleCategory} • ${b.vehicleModel} (${b.vehicleNumber})</div>
-          <div>Driver: ${b.driverName} (${b.driverPhone})</div>
-        </div>
-        <div class="icy-summary-box" style="flex-direction:column; align-items:stretch;">
-          <div style="display:flex; justify-content:space-between;"><span>Base Taxi Fare:</span><span>${formatInr(b.baseAmount)}</span></div>
-          <div style="display:flex; justify-content:space-between;"><span>Tollgate &amp; Fastag:</span><span>${formatInr(b.tollCharges)}</span></div>
-          <div style="display:flex; justify-content:space-between;"><span>Parking Charges:</span><span>${formatInr(b.parkingCharges)}</span></div>
-          <div style="display:flex; justify-content:space-between;"><span>GST Tax (${b.gstPercent || 0}%):</span><span>${formatInr(b.gstAmount)}</span></div>
-          <hr style="border:none; border-top:1px solid var(--card-border); margin:6px 0;" />
-          <div style="display:flex; justify-content:space-between; font-size:15px;"><span>Grand Total (${b.paymentStatus}):</span><span>${formatInr(b.totalAmount)}</span></div>
-        </div>
-      </div>
+      ${sheetHtml}
     </div>
     <div class="modal-footer-bar">
-      <button type="button" class="btn-save-green" onclick="window.print()">&#128196; Print / Save Invoice PDF</button>
+      <button type="button" class="btn-save-green" onclick="triggerStandaloneDocDownload(window.__lastPreviewFileName, window.__lastPreviewTitle, window.__lastPreviewSheetHtml)">&#11015; Download File</button>
+      <button type="button" class="btn-download-blue" onclick="window.print()">&#128424; Print / Save as PDF</button>
+      <button type="button" class="btn-cancel-outline" onclick="closeModal()">Close</button>
+    </div>
+  `);
+}
+
+function openInvoicePreviewModal(bookingId) {
+  const b = state.bookings.find(x => x.id === bookingId);
+  if (!b) return;
+  const invNo = buildInvoiceNumber(b);
+  const hasGst = (Number(b.gstAmount) || 0) > 0;
+  const sheetHtml = renderAndroidInvoiceSheetHtml(b);
+  const safeName = (b.customerName || 'Client').replace(/[^a-zA-Z0-9_-]/g, '_');
+
+  openModal(`
+    <div class="modal-wave-header">
+      <div>
+        <div class="modal-badge-pill">${hasGst ? 'GST TAX INVOICE PDF READY' : 'TRIP INVOICE PDF READY'}</div>
+        <div class="modal-title">Invoice ${invNo} Ready (PDF)</div>
+      </div>
+      <button class="back-white-btn" onclick="closeModal()">&#10005;</button>
+    </div>
+    <div class="modal-body-scroll">
+      ${sheetHtml}
+    </div>
+    <div class="modal-footer-bar">
+      <button type="button" class="btn-save-green" onclick="downloadBookingInvoiceDoc('${b.id}')">&#11015; Download / Save Invoice PDF</button>
+      <button type="button" class="btn-download-blue" onclick="window.print()">&#128424; Print / Save as PDF</button>
+      <button type="button" class="btn-cancel-outline" onclick="openBookingModal('${b.id}', true)">&#9998; Edit Invoice / Toll / GST</button>
       <button type="button" class="btn-cancel-outline" onclick="closeModal()">Close</button>
     </div>
   `);
