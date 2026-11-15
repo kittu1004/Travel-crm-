@@ -853,204 +853,380 @@ function setInflowCategory(cat) {
 }
 
 /* ==========================================================================
-   2. BOOKING HISTORY, INVOICES & GST SELECT TAB SECTION (WITH DOWNLOAD IN ALL FORMS)
+   2. CAB BOOKING FORM (MATCHING UPLOADED SCREENSHOT) + BOOKING HISTORY & INVOICES
    ========================================================================== */
+const CAB_OPTIONS = [
+  { category: 'Sedan', label: 'Sedan Cab - Swift Dzire / Amaze / Aura', model: 'Swift Dzire / Amaze / Aura', perKm: 14, hr4: 1200, hr8: 2200, hr10: 2700, hr12: 3200, dayPkg: 3500 },
+  { category: 'Compact SUVs', label: 'Compact SUV - Ertiga / Carens / Marazzo', model: 'Maruti Ertiga / Kia Carens', perKm: 18, hr4: 1600, hr8: 2800, hr10: 3400, hr12: 4000, dayPkg: 4500 },
+  { category: 'SUVs', label: 'SUV Cab - Innova Crysta / Hycross / Fortuner', model: 'Toyota Innova Crysta', perKm: 22, hr4: 2200, hr8: 3800, hr10: 4600, hr12: 5400, dayPkg: 6000 },
+  { category: 'Tourist Travellers', label: 'Tourist Traveller - Tempo Traveller (12/17 Seater)', model: 'Force Tempo Traveller', perKm: 28, hr4: 3000, hr8: 5200, hr10: 6400, hr12: 7500, dayPkg: 8500 }
+];
+
 function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix = 'bk') {
-  const title = existing.id
-    ? 'Edit Booking / Invoice Form (Side-by-Side Entry Tabs)'
-    : (isInvoiceForm ? 'Generate New Invoice Form (Side-by-Side Details Entry Tabs)' : 'New Booking Form (Side-by-Side Details Entry Tabs)');
-  const badge = isInvoiceForm ? 'TAX INVOICE ENTRY FORM' : 'BOOKING ENTRY FORM';
-  const currentRate = existing.gstPercent !== undefined ? Number(existing.gstPercent) : state.activeFormGstRate;
+  const currentRate = existing.gstPercent !== undefined ? Number(existing.gstPercent) : 0;
+  const initDist = Number(existing.distanceKm) || 0;
   const initBase = Number(existing.baseAmount) || 0;
   const initToll = Number(existing.tollCharges) || 0;
   const initParking = Number(existing.parkingCharges) || 0;
-  const initGst = existing.gstAmount !== undefined ? Number(existing.gstAmount) : Math.round((initBase * currentRate) / 100);
-  const initTotal = initBase + initToll + initParking + initGst;
+  const initSubTotal = initBase + initToll + initParking;
+  const initGst = existing.gstAmount !== undefined ? Number(existing.gstAmount) : Math.round((initSubTotal * currentRate) / 100);
+  const initTotal = initSubTotal + initGst;
+  const activeTripPkg = existing.tripPackage || 'Only Drop';
+  const isManualFare = existing.fareMode === 'manual' || (initBase > 0 && initDist === 0);
+
+  const cabSelectOptions = CAB_OPTIONS.map(c => `
+    <option value="${c.category}" ${existing.vehicleCategory === c.category ? 'selected' : ''}>${c.label}</option>
+  `).join('');
+
+  const driverSelectOptions = [
+    `<option value="">-- Auto Assign Available Driver --</option>`,
+    ...state.drivers.map(d => `<option value="${d.name}" data-phone="${d.phone || ''}" ${existing.driverName === d.name ? 'selected' : ''}>${d.name}${d.assignedVehicle ? ' (' + d.assignedVehicle + ')' : ''}</option>`)
+  ].join('');
+
+  const tripOptionPill = (pkgValue, labelText) => {
+    const isAct = activeTripPkg === pkgValue;
+    return `
+      <button type="button" class="cbf-radio-pill ${isAct ? 'active' : ''}" data-pkg="${pkgValue}" onclick="selectCabTripPackage('${prefix}', '${pkgValue}')">
+        <span class="cbf-radio-dot"></span>
+        <span>${labelText}</span>
+      </button>
+    `;
+  };
 
   return `
-    <div class="inline-webpage-form-card" id="${prefix}-form-root">
-      <div class="modal-wave-header">
+    <div class="cab-booking-dark-card" id="${prefix}-form-root">
+      <!-- Top Header -->
+      <div class="cbf-header-row">
         <div>
-          <div class="modal-badge-pill">${badge}</div>
-          <div class="modal-title">${title}</div>
+          <div class="cbf-title-line">
+            <span class="cbf-taxi-badge">&#128662;</span>
+            <span>${existing.id ? 'Edit Cab Booking Form' : 'Cab Booking Form'}</span>
+          </div>
+          <div class="cbf-subtitle">Book cabs for riders, select rental packages, and dispatch designated drivers instantly.</div>
         </div>
-        <div style="display:flex; gap:8px; align-items:center;">
-          <button type="button" class="module-primary-action-btn" onclick="downloadFormEntry('booking', '${prefix}')">&#11015; Download Form / Invoice</button>
-          ${existing.id ? `<button type="button" class="module-primary-action-btn" onclick="resetEditingStateAndFocusForm()">&#43; New Blank Form</button>` : ''}
+        <div class="cbf-header-btns">
+          <button type="button" class="cbf-back-btn" onclick="downloadFormEntry('booking', '${prefix}')">&#11015; Download Invoice / Form</button>
+          <button type="button" class="cbf-back-btn" onclick="scrollToBookingHistoryCards()">&#8592; Back to Booking History</button>
         </div>
-      </div>
-
-      <!-- SIDE-BY-SIDE DETAILS ENTRY TABS BAR -->
-      <div class="form-entry-tabs-row">
-        <button type="button" class="form-entry-tab-pill active" onclick="focusStepSection('${prefix}-step-1', this)">
-          <span class="form-entry-tab-num">1</span><span>Customer Details</span>
-        </button>
-        <button type="button" class="form-entry-tab-pill" onclick="focusStepSection('${prefix}-step-2', this)">
-          <span class="form-entry-tab-num">2</span><span>Pickup &amp; Drop</span>
-        </button>
-        <button type="button" class="form-entry-tab-pill" onclick="focusStepSection('${prefix}-step-3', this)">
-          <span class="form-entry-tab-num">3</span><span>Vehicle &amp; Driver</span>
-        </button>
-        <button type="button" class="form-entry-tab-pill" onclick="focusStepSection('${prefix}-step-4', this)">
-          <span class="form-entry-tab-num">4</span><span>Tariff &amp; GST Select</span>
-        </button>
       </div>
 
       <form onsubmit="submitBookingForm(event, '${existing.id || ''}', '${prefix}')">
-        <div class="modal-body-scroll">
-          <div class="steps-side-by-side-grid">
-            <!-- Step 1: Customer Name, Company Name & Contact Mobile Side-by-Side -->
-            <div class="step-card" id="${prefix}-step-1">
-              <div class="step-banner">
-                <span class="step-number-circle">1</span>
-                <span>Customer Name &amp; Company Details</span>
-              </div>
-              <div class="step-card-body">
-                <div class="field-group">
-                  <label class="field-label">Customer Name</label>
-                  <div class="input-box"><span class="input-icon">&#128100;</span><input type="text" id="${prefix}-customer" placeholder="Customer Name" value="${existing.customerName || ''}" required /></div>
-                </div>
-                <div class="field-group">
-                  <label class="field-label">Company Name</label>
-                  <div class="input-box"><span class="input-icon">&#127970;</span><input type="text" id="${prefix}-company" placeholder="Company Name" value="${existing.companyName || ''}" /></div>
-                </div>
-                <div class="field-group full-span">
-                  <label class="field-label">Contact Mobile Number</label>
-                  <div class="input-box"><span class="input-icon">&#128222;</span><input type="tel" id="${prefix}-phone" placeholder="Contact Mobile" value="${existing.customerPhone || ''}" required /></div>
-                </div>
-              </div>
+        <input type="hidden" id="${prefix}-trip-package" value="${activeTripPkg}" />
+        <input type="hidden" id="${prefix}-fare-mode" value="${isManualFare ? 'manual' : 'auto'}" />
+        <input type="hidden" id="${prefix}-gst" value="${initGst}" />
+
+        <!-- Row 1: Select Cab & Pickup Date -->
+        <div class="cbf-grid-2">
+          <div>
+            <label class="cbf-label">Select Cab</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128663;</span>
+              <select id="${prefix}-category" onchange="onCabSelectionChange('${prefix}')">
+                ${cabSelectOptions}
+              </select>
             </div>
-
-            <!-- Step 2: Date, Pickup, Drop & Distance Side-by-Side -->
-            <div class="step-card" id="${prefix}-step-2">
-              <div class="step-banner purple">
-                <span class="step-number-circle">2</span>
-                <span>Pickup &amp; Drop Details</span>
-              </div>
-              <div class="step-card-body">
-                <div class="field-group">
-                  <label class="field-label">Date (DD-MM-YYYY)</label>
-                  <div class="input-box"><span class="input-icon">&#128197;</span><input type="text" id="${prefix}-date" placeholder="DD-MM-YYYY" value="${existing.tripDate || todayDdMmYyyy()}" required /></div>
-                </div>
-                <div class="field-group">
-                  <label class="field-label">Trip Distance (KM)</label>
-                  <div class="input-box"><span class="input-icon">&#128739;</span><input type="number" id="${prefix}-distance" placeholder="Distance (KM)" value="${existing.distanceKm || ''}" /></div>
-                </div>
-                <div class="field-group">
-                  <label class="field-label">Pickup Location</label>
-                  <div class="input-box"><span class="input-icon">&#128205;</span><input type="text" id="${prefix}-pickup" placeholder="Pickup Location" value="${existing.pickupLocation || ''}" required /></div>
-                </div>
-                <div class="field-group">
-                  <label class="field-label">Drop Location</label>
-                  <div class="input-box"><span class="input-icon">&#127937;</span><input type="text" id="${prefix}-drop" placeholder="Drop Location" value="${existing.dropLocation || ''}" required /></div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Step 3: Vehicle & Driver Assignment Side-by-Side -->
-            <div class="step-card" id="${prefix}-step-3">
-              <div class="step-banner">
-                <span class="step-number-circle">3</span>
-                <span>Vehicle &amp; Driver Assignment</span>
-              </div>
-              <div class="step-card-body">
-                <div class="field-group">
-                  <label class="field-label">Vehicle Category</label>
-                  <div class="input-box">
-                    <select id="${prefix}-category">
-                      ${['Sedan', 'Compact SUVs', 'SUVs', 'Tourist Travellers'].map(c => `<option value="${c}" ${existing.vehicleCategory === c ? 'selected' : ''}>${c}</option>`).join('')}
-                    </select>
-                  </div>
-                </div>
-                <div class="field-group">
-                  <label class="field-label">Vehicle Model</label>
-                  <div class="input-box"><span class="input-icon">&#128663;</span><input type="text" id="${prefix}-veh-model" placeholder="e.g. Swift Dzire" value="${existing.vehicleModel || ''}" /></div>
-                </div>
-                <div class="field-group">
-                  <label class="field-label">Vehicle Number</label>
-                  <div class="input-box"><span class="input-icon">&#128661;</span><input type="text" id="${prefix}-veh-no" placeholder="e.g. AP39Y8820" value="${existing.vehicleNumber || ''}" /></div>
-                </div>
-                <div class="field-group">
-                  <label class="field-label">Driver Name</label>
-                  <div class="input-box"><span class="input-icon">&#129706;</span><input type="text" id="${prefix}-driver" placeholder="Driver Name" value="${existing.driverName || ''}" /></div>
-                </div>
-                <div class="field-group full-span">
-                  <label class="field-label">Driver Mobile</label>
-                  <div class="input-box"><span class="input-icon">&#128222;</span><input type="tel" id="${prefix}-driver-phone" placeholder="Driver Mobile" value="${existing.driverPhone || ''}" /></div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Step 4: Tariff, Toll, GST Select Tab & Trip Expenses Side-by-Side -->
-            <div class="step-card" id="${prefix}-step-4">
-              <div class="step-banner purple">
-                <span class="step-number-circle">4</span>
-                <span>Tariff, Toll, GST Select Tab &amp; Payment</span>
-              </div>
-              <div class="step-card-body">
-                <div class="field-group">
-                  <label class="field-label">Base Fare (₹)</label>
-                  <div class="input-box"><span class="input-icon">&#8377;</span><input type="number" id="${prefix}-base" placeholder="Base Fare (₹)" value="${existing.baseAmount || ''}" oninput="recalcBookingGst('${prefix}')" required /></div>
-                </div>
-                <div class="field-group">
-                  <label class="field-label">Toll &amp; Fastag (₹)</label>
-                  <div class="input-box"><span class="input-icon">&#8377;</span><input type="number" id="${prefix}-toll" placeholder="Toll (₹)" value="${existing.tollCharges || ''}" oninput="recalcBookingGst('${prefix}')" /></div>
-                </div>
-                <div class="field-group">
-                  <label class="field-label">Parking (₹)</label>
-                  <div class="input-box"><span class="input-icon">&#8377;</span><input type="number" id="${prefix}-parking" placeholder="Parking (₹)" value="${existing.parkingCharges || ''}" oninput="recalcBookingGst('${prefix}')" /></div>
-                </div>
-                <div class="field-group">
-                  <label class="field-label">GST Amount (₹)</label>
-                  <div class="input-box"><span class="input-icon">&#37;</span><input type="number" id="${prefix}-gst" placeholder="GST (₹)" value="${initGst}" oninput="recalcBookingTotalManual('${prefix}')" /></div>
-                </div>
-
-                <!-- Interactive GST Select Tab (Side-by-Side 0%, 5%, 12%, 18%) -->
-                <input type="hidden" id="${prefix}-gst-percent" value="${currentRate}" />
-                <div id="${prefix}-gst-tabs-holder" class="field-group full-span">
-                  ${renderGstSelectTabsHtml(currentRate, `selectBookingGstRate_${prefix}`)}
-                </div>
-
-                <div class="field-group">
-                  <label class="field-label">Trip Expense (₹)</label>
-                  <div class="input-box"><span class="input-icon">&#9981;</span><input type="number" id="${prefix}-expense" placeholder="Fuel / Bata (₹)" value="${existing.expenseAmount || ''}" /></div>
-                </div>
-                <div class="field-group">
-                  <label class="field-label">Payment Status</label>
-                  <div class="input-box">
-                    <select id="${prefix}-pay-status">
-                      <option value="Paid" ${existing.paymentStatus === 'Paid' ? 'selected' : ''}>Paid</option>
-                      <option value="Pending" ${existing.paymentStatus === 'Pending' ? 'selected' : ''}>Pending</option>
-                    </select>
-                  </div>
-                </div>
-                <div class="field-group full-span">
-                  <label class="field-label">Payment Channel</label>
-                  <div class="input-box">
-                    <select id="${prefix}-pay-channel">
-                      ${['UPI', 'Cash', 'Bank Transfer', 'Corporate Credit'].map(ch => `<option value="${ch}" ${existing.paymentChannel === ch ? 'selected' : ''}>${ch}</option>`).join('')}
-                    </select>
-                  </div>
-                </div>
-
-                <div class="icy-summary-box" id="${prefix}-live-total-box">
-                  <div>
-                    <div class="icy-total-text" id="${prefix}-grand-total-display">Grand Total: ${formatInr(initTotal)}</div>
-                    <div class="icy-breakdown-text" id="${prefix}-gst-split-display">GST (${currentRate}%): ${formatInr(initGst)} (CGST: ${formatInr(Math.round(initGst/2))} + SGST: ${formatInr(initGst - Math.round(initGst/2))})</div>
-                  </div>
-                </div>
-              </div>
+          </div>
+          <div>
+            <label class="cbf-label">Pickup Date</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128197;</span>
+              <input type="text" id="${prefix}-date" placeholder="DD-MM-YYYY" value="${existing.tripDate || todayDdMmYyyy()}" required />
+              <span class="cbf-icon" style="margin-right:0; margin-left:6px;">&#128197;</span>
             </div>
           </div>
         </div>
-        <div class="modal-footer-bar">
-          <button type="submit" class="btn-save-green">&#128190; Save Booking &amp; Invoice</button>
-          <button type="button" class="btn-download-blue" onclick="downloadFormEntry('booking', '${prefix}')">&#11015; Download Invoice / Form</button>
-          <button type="button" class="btn-cancel-outline" onclick="resetEditingStateAndFocusForm()">Clear / Reset</button>
+
+        <!-- Row 2: Full Name & Phone Number -->
+        <div class="cbf-grid-2">
+          <div>
+            <label class="cbf-label">Full Name</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128100;</span>
+              <input type="text" id="${prefix}-customer" placeholder="Enter rider full name" value="${existing.customerName || ''}" required />
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">Phone Number</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128222;</span>
+              <input type="tel" id="${prefix}-phone" placeholder="Enter rider phone number" value="${existing.customerPhone || ''}" required />
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 3: Pickup Location & Drop-off Location -->
+        <div class="cbf-grid-2">
+          <div>
+            <label class="cbf-label">Pickup Location</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon green">&#128205;</span>
+              <input type="text" id="${prefix}-pickup" placeholder="Where should we pick?" value="${existing.pickupLocation || ''}" required />
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">Drop-off Location</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon red">&#10148;</span>
+              <input type="text" id="${prefix}-drop" placeholder="Where are you heading?" value="${existing.dropLocation || ''}" required />
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 4: Trip Details (Only Drop | Round Trip) -->
+        <div class="cbf-row" id="${prefix}-pkg-group">
+          <label class="cbf-label">Trip Details</label>
+          <div class="cbf-grid-2" style="margin-bottom:0;">
+            ${tripOptionPill('Only Drop', 'Only Drop')}
+            ${tripOptionPill('Round Trip', 'Round Trip')}
+          </div>
+        </div>
+
+        <!-- Row 5: Hourly Rental (4 Hours | 8 Hours | 10 Hours | 12 Hours) -->
+        <div class="cbf-row">
+          <label class="cbf-label">Hourly Rental</label>
+          <div class="cbf-grid-4">
+            ${tripOptionPill('4 Hours Rental', '4 Hours Rental')}
+            ${tripOptionPill('8 Hours Rental', '8 Hours Rental')}
+            ${tripOptionPill('10 Hours Rental', '10 Hours Rental')}
+            ${tripOptionPill('12 Hours Rental', '12 Hours Rental')}
+          </div>
+        </div>
+
+        <!-- Row 6: Day Package | Assign Driver | GST Billing Option -->
+        <div class="cbf-grid-3">
+          <div>
+            <label class="cbf-label">Day Package</label>
+            ${tripOptionPill('Day Package', 'Day Package')}
+          </div>
+          <div>
+            <label class="cbf-label">Assign Driver</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#9784;</span>
+              <select id="${prefix}-driver" onchange="onDriverSelectionChange('${prefix}')">
+                ${driverSelectOptions}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">GST Billing Option</label>
+            <div class="cbf-input-wrap">
+              <select id="${prefix}-gst-percent" onchange="recalcBookingGst('${prefix}')">
+                <option value="0" ${currentRate === 0 ? 'selected' : ''}>Without GST (0%)</option>
+                <option value="5" ${currentRate === 5 ? 'selected' : ''}>With GST (5%)</option>
+                <option value="12" ${currentRate === 12 ? 'selected' : ''}>With GST (12%)</option>
+                <option value="18" ${currentRate === 18 ? 'selected' : ''}>With GST (18%)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 7: Customer GST Details Tab -->
+        <div class="cbf-row">
+          <label class="cbf-label">Customer GST Details Tab</label>
+          <button type="button" class="cbf-cust-gst-btn" onclick="toggleCustomerGstDrawer('${prefix}')">
+            <span>&#43;</span>
+            <span>Customer GST Details</span>
+          </button>
+
+          <div id="${prefix}-cust-gst-drawer" class="cbf-cust-gst-drawer" style="display:${existing.companyName ? 'block' : 'none'};">
+            <div class="cbf-grid-3" style="margin-bottom:10px;">
+              <div>
+                <label class="cbf-label">Company / Billing Name</label>
+                <div class="cbf-input-wrap">
+                  <span class="cbf-icon">&#127970;</span>
+                  <input type="text" id="${prefix}-company" placeholder="Enter company name for GST" value="${existing.companyName || ''}" />
+                </div>
+              </div>
+              <div>
+                <label class="cbf-label">Vehicle Model</label>
+                <div class="cbf-input-wrap">
+                  <span class="cbf-icon">&#128663;</span>
+                  <input type="text" id="${prefix}-veh-model" placeholder="Swift Dzire / Innova" value="${existing.vehicleModel || CAB_OPTIONS[0].model}" />
+                </div>
+              </div>
+              <div>
+                <label class="cbf-label">Vehicle Reg. No.</label>
+                <div class="cbf-input-wrap">
+                  <span class="cbf-icon">&#128661;</span>
+                  <input type="text" id="${prefix}-veh-no" placeholder="e.g. AP39Y8820" value="${existing.vehicleNumber || ''}" />
+                </div>
+              </div>
+            </div>
+            <div class="cbf-grid-4">
+              <div>
+                <label class="cbf-label">Toll &amp; Fastag (₹)</label>
+                <div class="cbf-input-wrap">
+                  <span class="cbf-icon">&#8377;</span>
+                  <input type="number" id="${prefix}-toll" placeholder="0" value="${existing.tollCharges || ''}" oninput="recalcBookingGst('${prefix}')" />
+                </div>
+              </div>
+              <div>
+                <label class="cbf-label">Parking Fee (₹)</label>
+                <div class="cbf-input-wrap">
+                  <span class="cbf-icon">&#8377;</span>
+                  <input type="number" id="${prefix}-parking" placeholder="0" value="${existing.parkingCharges || ''}" oninput="recalcBookingGst('${prefix}')" />
+                </div>
+              </div>
+              <div>
+                <label class="cbf-label">Payment Status</label>
+                <div class="cbf-input-wrap">
+                  <select id="${prefix}-pay-status">
+                    <option value="Paid" ${existing.paymentStatus === 'Paid' ? 'selected' : ''}>Paid</option>
+                    <option value="Pending" ${existing.paymentStatus === 'Pending' ? 'selected' : ''}>Pending</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="cbf-label">Payment Channel</label>
+                <div class="cbf-input-wrap">
+                  <select id="${prefix}-pay-channel">
+                    ${['UPI', 'Cash', 'Bank Transfer', 'Corporate Credit'].map(ch => `<option value="${ch}" ${existing.paymentChannel === ch ? 'selected' : ''}>${ch}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+            </div>
+            <input type="hidden" id="${prefix}-driver-phone" value="${existing.driverPhone || ''}" />
+            <input type="hidden" id="${prefix}-expense" value="${existing.expenseAmount || 0}" />
+          </div>
+        </div>
+
+        <!-- Row 8: Auto Fare Mode | Estimated Distance (Km) | Manual Fare Mode -->
+        <div class="cbf-grid-3">
+          <div>
+            <label class="cbf-label green">&#129518; Auto Fare Mode</label>
+            <button type="button" id="${prefix}-btn-fare-auto" class="cbf-radio-pill ${!isManualFare ? 'active' : ''}" onclick="setCabFareMode('${prefix}', 'auto')">
+              <span class="cbf-radio-dot"></span>
+              <span>&#128202; Auto Calculate</span>
+            </button>
+          </div>
+          <div>
+            <label class="cbf-label cyan">&#128739; Estimated Distance (Km)</label>
+            <div class="cbf-input-wrap cyan-border">
+              <span class="cbf-icon cyan">&#128205;</span>
+              <input type="number" step="0.1" id="${prefix}-distance" placeholder="0" value="${initDist}" oninput="recalcBookingGst('${prefix}')" />
+              <span class="cbf-suffix-tag">KM</span>
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label amber">&#9998; Manual Fare Mode</label>
+            <button type="button" id="${prefix}-btn-fare-manual" class="cbf-radio-pill ${isManualFare ? 'active' : ''}" onclick="setCabFareMode('${prefix}', 'manual')">
+              <span class="cbf-radio-dot"></span>
+              <span>&#128176; Manual Fare Input</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Manual Base Fare Input Box (Shown when Manual Fare Mode is active, kept in DOM for submission) -->
+        <div id="${prefix}-manual-fare-box" class="cbf-row" style="display:${isManualFare ? 'block' : 'none'};">
+          <label class="cbf-label amber">&#128176; Enter Manual Base Fare (₹)</label>
+          <div class="cbf-input-wrap" style="border-color:#F5B014;">
+            <span class="cbf-icon" style="color:#F5B014;">&#8377;</span>
+            <input type="number" id="${prefix}-base" placeholder="Enter custom base fare in ₹" value="${initBase}" oninput="recalcBookingGst('${prefix}')" />
+          </div>
+        </div>
+
+        <!-- Row 9: 4-Column Dark Summary Metrics Box -->
+        <div class="cbf-summary-box" id="${prefix}-live-total-box">
+          <div class="cbf-sum-col">
+            <div class="cbf-sum-label">Est. Distance</div>
+            <div class="cbf-sum-val" id="${prefix}-sum-dist">${initDist.toFixed(1)} km</div>
+          </div>
+          <div class="cbf-sum-col center">
+            <div class="cbf-sum-label">Subtotal (Without GST)</div>
+            <div class="cbf-sum-val" id="${prefix}-sum-sub">${formatRsDecimal(initSubTotal)}</div>
+          </div>
+          <div class="cbf-sum-col center">
+            <div class="cbf-sum-label" id="${prefix}-sum-gst-label">GST (${currentRate}%)</div>
+            <div class="cbf-sum-val cyan" id="${prefix}-sum-gst">${formatRsDecimal(initGst)} (${currentRate}%)</div>
+          </div>
+          <div class="cbf-sum-col right">
+            <div class="cbf-sum-label" id="${prefix}-sum-total-label">${currentRate > 0 ? 'Est. Total Fare (Incl. GST)' : 'Est. Total Fare (No GST)'}</div>
+            <div class="cbf-sum-val gold" id="${prefix}-sum-total">${formatRsDecimal(initTotal)}</div>
+          </div>
+        </div>
+
+        <!-- Row 10: Note & Standard Billing Status Bar -->
+        <div class="cbf-note-bar">
+          <span class="cbf-note-left">&#9432; <strong>Note:</strong> Tolls and parking charges are extra.</span>
+          <span class="cbf-note-right" id="${prefix}-billing-mode-tag">&#9881; ${currentRate > 0 ? `Tax Invoice Billing (${currentRate}% GST)` : 'Standard Billing (No Tax)'}</span>
+        </div>
+
+        <!-- Row 11: Bottom Action Bar -->
+        <div class="cbf-bottom-actions">
+          <button type="submit" class="cbf-submit-yellow-btn">
+            <span>&#10004;</span>
+            <span>${existing.id ? 'Update Ride &amp; Dispatch Driver' : 'Book Ride &amp; Dispatch Driver'}</span>
+          </button>
+          <button type="button" class="cbf-reset-btn" onclick="resetEditingStateAndFocusForm()">
+            <span>&#8635;</span>
+            <span>Reset</span>
+          </button>
         </div>
       </form>
     </div>
   `;
+}
+
+function scrollToBookingHistoryCards() {
+  const listEl = document.getElementById('booking-history-cards-anchor');
+  if (listEl) {
+    listEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } else {
+    selectSection('BOOKING_HISTORY');
+  }
+}
+
+function toggleCustomerGstDrawer(prefix) {
+  const drawer = document.getElementById(`${prefix}-cust-gst-drawer`);
+  if (!drawer) return;
+  drawer.style.display = drawer.style.display === 'none' ? 'block' : 'none';
+}
+
+function onCabSelectionChange(prefix) {
+  const cat = document.getElementById(`${prefix}-category`)?.value || 'Sedan';
+  const match = CAB_OPTIONS.find(c => c.category === cat);
+  const modelEl = document.getElementById(`${prefix}-veh-model`);
+  if (match && modelEl) {
+    modelEl.value = match.model;
+  }
+  recalcBookingGst(prefix);
+}
+
+function onDriverSelectionChange(prefix) {
+  const sel = document.getElementById(`${prefix}-driver`);
+  if (!sel) return;
+  const opt = sel.options[sel.selectedIndex];
+  const phone = opt?.getAttribute('data-phone') || '';
+  const phoneEl = document.getElementById(`${prefix}-driver-phone`);
+  if (phoneEl && phone) phoneEl.value = phone;
+}
+
+function selectCabTripPackage(prefix, pkgValue) {
+  const pkgInput = document.getElementById(`${prefix}-trip-package`);
+  if (pkgInput) pkgInput.value = pkgValue;
+  const root = document.getElementById(`${prefix}-form-root`);
+  if (root) {
+    root.querySelectorAll('[data-pkg]').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-pkg') === pkgValue);
+    });
+  }
+  recalcBookingGst(prefix);
+}
+
+function setCabFareMode(prefix, mode) {
+  const modeInput = document.getElementById(`${prefix}-fare-mode`);
+  if (modeInput) modeInput.value = mode;
+  const autoBtn = document.getElementById(`${prefix}-btn-fare-auto`);
+  const manualBtn = document.getElementById(`${prefix}-btn-fare-manual`);
+  const manualBox = document.getElementById(`${prefix}-manual-fare-box`);
+  if (autoBtn) autoBtn.classList.toggle('active', mode === 'auto');
+  if (manualBtn) manualBtn.classList.toggle('active', mode === 'manual');
+  if (manualBox) manualBox.style.display = mode === 'manual' ? 'block' : 'none';
+  if (mode === 'manual') {
+    const baseInput = document.getElementById(`${prefix}-base`);
+    if (baseInput) baseInput.focus();
+  }
+  recalcBookingGst(prefix);
 }
 
 window.selectBookingGstRate_bk = function(rate) {
@@ -1063,42 +1239,64 @@ window.selectBookingGstRate_modal_bk = function(rate) {
 function setBookingGstRateForPrefix(prefix, rate) {
   state.activeFormGstRate = rate;
   const pctEl = document.getElementById(`${prefix}-gst-percent`);
-  if (pctEl) pctEl.value = rate;
-  const holder = document.getElementById(`${prefix}-gst-tabs-holder`);
-  if (holder) {
-    holder.innerHTML = renderGstSelectTabsHtml(rate, `selectBookingGstRate_${prefix}`);
-  }
+  if (pctEl) pctEl.value = String(rate);
   recalcBookingGst(prefix);
 }
 
 function recalcBookingGst(prefix) {
-  const base = Math.max(0, Number(document.getElementById(`${prefix}-base`)?.value) || 0);
+  const cat = document.getElementById(`${prefix}-category`)?.value || 'Sedan';
+  const cabSpec = CAB_OPTIONS.find(c => c.category === cat) || CAB_OPTIONS[0];
+  const pkg = document.getElementById(`${prefix}-trip-package`)?.value || 'Only Drop';
+  const fareMode = document.getElementById(`${prefix}-fare-mode`)?.value || 'auto';
+  const dist = Math.max(0, Number(document.getElementById(`${prefix}-distance`)?.value) || 0);
   const toll = Math.max(0, Number(document.getElementById(`${prefix}-toll`)?.value) || 0);
   const parking = Math.max(0, Number(document.getElementById(`${prefix}-parking`)?.value) || 0);
   const rate = Math.max(0, Number(document.getElementById(`${prefix}-gst-percent`)?.value) || 0);
-  const gst = Math.round((base * rate) / 100);
+
+  let base = Math.max(0, Number(document.getElementById(`${prefix}-base`)?.value) || 0);
+  if (fareMode === 'auto') {
+    if (pkg === '4 Hours Rental') base = cabSpec.hr4 + (dist > 40 ? Math.round((dist - 40) * cabSpec.perKm) : 0);
+    else if (pkg === '8 Hours Rental') base = cabSpec.hr8 + (dist > 80 ? Math.round((dist - 80) * cabSpec.perKm) : 0);
+    else if (pkg === '10 Hours Rental') base = cabSpec.hr10 + (dist > 100 ? Math.round((dist - 100) * cabSpec.perKm) : 0);
+    else if (pkg === '12 Hours Rental') base = cabSpec.hr12 + (dist > 120 ? Math.round((dist - 120) * cabSpec.perKm) : 0);
+    else if (pkg === 'Day Package') base = cabSpec.dayPkg + (dist > 250 ? Math.round((dist - 250) * cabSpec.perKm) : 0);
+    else if (pkg === 'Round Trip') base = Math.round(dist * cabSpec.perKm * 1.85);
+    else base = Math.round(dist * cabSpec.perKm);
+
+    const baseInput = document.getElementById(`${prefix}-base`);
+    if (baseInput) baseInput.value = base;
+  }
+
+  const subTotal = base + toll + parking;
+  const gst = Math.round((subTotal * rate) / 100);
   const gstInput = document.getElementById(`${prefix}-gst`);
   if (gstInput) gstInput.value = gst;
-  updateLiveTotalDisplay(prefix, base, toll, parking, gst, rate);
+  updateLiveTotalDisplay(prefix, dist, subTotal, gst, rate);
 }
 
 function recalcBookingTotalManual(prefix) {
-  const base = Math.max(0, Number(document.getElementById(`${prefix}-base`)?.value) || 0);
-  const toll = Math.max(0, Number(document.getElementById(`${prefix}-toll`)?.value) || 0);
-  const parking = Math.max(0, Number(document.getElementById(`${prefix}-parking`)?.value) || 0);
-  const gst = Math.max(0, Number(document.getElementById(`${prefix}-gst`)?.value) || 0);
-  const rate = Math.max(0, Number(document.getElementById(`${prefix}-gst-percent`)?.value) || 0);
-  updateLiveTotalDisplay(prefix, base, toll, parking, gst, rate);
+  recalcBookingGst(prefix);
 }
 
-function updateLiveTotalDisplay(prefix, base, toll, parking, gst, rate) {
-  const total = base + toll + parking + gst;
-  const cgst = Math.round(gst / 2);
-  const sgst = gst - cgst;
-  const totalEl = document.getElementById(`${prefix}-grand-total-display`);
-  const splitEl = document.getElementById(`${prefix}-gst-split-display`);
-  if (totalEl) totalEl.textContent = `Grand Total: ${formatInr(total)}`;
-  if (splitEl) splitEl.textContent = `GST (${rate}%): ${formatInr(gst)} (CGST: ${formatInr(cgst)} + SGST: ${formatInr(sgst)})`;
+function updateLiveTotalDisplay(prefix, dist, subTotal, gst, rate) {
+  const total = subTotal + gst;
+  const distEl = document.getElementById(`${prefix}-sum-dist`);
+  const subEl = document.getElementById(`${prefix}-sum-sub`);
+  const gstLabelEl = document.getElementById(`${prefix}-sum-gst-label`);
+  const gstEl = document.getElementById(`${prefix}-sum-gst`);
+  const totalLabelEl = document.getElementById(`${prefix}-sum-total-label`);
+  const totalEl = document.getElementById(`${prefix}-sum-total`);
+  const billingTagEl = document.getElementById(`${prefix}-billing-mode-tag`);
+
+  if (distEl) distEl.textContent = `${Number(dist || 0).toFixed(1)} km`;
+  if (subEl) subEl.textContent = formatRsDecimal(subTotal);
+  if (gstLabelEl) gstLabelEl.textContent = `GST (${rate}%)`;
+  if (gstEl) gstEl.textContent = `${formatRsDecimal(gst)} (${rate}%)`;
+  if (totalLabelEl) totalLabelEl.textContent = rate > 0 ? 'Est. Total Fare (Incl. GST)' : 'Est. Total Fare (No GST)';
+  if (totalEl) totalEl.textContent = formatRsDecimal(total);
+  if (billingTagEl) {
+    billingTagEl.innerHTML = `&#9881; ${rate > 0 ? `Tax Invoice Billing (${rate}% GST)` : 'Standard Billing (No Tax)'}`;
+  }
 }
 
 function renderBookingHistorySection() {
@@ -1106,8 +1304,8 @@ function renderBookingHistorySection() {
   const editingObj = state.bookings.find(b => b.id === state.editingBookingId) || {};
   const inlineForm = buildBookingFormFieldsHtml(editingObj, false, 'bk');
   const historyList = state.bookings.length === 0
-    ? `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved bookings yet. Fill the New Booking Form above (right side of sidebar) to save or download your first booking.</div>`
-    : state.bookings.map(b => `
+    ? `<div id="booking-history-cards-anchor" class="crm-white-card" style="text-align:center; padding:20px;">No saved bookings yet. Fill the Cab Booking Form above to book a ride &amp; dispatch a driver.</div>`
+    : `<div id="booking-history-cards-anchor">` + state.bookings.map(b => `
       <div class="crm-white-card">
         <div class="card-header-line">
           <div class="card-title-group">
@@ -1120,7 +1318,7 @@ function renderBookingHistorySection() {
           <span class="status-badge ${b.tripStatus === 'Completed' ? 'green' : b.tripStatus === 'Cancelled' ? 'red' : 'green'}">${b.tripStatus}</span>
         </div>
         <div class="meta-info-list">
-          <div class="meta-info-item"><span class="icon">&#128100;</span>Driver: ${b.driverName || 'Unassigned'} ${b.driverPhone ? '(' + b.driverPhone + ')' : ''}</div>
+          <div class="meta-info-item"><span class="icon">&#128100;</span>Driver: ${b.driverName || 'Auto Assigned'} ${b.driverPhone ? '(' + b.driverPhone + ')' : ''}</div>
           <div class="meta-info-item"><span class="icon">&#128663;</span>Vehicle: ${b.vehicleModel ? b.vehicleModel + ' - ' : ''}${b.vehicleNumber || 'N/A'}</div>
           <div class="meta-info-item"><span class="icon">&#128197;</span>Date: ${b.tripDate}</div>
         </div>
@@ -1139,7 +1337,7 @@ function renderBookingHistorySection() {
           <button class="btn-outlined danger" onclick="deleteBooking('${b.id}')">&#128465; Delete</button>
         </div>
       </div>
-    `).join('');
+    `).join('') + `</div>`;
   return header + inlineForm + historyList;
 }
 
@@ -1866,12 +2064,25 @@ function saveSystemSettings(e) {
    DOWNLOAD HANDLERS FOR ALL FORMS & ANDROID-FORMAT DOCUMENTS
    ========================================================================== */
 function collectBookingDraftFromDom(prefix = 'bk') {
+  recalcBookingGst(prefix);
   const base = Math.max(0, Number(document.getElementById(`${prefix}-base`)?.value) || 0);
   const toll = Math.max(0, Number(document.getElementById(`${prefix}-toll`)?.value) || 0);
   const parking = Math.max(0, Number(document.getElementById(`${prefix}-parking`)?.value) || 0);
   const gstPercent = Math.max(0, Number(document.getElementById(`${prefix}-gst-percent`)?.value) || 0);
   const gst = Math.max(0, Number(document.getElementById(`${prefix}-gst`)?.value) || Math.round((base * gstPercent) / 100));
   const total = base + toll + parking + gst;
+
+  let driverName = document.getElementById(`${prefix}-driver`)?.value.trim() || '';
+  let driverPhone = document.getElementById(`${prefix}-driver-phone`)?.value.trim() || '';
+  let vehNo = document.getElementById(`${prefix}-veh-no`)?.value.trim() || '';
+  if (!driverName && state.drivers && state.drivers.length > 0) {
+    const availDriver = state.drivers.find(d => d.status !== 'On Trip') || state.drivers[0];
+    if (availDriver) {
+      driverName = availDriver.name || '';
+      driverPhone = driverPhone || availDriver.phone || '';
+      vehNo = vehNo || availDriver.assignedVehicle || '';
+    }
+  }
 
   return {
     id: state.editingBookingId || ('bk_' + Date.now()),
@@ -1881,12 +2092,14 @@ function collectBookingDraftFromDom(prefix = 'bk') {
     tripDate: document.getElementById(`${prefix}-date`)?.value.trim() || todayDdMmYyyy(),
     pickupLocation: document.getElementById(`${prefix}-pickup`)?.value.trim() || 'Vijayawada',
     dropLocation: document.getElementById(`${prefix}-drop`)?.value.trim() || 'Destination',
+    tripPackage: document.getElementById(`${prefix}-trip-package`)?.value || 'Only Drop',
+    fareMode: document.getElementById(`${prefix}-fare-mode`)?.value || 'auto',
     distanceKm: Number(document.getElementById(`${prefix}-distance`)?.value) || 0,
     vehicleCategory: document.getElementById(`${prefix}-category`)?.value || 'Sedan',
-    vehicleModel: document.getElementById(`${prefix}-veh-model`)?.value.trim() || '',
-    vehicleNumber: document.getElementById(`${prefix}-veh-no`)?.value.trim() || '',
-    driverName: document.getElementById(`${prefix}-driver`)?.value.trim() || '',
-    driverPhone: document.getElementById(`${prefix}-driver-phone`)?.value.trim() || '',
+    vehicleModel: document.getElementById(`${prefix}-veh-model`)?.value.trim() || 'Swift Dzire / Amaze / Aura',
+    vehicleNumber: vehNo,
+    driverName: driverName,
+    driverPhone: driverPhone,
     baseAmount: base,
     tollCharges: toll,
     parkingCharges: parking,
@@ -2406,12 +2619,25 @@ function openBookingModal(bookingId = null, isInvoiceForm = false) {
 
 function submitBookingForm(e, existingId, prefix = 'bk') {
   e.preventDefault();
+  recalcBookingGst(prefix);
   const base = Math.max(0, Number(document.getElementById(`${prefix}-base`).value) || 0);
   const toll = Math.max(0, Number(document.getElementById(`${prefix}-toll`).value) || 0);
   const parking = Math.max(0, Number(document.getElementById(`${prefix}-parking`).value) || 0);
   const gstPercent = Math.max(0, Number(document.getElementById(`${prefix}-gst-percent`)?.value) || 0);
   const gst = Math.max(0, Number(document.getElementById(`${prefix}-gst`).value) || 0);
   const total = base + toll + parking + gst;
+
+  let driverName = document.getElementById(`${prefix}-driver`).value.trim();
+  let driverPhone = document.getElementById(`${prefix}-driver-phone`).value.trim();
+  let vehNo = document.getElementById(`${prefix}-veh-no`).value.trim();
+  if (!driverName && state.drivers && state.drivers.length > 0) {
+    const availDriver = state.drivers.find(d => d.status !== 'On Trip') || state.drivers[0];
+    if (availDriver) {
+      driverName = availDriver.name || '';
+      driverPhone = driverPhone || availDriver.phone || '';
+      vehNo = vehNo || availDriver.assignedVehicle || '';
+    }
+  }
 
   const payload = {
     id: existingId || ('bk_' + Date.now()),
@@ -2421,12 +2647,14 @@ function submitBookingForm(e, existingId, prefix = 'bk') {
     tripDate: document.getElementById(`${prefix}-date`).value.trim(),
     pickupLocation: document.getElementById(`${prefix}-pickup`).value.trim(),
     dropLocation: document.getElementById(`${prefix}-drop`).value.trim(),
+    tripPackage: document.getElementById(`${prefix}-trip-package`)?.value || 'Only Drop',
+    fareMode: document.getElementById(`${prefix}-fare-mode`)?.value || 'auto',
     distanceKm: Number(document.getElementById(`${prefix}-distance`).value) || 0,
     vehicleCategory: document.getElementById(`${prefix}-category`).value,
-    vehicleModel: document.getElementById(`${prefix}-veh-model`).value.trim(),
-    vehicleNumber: document.getElementById(`${prefix}-veh-no`).value.trim(),
-    driverName: document.getElementById(`${prefix}-driver`).value.trim(),
-    driverPhone: document.getElementById(`${prefix}-driver-phone`).value.trim(),
+    vehicleModel: document.getElementById(`${prefix}-veh-model`).value.trim() || 'Swift Dzire / Amaze / Aura',
+    vehicleNumber: vehNo,
+    driverName: driverName,
+    driverPhone: driverPhone,
     baseAmount: base,
     tollCharges: toll,
     parkingCharges: parking,
