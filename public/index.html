@@ -1533,12 +1533,21 @@ body.desktop-webpage-mode .step-card-body {
   gap: 10px;
 }
 
+.cbf-grid-5 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 15px;
+  align-items: end;
+}
+
 @media (max-width: 680px) {
   body:not(.desktop-webpage-mode) .cbf-grid-2,
   body:not(.desktop-webpage-mode) .cbf-grid-3 {
     grid-template-columns: 1fr;
   }
-  body:not(.desktop-webpage-mode) .cbf-grid-4 {
+  body:not(.desktop-webpage-mode) .cbf-grid-4,
+  body:not(.desktop-webpage-mode) .cbf-grid-5 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -3176,10 +3185,9 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
     'Day Package'
   ].map(pkg => `<option value="${pkg}" ${activeTripPkg === pkg ? 'selected' : ''}>${pkg}</option>`).join('');
 
-  const driverSelectOptions = [
-    `<option value="">-- Auto Assign Available Driver --</option>`,
-    ...state.drivers.map(d => `<option value="${d.name}" data-phone="${d.phone || ''}" ${existing.driverName === d.name ? 'selected' : ''}>${d.name}${d.assignedVehicle ? ' (' + d.assignedVehicle + ')' : ''}</option>`)
-  ].join('');
+  const driverDatalistOptions = state.drivers.map(d =>
+    `<option value="${d.name}">${d.phone ? d.phone : ''}${d.assignedVehicle ? ' • ' + d.assignedVehicle : ''}</option>`
+  ).join('');
 
   return `
     <div class="cab-booking-dark-card" id="${prefix}-form-root">
@@ -3200,8 +3208,6 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
 
       <form onsubmit="submitBookingForm(event, '${existing.id || ''}', '${prefix}')">
         <input type="hidden" id="${prefix}-gst" value="${initGst}" />
-        <input type="hidden" id="${prefix}-veh-model" value="${existing.vehicleModel || CAB_OPTIONS[0].model}" />
-        <input type="hidden" id="${prefix}-driver-phone" value="${existing.driverPhone || ''}" />
         <input type="hidden" id="${prefix}-expense" value="${existing.expenseAmount || 0}" />
 
         <!-- Row 1: Select Cab & Pickup Date -->
@@ -3275,8 +3281,8 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
           </div>
         </div>
 
-        <!-- Row 4: Trip Details (Single Select Tab) | Assign Driver | GST Billing Option -->
-        <div class="cbf-grid-3">
+        <!-- Row 4: Trip Details | Vehicle Model | Vehicle Reg. No. | Driver Name | Driver Phone Number (All Beside Trip Details) -->
+        <div class="cbf-grid-5">
           <div>
             <label class="cbf-label">Trip Details</label>
             <div class="cbf-input-wrap">
@@ -3287,23 +3293,32 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
             </div>
           </div>
           <div>
-            <label class="cbf-label">Assign Driver</label>
+            <label class="cbf-label">Vehicle Model</label>
             <div class="cbf-input-wrap">
-              <span class="cbf-icon">&#9784;</span>
-              <select id="${prefix}-driver" onchange="onDriverSelectionChange('${prefix}')">
-                ${driverSelectOptions}
-              </select>
+              <span class="cbf-icon">&#128663;</span>
+              <input type="text" id="${prefix}-veh-model" placeholder="e.g. Swift Dzire / Innova" value="${existing.vehicleModel || CAB_OPTIONS[0].model}" />
             </div>
           </div>
           <div>
-            <label class="cbf-label">GST Billing Option</label>
+            <label class="cbf-label">Vehicle Reg. No.</label>
             <div class="cbf-input-wrap">
-              <select id="${prefix}-gst-percent" onchange="recalcBookingGst('${prefix}')">
-                <option value="0" ${currentRate === 0 ? 'selected' : ''}>Without GST (0%)</option>
-                <option value="5" ${currentRate === 5 ? 'selected' : ''}>With GST (5%)</option>
-                <option value="12" ${currentRate === 12 ? 'selected' : ''}>With GST (12%)</option>
-                <option value="18" ${currentRate === 18 ? 'selected' : ''}>With GST (18%)</option>
-              </select>
+              <span class="cbf-icon">&#128661;</span>
+              <input type="text" id="${prefix}-veh-no" placeholder="e.g. AP39Y8820" value="${existing.vehicleNumber || ''}" />
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">Driver Name</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#9784;</span>
+              <input type="text" id="${prefix}-driver" list="${prefix}-driver-datalist" placeholder="Enter or select driver" value="${existing.driverName || ''}" oninput="onDriverSelectionChange('${prefix}')" />
+              <datalist id="${prefix}-driver-datalist">${driverDatalistOptions}</datalist>
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">Driver Phone Number</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128222;</span>
+              <input type="tel" id="${prefix}-driver-phone" placeholder="Enter driver phone" value="${existing.driverPhone || ''}" />
             </div>
           </div>
         </div>
@@ -3341,13 +3356,17 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
           </div>
         </div>
 
-        <!-- Row 6: Vehicle Reg. No. | Payment Status | Payment Channel -->
+        <!-- Row 6: GST Billing Option | Payment Status | Payment Channel -->
         <div class="cbf-grid-3">
           <div>
-            <label class="cbf-label">Vehicle Reg. No.</label>
+            <label class="cbf-label">GST Billing Option</label>
             <div class="cbf-input-wrap">
-              <span class="cbf-icon">&#128661;</span>
-              <input type="text" id="${prefix}-veh-no" placeholder="e.g. AP39Y8820" value="${existing.vehicleNumber || ''}" />
+              <select id="${prefix}-gst-percent" onchange="recalcBookingGst('${prefix}')">
+                <option value="0" ${currentRate === 0 ? 'selected' : ''}>Without GST (0%)</option>
+                <option value="5" ${currentRate === 5 ? 'selected' : ''}>With GST (5%)</option>
+                <option value="12" ${currentRate === 12 ? 'selected' : ''}>With GST (12%)</option>
+                <option value="18" ${currentRate === 18 ? 'selected' : ''}>With GST (18%)</option>
+              </select>
             </div>
           </div>
           <div>
@@ -3432,12 +3451,16 @@ function onCabSelectionChange(prefix) {
 }
 
 function onDriverSelectionChange(prefix) {
-  const sel = document.getElementById(`${prefix}-driver`);
-  if (!sel) return;
-  const opt = sel.options[sel.selectedIndex];
-  const phone = opt?.getAttribute('data-phone') || '';
-  const phoneEl = document.getElementById(`${prefix}-driver-phone`);
-  if (phoneEl && phone) phoneEl.value = phone;
+  const drvInput = document.getElementById(`${prefix}-driver`);
+  if (!drvInput) return;
+  const val = drvInput.value.trim().toLowerCase();
+  const matched = state.drivers.find(d => (d.name || '').toLowerCase() === val);
+  if (matched) {
+    const phoneEl = document.getElementById(`${prefix}-driver-phone`);
+    if (phoneEl && matched.phone) phoneEl.value = matched.phone;
+    const vehNoEl = document.getElementById(`${prefix}-veh-no`);
+    if (vehNoEl && !vehNoEl.value && matched.assignedVehicle) vehNoEl.value = matched.assignedVehicle;
+  }
 }
 
 window.selectBookingGstRate_bk = function(rate) {

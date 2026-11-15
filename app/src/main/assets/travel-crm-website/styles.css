@@ -1525,12 +1525,21 @@ body.desktop-webpage-mode .step-card-body {
   gap: 10px;
 }
 
+.cbf-grid-5 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 15px;
+  align-items: end;
+}
+
 @media (max-width: 680px) {
   body:not(.desktop-webpage-mode) .cbf-grid-2,
   body:not(.desktop-webpage-mode) .cbf-grid-3 {
     grid-template-columns: 1fr;
   }
-  body:not(.desktop-webpage-mode) .cbf-grid-4 {
+  body:not(.desktop-webpage-mode) .cbf-grid-4,
+  body:not(.desktop-webpage-mode) .cbf-grid-5 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
