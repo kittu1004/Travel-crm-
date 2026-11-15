@@ -1603,7 +1603,8 @@ body.desktop-webpage-mode .step-card-body {
 }
 
 .cbf-input-wrap input,
-.cbf-input-wrap select {
+.cbf-input-wrap select,
+.cbf-input-wrap textarea {
   width: 100%;
   min-width: 0;
   background: transparent;
@@ -1612,15 +1613,102 @@ body.desktop-webpage-mode .step-card-body {
   color: var(--text-primary);
   font-size: 13px;
   font-weight: 700 !important;
+  font-family: inherit;
 }
 
-.cbf-input-wrap input::placeholder {
+.cbf-input-wrap.cbf-textarea-wrap {
+  padding: 10px 12px;
+  align-items: flex-start;
+}
+
+.cbf-input-wrap textarea {
+  resize: vertical;
+  min-height: 68px;
+  line-height: 1.45;
+}
+
+.cbf-input-wrap input::placeholder,
+.cbf-input-wrap textarea::placeholder {
   color: #94A3B8;
 }
 
 .cbf-input-wrap select option {
   background: #FFFFFF;
   color: var(--text-primary);
+}
+
+/* Lead Entry Form Section Pills & Unified Section Dividers (Website Light/Blue Palette) */
+.cbf-lead-icon-box {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #EFF6FF;
+  border: 1.5px solid #BFDBFE;
+  color: var(--primary-blue);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+}
+
+.cbf-lead-pills-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.cbf-lead-section-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 15px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 800 !important;
+  cursor: pointer;
+  background: #EFF6FF;
+  color: var(--primary-blue);
+  border: 1.5px solid var(--primary-blue);
+  transition: all 0.16s ease;
+}
+
+.cbf-lead-section-pill:hover {
+  background: #DBEAFE;
+}
+
+.cbf-lead-section-block {
+  margin-bottom: 10px;
+}
+
+.cbf-lead-section-divider {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1.5px dashed #BFD6F6;
+}
+
+.cbf-lead-section-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 800 !important;
+  color: var(--primary-blue-dark);
+  background: #F0F7FF;
+  border: 1px solid #BFDBFE;
+  padding: 6px 12px;
+  border-radius: 8px;
+  margin-bottom: 14px;
+}
+
+.cbf-lead-footer-actions {
+  justify-content: flex-end;
+  padding-top: 14px;
+  margin-top: 8px;
+  border-top: 1px solid var(--card-border);
 }
 
 /* Radio Option Pills (Trip Details, Hourly Rental, Day Package, Auto/Manual Fare) */
@@ -1846,4 +1934,305 @@ body.desktop-webpage-mode .step-card-body {
   border-color: var(--primary-blue);
 }
 
+#status-banner {
+  display: none !important;
+}
+
+/* ==========================================================================
+   REVENUE DETAILS & CASHFLOW PERFORMANCE — EXECUTIVE TREE & CHART MODEL
+   ========================================================================== */
+.rcm-model-wrapper {
+  background: linear-gradient(180deg, #F8FAFF 0%, #EFF5FF 100%);
+  border: 1.5px solid #C8DAF8;
+  border-radius: 18px;
+  padding: 18px;
+  margin-top: 10px;
+}
+
+/* Top Stacked Cashflow Ratio Bar */
+.rcm-ratio-card {
+  background: #FFFFFF;
+  border: 1px solid #D5E1F7;
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  box-shadow: 0 4px 12px rgba(10, 60, 160, 0.05);
+}
+
+.rcm-ratio-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.rcm-ratio-title {
+  font-size: 12.5px;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rcm-ratio-legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.rcm-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  margin-right: 4px;
+}
+
+.rcm-stacked-bar {
+  width: 100%;
+  height: 14px;
+  border-radius: 999px;
+  background: #E2E8F0;
+  overflow: hidden;
+  display: flex;
+}
+
+.rcm-stacked-seg {
+  height: 100%;
+  transition: width 0.3s ease;
+}
+
+/* Hierarchical Tree Flow Model */
+.rcm-tree-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 18px;
+}
+
+.rcm-root-node {
+  width: 100%;
+  max-width: 480px;
+  background: linear-gradient(135deg, #0052D4 0%, #0A66EE 55%, #0EA5E9 100%);
+  color: #FFFFFF;
+  border-radius: 16px;
+  padding: 16px 20px;
+  text-align: center;
+  box-shadow: 0 10px 24px rgba(10, 102, 238, 0.24);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.rcm-root-node:hover {
+  transform: translateY(-2px);
+}
+
+.rcm-root-badge {
+  display: inline-block;
+  background: rgba(255, 255, 255, 0.2);
+  color: #FFFFFF;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  margin-bottom: 6px;
+}
+
+.rcm-root-amount {
+  font-size: 26px;
+  font-weight: 800 !important;
+  color: #FFFFFF;
+  line-height: 1.15;
+}
+
+.rcm-root-sub {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.9);
+  margin-top: 4px;
+}
+
+/* Tree Branch Lines */
+.rcm-tree-stem {
+  width: 3px;
+  height: 18px;
+  background: #3B82F6;
+}
+
+.rcm-tree-crossbar {
+  width: 76%;
+  height: 3px;
+  background: linear-gradient(90deg, #16A34A 0%, #F59E0B 50%, #0D9488 100%);
+  border-radius: 3px;
+}
+
+.rcm-tree-branches-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  width: 100%;
+  margin-top: 10px;
+}
+
+.rcm-branch-card {
+  background: #FFFFFF;
+  border: 2px solid #D5E1F7;
+  border-radius: 15px;
+  padding: 14px 15px;
+  box-shadow: 0 6px 16px rgba(10, 50, 140, 0.06);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.rcm-branch-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px rgba(10, 50, 140, 0.12);
+}
+
+.rcm-branch-card.paid {
+  border-top: 4px solid #16A34A;
+}
+
+.rcm-branch-card.pending {
+  border-top: 4px solid #F59E0B;
+}
+
+.rcm-branch-card.outflow {
+  border-top: 4px solid #0D9488;
+}
+
+.rcm-branch-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.rcm-branch-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  color: var(--text-secondary);
+}
+
+.rcm-branch-pct {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.rcm-branch-amount {
+  font-size: 21px;
+  font-weight: 800 !important;
+  margin-bottom: 6px;
+}
+
+.rcm-mini-progress {
+  width: 100%;
+  height: 7px;
+  background: #EDF2F7;
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 6px 0 8px;
+}
+
+.rcm-mini-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.rcm-branch-sub {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+/* Final Net Operating Cashflow Node */
+.rcm-final-profit-node {
+  width: 100%;
+  max-width: 560px;
+  background: linear-gradient(135deg, #059669 0%, #10B981 55%, #34D399 100%);
+  color: #FFFFFF;
+  border-radius: 16px;
+  padding: 15px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  box-shadow: 0 10px 24px rgba(16, 185, 129, 0.25);
+  cursor: pointer;
+}
+
+/* Side-by-Side Analytics Breakdown Charts */
+.rcm-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.rcm-chart-box {
+  background: #FFFFFF;
+  border: 1px solid #D5E1F7;
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+.rcm-chart-heading {
+  font-size: 13px;
+  color: var(--text-primary);
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rcm-bar-row {
+  margin-bottom: 10px;
+}
+
+.rcm-bar-row:last-child {
+  margin-bottom: 0;
+}
+
+.rcm-bar-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  margin-bottom: 4px;
+}
+
+.rcm-bar-track {
+  width: 100%;
+  height: 8px;
+  background: #EEF4FF;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.rcm-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+@media (max-width: 900px) {
+  .rcm-tree-branches-grid,
+  .rcm-charts-grid {
+    grid-template-columns: 1fr;
+  }
+  .rcm-tree-crossbar {
+    display: none;
+  }
+}
 

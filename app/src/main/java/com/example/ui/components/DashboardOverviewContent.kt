@@ -421,17 +421,7 @@ fun RevenueCashflowPerformanceCard(
   onRefreshRevenue: () -> Unit,
   onToggleBookingPayment: (Booking) -> Unit,
 ) {
-  val filteredBookings = when (selectedCategory) {
-    InflowCategory.ALL_INFLOWS -> bookings.filter { it.tripStatus != "Cancelled" }
-    InflowCategory.GST_TAX_TAB -> bookings.filter { it.tripStatus != "Cancelled" && it.gstAmount > 0 }
-    InflowCategory.REALIZED_PAID -> bookings.filter { it.tripStatus != "Cancelled" && it.paymentStatus == "Paid" }
-    InflowCategory.PENDING_RECEIVABLES -> bookings.filter { it.tripStatus != "Cancelled" && it.paymentStatus == "Pending" }
-    InflowCategory.SEDANS -> bookings.filter { it.tripStatus != "Cancelled" && it.vehicleCategory == "Sedans" }
-    InflowCategory.COMPACT_SUVS -> bookings.filter { it.tripStatus != "Cancelled" && it.vehicleCategory == "Compact SUVs" }
-    InflowCategory.SUVS -> bookings.filter { it.tripStatus != "Cancelled" && it.vehicleCategory == "SUVs" }
-    InflowCategory.TOURIST_TRAVELLERS -> bookings.filter { it.tripStatus != "Cancelled" && it.vehicleCategory == "Tourist Travellers" }
-  }
-
+  val filteredBookings = bookings.filter { it.tripStatus != "Cancelled" }
   val grossBilled = filteredBookings.sumOf { it.totalAmount }
   val realizedPaid = filteredBookings.filter { it.paymentStatus == "Paid" }.sumOf { it.totalAmount }
   val pendingReceivable = filteredBookings.filter { it.paymentStatus == "Pending" }.sumOf { it.totalAmount }
@@ -451,7 +441,6 @@ fun RevenueCashflowPerformanceCard(
         .fillMaxWidth()
         .padding(18.dp)
     ) {
-      // Header Row with "LIVE REALIZED INFLOWS" badge and "Refresh Revenue" button
       FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -466,7 +455,7 @@ fun RevenueCashflowPerformanceCard(
           )
           Spacer(modifier = Modifier.height(4.dp))
           Text(
-            text = "Real-time breakdown of gross billed revenue, realized payments, outstanding receivables, payment channels, and recent transaction inflows.",
+            text = "Real-time breakdown of gross billed revenue, realized payments, outstanding receivables, GST tax, and net operating profit.",
             style = MaterialTheme.typography.bodyMedium,
             color = TextSecondarySlate
           )
@@ -526,210 +515,161 @@ fun RevenueCashflowPerformanceCard(
 
       Spacer(modifier = Modifier.height(16.dp))
 
-      // Warm filter bar container matching the screenshot
+      val paidCount = filteredBookings.count { it.paymentStatus == "Paid" }
+      val pendingCount = filteredBookings.count { it.paymentStatus != "Paid" }
+      val tripExpensesTotal = filteredBookings.sumOf { it.expenseAmount }
+      val netOperatingCashflow = grossBilled - tripExpensesTotal - gstTotal
+
+      // Interactive Multi-Stage Cashflow Flow Diagram Container
       Surface(
-        color = FilterBarWarmBg,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, FilterBarBorder),
+        color = Color(0xFFF4F8FF),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.5.dp, Color(0xFFC5D8F6)),
         modifier = Modifier.fillMaxWidth()
       ) {
-        FlowRow(
+        Column(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(12.dp),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(14.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(end = 4.dp, top = 6.dp, bottom = 6.dp)
+          Surface(
+            color = Color(0xFFE0ECFF),
+            shape = RoundedCornerShape(50),
+            border = BorderStroke(1.dp, Color(0xFFB6D0FA))
           ) {
-            Icon(
-              imageVector = Icons.Default.FilterList,
-              contentDescription = null,
-              tint = TextMutedUppercase,
-              modifier = Modifier.size(15.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
             Text(
-              text = "SELECT CATEGORY TO VIEW DETAILS:",
-              style = MaterialTheme.typography.labelSmall,
-              color = TextMutedUppercase
+              text = "LIVE CASHFLOW PIPELINE FLOW DIAGRAM",
+              color = Color(0xFF0058DF),
+              fontSize = 10.sp,
+              fontWeight = FontWeight.ExtraBold,
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
             )
           }
 
-          CategoryFilterPill(
-            category = InflowCategory.ALL_INFLOWS,
-            selected = selectedCategory == InflowCategory.ALL_INFLOWS,
-            icon = Icons.Default.GridView,
-            chipBg = Color.White,
-            chipText = TextPrimaryDark,
-            onClick = { onSelectCategory(InflowCategory.ALL_INFLOWS) }
+          // Stage 1: Gross Billed Revenue Node
+          CashflowSummaryMiniCard(
+            label = "STAGE 1 • GROSS BILLED INFLOW",
+            amount = formatInr(grossBilled),
+            subtext = "${filteredBookings.size} Active Trips in Pipeline",
+            bg = Color(0xFFECF3FF),
+            border = Color(0xFF3B82F6),
+            accent = Color(0xFF0A66EE),
+            modifier = Modifier.fillMaxWidth()
           )
-          CategoryFilterPill(
-            category = InflowCategory.GST_TAX_TAB,
-            selected = selectedCategory == InflowCategory.GST_TAX_TAB,
-            icon = Icons.Default.Percent,
-            chipBg = KpiTealBg,
-            chipText = KpiTealIcon,
-            onClick = { onSelectCategory(InflowCategory.GST_TAX_TAB) }
-          )
-          CategoryFilterPill(
-            category = InflowCategory.REALIZED_PAID,
-            selected = selectedCategory == InflowCategory.REALIZED_PAID,
-            icon = Icons.Default.CheckCircle,
-            chipBg = KpiGreenBg,
-            chipText = KpiGreenIcon,
-            onClick = { onSelectCategory(InflowCategory.REALIZED_PAID) }
-          )
-          CategoryFilterPill(
-            category = InflowCategory.PENDING_RECEIVABLES,
-            selected = selectedCategory == InflowCategory.PENDING_RECEIVABLES,
-            icon = Icons.Default.Schedule,
-            chipBg = KpiAmberBg,
-            chipText = KpiAmberIcon,
-            onClick = { onSelectCategory(InflowCategory.PENDING_RECEIVABLES) }
-          )
-          CategoryFilterPill(
-            category = InflowCategory.SEDANS,
-            selected = selectedCategory == InflowCategory.SEDANS,
-            icon = Icons.Default.DirectionsCar,
-            chipBg = KpiBlueBg,
-            chipText = KpiBlueIcon,
-            onClick = { onSelectCategory(InflowCategory.SEDANS) }
-          )
-          CategoryFilterPill(
-            category = InflowCategory.COMPACT_SUVS,
-            selected = selectedCategory == InflowCategory.COMPACT_SUVS,
-            icon = Icons.Default.TimeToLeave,
-            chipBg = KpiTealBg,
-            chipText = KpiTealIcon,
-            onClick = { onSelectCategory(InflowCategory.COMPACT_SUVS) }
-          )
-          CategoryFilterPill(
-            category = InflowCategory.SUVS,
-            selected = selectedCategory == InflowCategory.SUVS,
-            icon = Icons.Default.AirportShuttle,
-            chipBg = KpiOrangeBg,
-            chipText = KpiOrangeIcon,
-            onClick = { onSelectCategory(InflowCategory.SUVS) }
-          )
-          CategoryFilterPill(
-            category = InflowCategory.TOURIST_TRAVELLERS,
-            selected = selectedCategory == InflowCategory.TOURIST_TRAVELLERS,
-            icon = Icons.Default.DirectionsBus,
-            chipBg = KpiGreenBg,
-            chipText = KpiGreenIcon,
-            onClick = { onSelectCategory(InflowCategory.TOURIST_TRAVELLERS) }
-          )
-        }
-      }
 
-      Spacer(modifier = Modifier.height(16.dp))
+          // Flow Connector Arrow 1 -> 2
+          CashflowDiagramArrowConnector(caption = "SPLITS INTO REALIZED & RECEIVABLES")
 
-      // Summary Cashflow Sub-Cards Row (matching the bottom pastel cards peeking in the screenshot)
-      FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-      ) {
-        CashflowSummaryMiniCard(
-          label = "GROSS BILLED (${selectedCategory.label.uppercase()})",
-          amount = formatInr(grossBilled),
-          subtext = "${filteredBookings.size} matching trips",
-          bg = Color(0xFFECF3FF),
-          border = CardBorder,
-          accent = Color(0xFF0A66EE),
-          modifier = Modifier.weight(1f)
-        )
-        CashflowSummaryMiniCard(
-          label = "REALIZED INFLOWS (PAID)",
-          amount = formatInr(realizedPaid),
-          subtext = "Settled via UPI / Bank / Cash",
-          bg = KpiGreenBg,
-          border = KpiGreenIcon.copy(alpha = 0.3f),
-          accent = KpiGreenIcon,
-          modifier = Modifier.weight(1f)
-        )
-        CashflowSummaryMiniCard(
-          label = "OUTSTANDING RECEIVABLES",
-          amount = formatInr(pendingReceivable),
-          subtext = " include 5% GST (${formatInr(gstTotal)})",
-          bg = KpiAmberBg,
-          border = KpiAmberIcon.copy(alpha = 0.3f),
-          accent = KpiAmberIcon,
-          modifier = Modifier.weight(1f)
-        )
-      }
-
-      if (filteredBookings.isNotEmpty()) {
-        Spacer(modifier = Modifier.height(16.dp))
-        HorizontalDivider(color = CardBorder)
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-          text = "Recent Inflow Transactions (${selectedCategory.label})",
-          style = MaterialTheme.typography.titleMedium,
-          color = TextPrimaryDark
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-
-        filteredBookings.take(5).forEach { booking ->
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+          // Stage 2: Realized (Paid) vs Pending Receivables Side-by-Side
+          FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
           ) {
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = "${booking.customerName} • ${booking.vehicleCategory}",
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                color = TextPrimaryDark
-              )
-              Text(
-                text = "${booking.pickupLocation} → ${booking.dropLocation} (${booking.paymentChannel})",
-                fontSize = 12.sp,
-                color = TextSecondarySlate
-              )
-            }
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-              Column(horizontalAlignment = Alignment.End) {
-                Text(
-                  text = formatInr(booking.totalAmount),
-                  fontWeight = FontWeight.Bold,
-                  fontSize = 14.sp,
-                  color = TextPrimaryDark
-                )
-                Text(
-                  text = "GST: ${formatInr(booking.gstAmount)}",
-                  fontSize = 11.sp,
-                  color = TextSecondarySlate
-                )
-              }
-              Surface(
-                color = if (booking.paymentStatus == "Paid") KpiGreenBg else KpiAmberBg,
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                  .clip(RoundedCornerShape(8.dp))
-                  .clickable { onToggleBookingPayment(booking) }
-              ) {
-                Text(
-                  text = booking.paymentStatus,
-                  color = if (booking.paymentStatus == "Paid") KpiGreenIcon else KpiAmberIcon,
-                  fontSize = 11.sp,
-                  fontWeight = FontWeight.Bold,
-                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-              }
-            }
+            CashflowSummaryMiniCard(
+              label = "STAGE 2A • REALIZED INFLOWS (PAID)",
+              amount = formatInr(realizedPaid),
+              subtext = "$paidCount Paid Trips (UPI / Bank / Cash)",
+              bg = KpiGreenBg,
+              border = KpiGreenIcon.copy(alpha = 0.5f),
+              accent = KpiGreenIcon,
+              modifier = Modifier.weight(1f)
+            )
+            CashflowSummaryMiniCard(
+              label = "STAGE 2B • OUTSTANDING RECEIVABLES",
+              amount = formatInr(pendingReceivable),
+              subtext = "$pendingCount Pending Trips to Collect",
+              bg = KpiAmberBg,
+              border = KpiAmberIcon.copy(alpha = 0.5f),
+              accent = KpiAmberIcon,
+              modifier = Modifier.weight(1f)
+            )
           }
+
+          // Flow Connector Arrow 2 -> 3
+          CashflowDiagramArrowConnector(caption = "LESS GST TAX & TRIP OPERATING EXPENSES")
+
+          // Stage 3: Deductions (GST Tax + Trip Operating Expenses)
+          FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            CashflowSummaryMiniCard(
+              label = "STAGE 3A • COLLECTED NET GST",
+              amount = formatInr(gstTotal),
+              subtext = "CGST: ${formatInr(gstTotal / 2)} + SGST: ${formatInr(gstTotal / 2)}",
+              bg = KpiTealBg,
+              border = KpiTealIcon.copy(alpha = 0.5f),
+              accent = KpiTealIcon,
+              modifier = Modifier.weight(1f)
+            )
+            CashflowSummaryMiniCard(
+              label = "STAGE 3B • TRIP OPERATING EXPENSES",
+              amount = formatInr(tripExpensesTotal),
+              subtext = "Fuel, Driver Bata, Toll & Parking",
+              bg = Color(0xFFFFF1F2),
+              border = Color(0xFFF43F5E).copy(alpha = 0.45f),
+              accent = Color(0xFFBE123C),
+              modifier = Modifier.weight(1f)
+            )
+          }
+
+          // Flow Connector Arrow 3 -> 4
+          CashflowDiagramArrowConnector(caption = "NET CASHFLOW RESULT")
+
+          // Stage 4: Final Net Operating Profit / Cashflow Node
+          CashflowSummaryMiniCard(
+            label = "STAGE 4 • NET OPERATING CASHFLOW / PROFIT",
+            amount = formatInr(netOperatingCashflow),
+            subtext = "Gross (${formatInr(grossBilled)}) − Expenses (${formatInr(tripExpensesTotal)}) − GST (${formatInr(gstTotal)})",
+            bg = Color(0xFFD1FAE5),
+            border = Color(0xFF10B981),
+            accent = Color(0xFF047857),
+            modifier = Modifier.fillMaxWidth()
+          )
         }
+      }
+    }
+  }
+}
+
+@Composable
+private fun CashflowDiagramArrowConnector(caption: String) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.Center,
+    verticalAlignment = Alignment.CenterVertically
+  ) {
+    Surface(
+      color = Color.White,
+      shape = RoundedCornerShape(50),
+      border = BorderStroke(1.dp, Color(0xFFBFD6F6))
+    ) {
+      Row(
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+      ) {
+        Text(
+          text = "⬇",
+          color = Color(0xFF0A66EE),
+          fontSize = 13.sp,
+          fontWeight = FontWeight.ExtraBold
+        )
+        Text(
+          text = caption,
+          color = TextSecondarySlate,
+          fontSize = 10.sp,
+          fontWeight = FontWeight.ExtraBold
+        )
+        Text(
+          text = "⬇",
+          color = Color(0xFF0A66EE),
+          fontSize = 13.sp,
+          fontWeight = FontWeight.ExtraBold
+        )
       }
     }
   }
