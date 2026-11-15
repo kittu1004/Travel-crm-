@@ -233,15 +233,15 @@ function renderAndroidInvoiceSheetHtml(b) {
       <div class="ati-info-grid">
         <div class="ati-info-box">
           <div class="ati-info-box-label">BILLED TO (PASSENGER)</div>
-          <div class="ati-info-primary">${b.customerName || 'Passenger'}</div>
+          <div class="ati-info-primary">${b.customerName || 'Passenger'}${b.companyName ? ' — ' + b.companyName : ''}</div>
           <div class="ati-info-secondary">Mobile: ${b.customerPhone || 'N/A'}</div>
-          <div class="ati-info-secondary">${b.companyName || b.pickupLocation || 'N/A'}</div>
+          <div class="ati-info-secondary">Address: ${b.customerAddress || b.companyName || b.pickupLocation || 'N/A'}</div>
         </div>
         <div class="ati-info-box">
           <div class="ati-info-box-label">TRIP, VEHICLE &amp; DRIVER DETAILS</div>
           <div class="ati-info-primary">${pickupUpper} &nbsp;--&gt;&nbsp; ${dropUpper} (${distKm} KM)</div>
           <div class="ati-info-secondary" style="color:#0F172A;">Vehicle: ${vehicleLabel} &nbsp;|&nbsp; Reg No: ${regNo}</div>
-          <div class="ati-info-secondary">Driver: ${driverLabel} &nbsp;|&nbsp; Package: One Way</div>
+          <div class="ati-info-secondary">Driver: ${driverLabel} &nbsp;|&nbsp; Trip Details: ${b.tripPackage || 'Only Drop'}</div>
         </div>
       </div>
 
@@ -322,75 +322,419 @@ function renderAndroidInvoiceSheetHtml(b) {
 }
 
 /* ==========================================================================
-   UNIVERSAL STANDALONE DOCUMENT DOWNLOADER (FOR INVOICES & ALL FORMS)
+   UNIVERSAL STANDALONE PDF GENERATOR & DOWNLOADER (ALL FORMS & INVOICES IN PDF)
    ========================================================================== */
-function triggerStandaloneDocDownload(fileName, docTitle, innerBodyHtml) {
-  const standaloneHtml = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${docTitle}</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-weight: 700; }
-    body { background: #F1F5F9; padding: 24px; color: #0F172A; }
-    .top-print-bar { max-width: 820px; margin: 0 auto 14px; display: flex; justify-content: space-between; align-items: center; background: #0B1120; color: #FFF; padding: 10px 16px; border-radius: 10px; }
-    .top-print-btn { background: #16A34A; color: #FFF; border: none; border-radius: 8px; padding: 8px 16px; font-size: 13px; cursor: pointer; font-weight: 800; }
-    .android-tax-invoice-sheet { background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 14px; padding: 20px; color: #0F172A; max-width: 820px; margin: 0 auto; box-shadow: 0 6px 20px rgba(15,23,42,0.08); }
-    .ati-header-banner { background: #1D63B8; border-radius: 10px; padding: 14px 16px; color: #FFFFFF; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-    .ati-header-left { display: flex; align-items: center; gap: 12px; }
-    .ati-logo-box { width: 56px; height: 56px; border-radius: 10px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 3px; }
-    .ati-agency-name { font-size: 17px; font-weight: 800; color: #FFFFFF; }
-    .ati-agency-sub { font-size: 11px; color: #DBEAFE; margin-top: 2px; }
-    .ati-header-right { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-    .ati-yellow-badge { background: #F5B014; color: #0F172A; font-size: 10px; font-weight: 800; padding: 3px 10px; border-radius: 5px; }
-    .ati-inv-no { font-size: 13px; font-weight: 800; color: #FFFFFF; }
-    .ati-inv-date { font-size: 10.5px; color: #DBEAFE; }
-    .ati-info-grid { display: grid; grid-template-columns: 0.95fr 1.15fr; gap: 10px; margin-bottom: 12px; }
-    .ati-info-box { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 11px 12px; }
-    .ati-info-box-label { font-size: 9.5px; font-weight: 800; color: #1D63B8; margin-bottom: 4px; }
-    .ati-info-primary { font-size: 13px; font-weight: 800; color: #0F172A; margin-bottom: 3px; }
-    .ati-info-secondary { font-size: 11px; color: #475569; margin-bottom: 2px; }
-    .ati-table-wrap { border: 1px solid #E2E8F0; border-radius: 7px; overflow: hidden; margin-bottom: 12px; }
-    .ati-table { width: 100%; border-collapse: collapse; }
-    .ati-table thead tr { background: #1D63B8; color: #FFFFFF; }
-    .ati-table th { font-size: 9.5px; font-weight: 800; padding: 8px 10px; text-align: left; }
-    .ati-table td { padding: 9px 10px; border-top: 1px solid #E2E8F0; font-size: 11.5px; color: #0F172A; }
-    .ati-table tbody tr:nth-child(even) { background: #F8FAFC; }
-    .ati-desc-main { font-size: 11.5px; font-weight: 800; color: #0F172A; }
-    .ati-desc-sub { font-size: 9.5px; color: #64748B; margin-top: 2px; }
-    .ati-summary-grid { display: grid; grid-template-columns: 1.15fr 0.95fr; gap: 12px; align-items: start; margin-bottom: 14px; }
-    .ati-words-box { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 11px 12px; }
-    .ati-words-title { font-size: 9.5px; font-weight: 800; color: #64748B; margin-bottom: 4px; }
-    .ati-words-value { font-size: 11.5px; font-style: italic; font-weight: 800; color: #0F172A; margin-bottom: 6px; }
-    .ati-pay-status { font-size: 10.5px; font-weight: 800; }
-    .ati-totals-col { display: flex; flex-direction: column; gap: 6px; }
-    .ati-total-row { display: flex; justify-content: space-between; font-size: 11.5px; color: #475569; padding: 0 4px; }
-    .ati-grand-total-bar { background: #1D63B8; color: #FFFFFF; border-radius: 6px; padding: 9px 12px; display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 800; }
-    .ati-footer-row { border-top: 1px solid #E2E8F0; padding-top: 12px; display: flex; justify-content: space-between; align-items: flex-end; }
-    .ati-signatory-box { text-align: center; min-width: 140px; }
-    .ati-signatory-line { border-top: 1px solid #94A3B8; margin: 4px 0; }
-    @media print { .top-print-bar { display: none !important; } body { background: #FFF; padding: 0; } .android-tax-invoice-sheet { border: none; box-shadow: none; } }
-  </style>
-</head>
-<body>
-  <div class="top-print-bar">
-    <span>${docTitle}</span>
-    <button class="top-print-btn" onclick="window.print()">&#128424; Print / Save as PDF</button>
-  </div>
-  ${innerBodyHtml}
-</body>
-</html>`;
+function drawRoundedRectPath(ctx, x, y, w, h, r) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
 
-  const blob = new Blob([standaloneHtml], { type: 'text/html;charset=utf-8' });
+function buildPdfBytesFromJpegDataUrl(jpegDataUrl, imgWidthPx, imgHeightPx) {
+  const base64Data = jpegDataUrl.split(',')[1];
+  const binaryStr = atob(base64Data);
+  const imgBytes = new Uint8Array(binaryStr.length);
+  for (let i = 0; i < binaryStr.length; i++) {
+    imgBytes[i] = binaryStr.charCodeAt(i);
+  }
+
+  // Standard A4 PDF Page (595.28 x 841.89 pt)
+  const pageW = 595.28;
+  const pageH = 841.89;
+  const enc = new TextEncoder();
+  const chunks = [];
+  const offsets = [0];
+  let byteOffset = 0;
+
+  function pushStr(str) {
+    const bytes = enc.encode(str);
+    chunks.push(bytes);
+    byteOffset += bytes.length;
+  }
+
+  function pushBytes(bytes) {
+    chunks.push(bytes);
+    byteOffset += bytes.length;
+  }
+
+  pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
+
+  // 1: Catalog
+  offsets[1] = byteOffset;
+  pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+  // 2: Pages
+  offsets[2] = byteOffset;
+  pushStr('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
+
+  // 3: Page
+  offsets[3] = byteOffset;
+  pushStr(`3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`);
+
+  // 4: Image XObject (DCTDecode = JPEG)
+  offsets[4] = byteOffset;
+  pushStr(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imgWidthPx} /Height ${imgHeightPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgBytes.length} >>\nstream\n`);
+  pushBytes(imgBytes);
+  pushStr('\nendstream\nendobj\n');
+
+  // 5: Page Content Stream
+  const contentStream = `q\n${pageW} 0 0 ${pageH} 0 0 cm\n/Im0 Do\nQ\n`;
+  offsets[5] = byteOffset;
+  pushStr(`5 0 obj\n<< /Length ${contentStream.length} >>\nstream\n${contentStream}endstream\nendobj\n`);
+
+  // XRef Table
+  const xrefOffset = byteOffset;
+  pushStr('xref\n0 6\n0000000000 65535 f \n');
+  for (let i = 1; i <= 5; i++) {
+    pushStr(String(offsets[i]).padStart(10, '0') + ' 00000 n \n');
+  }
+  pushStr(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`);
+
+  const totalLen = chunks.reduce((sum, arr) => sum + arr.length, 0);
+  const pdfBuffer = new Uint8Array(totalLen);
+  let pos = 0;
+  for (const arr of chunks) {
+    pdfBuffer.set(arr, pos);
+    pos += arr.length;
+  }
+  return pdfBuffer;
+}
+
+function renderSheetHtmlToCanvasForPdf(docTitle, innerBodyHtml) {
+  const temp = document.createElement('div');
+  temp.innerHTML = innerBodyHtml;
+
+  const W = 1240;
+  const H = 1754;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  // Clean White A4 Sheet Background
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, W, H);
+
+  const padX = 64;
+  const contentW = W - padX * 2;
+  let curY = 56;
+
+  // 1. Header Banner
+  const agencyName = (temp.querySelector('.ati-agency-name')?.textContent || docTitle || 'APEX CABS').trim();
+  const subEls = Array.from(temp.querySelectorAll('.ati-agency-sub')).map(el => el.textContent.trim()).filter(Boolean);
+  const badgeText = (temp.querySelector('.ati-yellow-badge')?.textContent || 'CRM PDF').trim();
+  const invNoText = (temp.querySelector('.ati-inv-no')?.textContent || '').trim();
+  const invDateText = (temp.querySelector('.ati-inv-date')?.textContent || `Date: ${todayDdMmYyyy()}`).trim();
+
+  const headerH = 148;
+  drawRoundedRectPath(ctx, padX, curY, contentW, headerH, 18);
+  ctx.fillStyle = '#1D63B8';
+  ctx.fill();
+
+  // Taxi Logo Box inside Header
+  const logoX = padX + 26;
+  const logoY = curY + 26;
+  drawRoundedRectPath(ctx, logoX, logoY, 96, 96, 18);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  drawRoundedRectPath(ctx, logoX + 10, logoY + 10, 76, 76, 14);
+  ctx.fillStyle = '#1D63B8';
+  ctx.fill();
+  ctx.fillStyle = '#F5B014';
+  ctx.fillRect(logoX + 34, logoY + 20, 28, 10);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 30px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('TAXI', logoX + 48, logoY + 64);
+
+  // Header Left Text
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 29px sans-serif';
+  ctx.fillText(agencyName, logoX + 118, curY + 54);
+
+  ctx.fillStyle = '#DBEAFE';
+  ctx.font = 'bold 18px sans-serif';
+  if (subEls[0]) ctx.fillText(subEls[0], logoX + 118, curY + 86);
+  if (subEls[1]) ctx.fillText(subEls[1], logoX + 118, curY + 114);
+
+  // Header Right Yellow Badge + Doc Number + Date
+  const rightX = padX + contentW - 26;
+  ctx.font = 'bold 17px sans-serif';
+  const badgeW = Math.max(140, ctx.measureText(badgeText).width + 32);
+  drawRoundedRectPath(ctx, rightX - badgeW, curY + 24, badgeW, 34, 8);
+  ctx.fillStyle = '#F5B014';
+  ctx.fill();
+  ctx.fillStyle = '#0F172A';
+  ctx.textAlign = 'center';
+  ctx.fillText(badgeText, rightX - badgeW / 2, curY + 47);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 22px sans-serif';
+  if (invNoText) ctx.fillText(invNoText, rightX, curY + 90);
+  ctx.fillStyle = '#DBEAFE';
+  ctx.font = 'bold 18px sans-serif';
+  ctx.fillText(invDateText, rightX, curY + 120);
+
+  curY += headerH + 26;
+
+  // 2. Info Grid Boxes (if present, e.g., BILLED TO & TRIP/VEHICLE/DRIVER or Summary Box)
+  const infoBoxes = Array.from(temp.querySelectorAll('.ati-info-grid .ati-info-box'));
+  if (infoBoxes.length >= 2) {
+    const gap = 20;
+    const boxW = (contentW - gap) / 2;
+    const boxH = 148;
+    infoBoxes.slice(0, 2).forEach((box, idx) => {
+      const bx = padX + idx * (boxW + gap);
+      drawRoundedRectPath(ctx, bx, curY, boxW, boxH, 14);
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.stroke();
+
+      const lbl = (box.querySelector('.ati-info-box-label')?.textContent || '').trim();
+      const pri = (box.querySelector('.ati-info-primary')?.textContent || '').trim();
+      const secs = Array.from(box.querySelectorAll('.ati-info-secondary')).map(s => s.textContent.trim());
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#1D63B8';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText(lbl, bx + 20, curY + 32);
+
+      ctx.fillStyle = '#0F172A';
+      ctx.font = 'bold 21px sans-serif';
+      ctx.fillText(pri.slice(0, 44), bx + 20, curY + 64);
+
+      ctx.fillStyle = '#334155';
+      ctx.font = 'bold 17px sans-serif';
+      if (secs[0]) ctx.fillText(secs[0].slice(0, 52), bx + 20, curY + 96);
+      if (secs[1]) ctx.fillText(secs[1].slice(0, 52), bx + 20, curY + 124);
+    });
+    curY += boxH + 26;
+  } else {
+    // Check if there is a single summary .ati-info-box (e.g., GST Statement or Financial Report)
+    const singleInfoBox = temp.querySelector('.ati-info-box');
+    if (singleInfoBox) {
+      const rows = Array.from(singleInfoBox.querySelectorAll('.ati-total-row'));
+      const boxH = 60 + rows.length * 42;
+      drawRoundedRectPath(ctx, padX, curY, contentW, boxH, 14);
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fill();
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      const lbl = (singleInfoBox.querySelector('.ati-info-box-label')?.textContent || 'SUMMARY').trim();
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#1D63B8';
+      ctx.font = 'bold 17px sans-serif';
+      ctx.fillText(lbl, padX + 20, curY + 34);
+
+      let ry = curY + 70;
+      rows.forEach(r => {
+        const spans = r.querySelectorAll('span');
+        const leftTxt = (spans[0]?.textContent || '').trim();
+        const rightTxt = (spans[1]?.textContent || '').trim();
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#334155';
+        ctx.font = 'bold 18px sans-serif';
+        ctx.fillText(leftTxt, padX + 20, ry);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#0F172A';
+        ctx.fillText(rightTxt, padX + contentW - 20, ry);
+        ry += 38;
+      });
+      curY += boxH + 24;
+    }
+  }
+
+  // 3. Main Particulars / Form Data Table (.ati-table)
+  const tableEl = temp.querySelector('.ati-table');
+  if (tableEl) {
+    const ths = Array.from(tableEl.querySelectorAll('thead th')).map(th => th.textContent.trim());
+    const trs = Array.from(tableEl.querySelectorAll('tbody tr'));
+    const thH = 48;
+
+    drawRoundedRectPath(ctx, padX, curY, contentW, thH, 10);
+    ctx.fillStyle = '#1D63B8';
+    ctx.fill();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 16px sans-serif';
+
+    const colCount = ths.length;
+    const colPositions = colCount === 4
+      ? [padX + 24, padX + 100, padX + contentW - 280, padX + contentW - 24]
+      : colCount === 3
+      ? [padX + 24, padX + 110, padX + contentW - 24]
+      : ths.map((_, i) => padX + 20 + (i * (contentW - 40)) / Math.max(1, colCount - 1));
+
+    ths.forEach((t, idx) => {
+      ctx.textAlign = idx === colCount - 1 ? 'right' : 'left';
+      ctx.fillText(t, colPositions[idx], curY + 30);
+    });
+    curY += thH;
+
+    trs.slice(0, 16).forEach((tr, rowIdx) => {
+      const tds = Array.from(tr.querySelectorAll('td'));
+      const hasSub = tr.querySelector('.ati-desc-sub') !== null;
+      const rowH = hasSub ? 66 : 50;
+
+      ctx.fillStyle = rowIdx % 2 === 1 ? '#F8FAFC' : '#FFFFFF';
+      ctx.fillRect(padX, curY, contentW, rowH);
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(padX, curY, contentW, rowH);
+
+      tds.forEach((td, cIdx) => {
+        const mainDesc = td.querySelector('.ati-desc-main');
+        const subDesc = td.querySelector('.ati-desc-sub');
+        const isLast = cIdx === tds.length - 1;
+        const xPos = colPositions[Math.min(cIdx, colPositions.length - 1)];
+        ctx.textAlign = isLast ? 'right' : 'left';
+
+        if (mainDesc) {
+          ctx.fillStyle = '#0F172A';
+          ctx.font = 'bold 18px sans-serif';
+          ctx.fillText(mainDesc.textContent.trim().slice(0, 56), xPos, curY + (subDesc ? 26 : 32));
+          if (subDesc) {
+            ctx.fillStyle = '#64748B';
+            ctx.font = 'bold 15px sans-serif';
+            ctx.fillText(subDesc.textContent.trim().slice(0, 68), xPos, curY + 50);
+          }
+        } else {
+          ctx.fillStyle = isLast ? '#0F172A' : '#334155';
+          ctx.font = 'bold 18px sans-serif';
+          ctx.fillText(td.textContent.trim().slice(0, 55), xPos, curY + 32);
+        }
+      });
+      curY += rowH;
+    });
+    curY += 26;
+  }
+
+  // 4. Bottom Summary Section (Words Box on Left, SubTotal/GST/GrandTotal on Right)
+  const summaryGrid = temp.querySelector('.ati-summary-grid');
+  if (summaryGrid) {
+    const leftW = contentW * 0.54;
+    const rightW = contentW * 0.43;
+    const rightXStart = padX + contentW - rightW;
+    const boxH = 140;
+
+    drawRoundedRectPath(ctx, padX, curY, leftW, boxH, 12);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fill();
+    ctx.strokeStyle = '#CBD5E1';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const wordsTitle = (summaryGrid.querySelector('.ati-words-title')?.textContent || 'TOTAL AMOUNT IN WORDS').trim();
+    const wordsVal = (summaryGrid.querySelector('.ati-words-value')?.textContent || '').trim();
+    const payStat = (summaryGrid.querySelector('.ati-pay-status')?.textContent || '').trim();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#64748B';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.fillText(wordsTitle, padX + 18, curY + 32);
+
+    ctx.fillStyle = '#0F172A';
+    ctx.font = 'italic bold 18px sans-serif';
+    ctx.fillText(wordsVal.slice(0, 54), padX + 18, curY + 68);
+
+    ctx.fillStyle = payStat.includes('PAID') ? '#16A34A' : '#D97706';
+    ctx.font = 'bold 17px sans-serif';
+    ctx.fillText(payStat, padX + 18, curY + 108);
+
+    // Totals Column
+    const totalRows = Array.from(summaryGrid.querySelectorAll('.ati-totals-col .ati-total-row'));
+    let ty = curY + 26;
+    totalRows.forEach(tr => {
+      const spans = tr.querySelectorAll('span');
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText((spans[0]?.textContent || '').trim(), rightXStart + 8, ty);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#0F172A';
+      ctx.fillText((spans[1]?.textContent || '').trim(), padX + contentW - 8, ty);
+      ty += 34;
+    });
+
+    const grandBar = summaryGrid.querySelector('.ati-grand-total-bar');
+    if (grandBar) {
+      const gSpans = grandBar.querySelectorAll('span');
+      drawRoundedRectPath(ctx, rightXStart, curY + 86, rightW, 54, 10);
+      ctx.fillStyle = '#1D63B8';
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 21px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText((gSpans[0]?.textContent || 'GRAND TOTAL').trim(), rightXStart + 18, curY + 120);
+      ctx.textAlign = 'right';
+      ctx.fillText((gSpans[1]?.textContent || '').trim(), padX + contentW - 18, curY + 120);
+    }
+
+    curY += boxH + 36;
+  }
+
+  // 5. Footer & Authorized Signatory
+  const footerY = Math.max(curY + 20, H - 150);
+  ctx.strokeStyle = '#CBD5E1';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(padX, footerY);
+  ctx.lineTo(padX + contentW, footerY);
+  ctx.stroke();
+
+  const sigName = (temp.querySelector('.ati-signatory-box div')?.textContent || agencyName).trim();
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#0F172A';
+  ctx.font = 'bold 19px sans-serif';
+  ctx.fillText(`Thank you for choosing ${agencyName}!`, padX, footerY + 42);
+  ctx.fillStyle = '#64748B';
+  ctx.font = 'bold 15px sans-serif';
+  ctx.fillText('Official computer-generated CRM PDF document.', padX, footerY + 70);
+
+  ctx.textAlign = 'center';
+  const sigCenterX = padX + contentW - 130;
+  ctx.fillStyle = '#0F172A';
+  ctx.font = 'bold 19px sans-serif';
+  ctx.fillText(sigName, sigCenterX, footerY + 36);
+  ctx.strokeStyle = '#64748B';
+  ctx.beginPath();
+  ctx.moveTo(sigCenterX - 110, footerY + 48);
+  ctx.lineTo(sigCenterX + 110, footerY + 48);
+  ctx.stroke();
+  ctx.fillStyle = '#64748B';
+  ctx.font = 'bold 15px sans-serif';
+  ctx.fillText('Authorized Signatory', sigCenterX, footerY + 72);
+
+  return canvas;
+}
+
+function triggerStandaloneDocDownload(fileName, docTitle, innerBodyHtml) {
+  const cleanName = String(fileName || docTitle || 'CRM_Document').replace(/\.(html|pdf)$/i, '');
+  const pdfFileName = `${cleanName}.pdf`;
+  const canvas = renderSheetHtmlToCanvasForPdf(docTitle, innerBodyHtml);
+  const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.95);
+  const pdfBytes = buildPdfBytesFromJpegDataUrl(jpegDataUrl, canvas.width, canvas.height);
+
+  const blob = new Blob([pdfBytes], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = fileName.endsWith('.html') ? fileName : `${fileName}.html`;
+  a.download = pdfFileName;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
 function normalizeMobile(raw) {
@@ -872,26 +1216,25 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
   const initGst = existing.gstAmount !== undefined ? Number(existing.gstAmount) : Math.round((initSubTotal * currentRate) / 100);
   const initTotal = initSubTotal + initGst;
   const activeTripPkg = existing.tripPackage || 'Only Drop';
-  const isManualFare = existing.fareMode === 'manual' || (initBase > 0 && initDist === 0);
 
   const cabSelectOptions = CAB_OPTIONS.map(c => `
     <option value="${c.category}" ${existing.vehicleCategory === c.category ? 'selected' : ''}>${c.label}</option>
   `).join('');
 
+  const tripPackageOptions = [
+    'Only Drop',
+    'Round Trip',
+    '4 Hours Rental',
+    '8 Hours Rental',
+    '10 Hours Rental',
+    '12 Hours Rental',
+    'Day Package'
+  ].map(pkg => `<option value="${pkg}" ${activeTripPkg === pkg ? 'selected' : ''}>${pkg}</option>`).join('');
+
   const driverSelectOptions = [
     `<option value="">-- Auto Assign Available Driver --</option>`,
     ...state.drivers.map(d => `<option value="${d.name}" data-phone="${d.phone || ''}" ${existing.driverName === d.name ? 'selected' : ''}>${d.name}${d.assignedVehicle ? ' (' + d.assignedVehicle + ')' : ''}</option>`)
   ].join('');
-
-  const tripOptionPill = (pkgValue, labelText) => {
-    const isAct = activeTripPkg === pkgValue;
-    return `
-      <button type="button" class="cbf-radio-pill ${isAct ? 'active' : ''}" data-pkg="${pkgValue}" onclick="selectCabTripPackage('${prefix}', '${pkgValue}')">
-        <span class="cbf-radio-dot"></span>
-        <span>${labelText}</span>
-      </button>
-    `;
-  };
 
   return `
     <div class="cab-booking-dark-card" id="${prefix}-form-root">
@@ -905,15 +1248,16 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
           <div class="cbf-subtitle">Book cabs for riders, select rental packages, and dispatch designated drivers instantly.</div>
         </div>
         <div class="cbf-header-btns">
-          <button type="button" class="cbf-back-btn" onclick="downloadFormEntry('booking', '${prefix}')">&#11015; Download Invoice / Form</button>
+          <button type="button" class="cbf-back-btn" onclick="downloadFormEntry('booking', '${prefix}')">&#11015; Download PDF</button>
           <button type="button" class="cbf-back-btn" onclick="scrollToBookingHistoryCards()">&#8592; Back to Booking History</button>
         </div>
       </div>
 
       <form onsubmit="submitBookingForm(event, '${existing.id || ''}', '${prefix}')">
-        <input type="hidden" id="${prefix}-trip-package" value="${activeTripPkg}" />
-        <input type="hidden" id="${prefix}-fare-mode" value="${isManualFare ? 'manual' : 'auto'}" />
         <input type="hidden" id="${prefix}-gst" value="${initGst}" />
+        <input type="hidden" id="${prefix}-veh-model" value="${existing.vehicleModel || CAB_OPTIONS[0].model}" />
+        <input type="hidden" id="${prefix}-driver-phone" value="${existing.driverPhone || ''}" />
+        <input type="hidden" id="${prefix}-expense" value="${existing.expenseAmount || 0}" />
 
         <!-- Row 1: Select Cab & Pickup Date -->
         <div class="cbf-grid-2">
@@ -936,20 +1280,34 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
           </div>
         </div>
 
-        <!-- Row 2: Full Name & Phone Number -->
-        <div class="cbf-grid-2">
+        <!-- Row 2: Customer Name | Company Name (Beside Customer Name) | Address | Phone Number -->
+        <div class="cbf-grid-4" style="margin-bottom:15px;">
           <div>
-            <label class="cbf-label">Full Name</label>
+            <label class="cbf-label">Customer Name</label>
             <div class="cbf-input-wrap">
               <span class="cbf-icon">&#128100;</span>
-              <input type="text" id="${prefix}-customer" placeholder="Enter rider full name" value="${existing.customerName || ''}" required />
+              <input type="text" id="${prefix}-customer" placeholder="Enter customer name" value="${existing.customerName || ''}" required />
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">Company Name</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#127970;</span>
+              <input type="text" id="${prefix}-company" placeholder="Enter company name" value="${existing.companyName || ''}" />
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">Address</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128205;</span>
+              <input type="text" id="${prefix}-address" placeholder="Enter customer address" value="${existing.customerAddress || ''}" />
             </div>
           </div>
           <div>
             <label class="cbf-label">Phone Number</label>
             <div class="cbf-input-wrap">
               <span class="cbf-icon">&#128222;</span>
-              <input type="tel" id="${prefix}-phone" placeholder="Enter rider phone number" value="${existing.customerPhone || ''}" required />
+              <input type="tel" id="${prefix}-phone" placeholder="Enter phone number" value="${existing.customerPhone || ''}" required />
             </div>
           </div>
         </div>
@@ -972,31 +1330,16 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
           </div>
         </div>
 
-        <!-- Row 4: Trip Details (Only Drop | Round Trip) -->
-        <div class="cbf-row" id="${prefix}-pkg-group">
-          <label class="cbf-label">Trip Details</label>
-          <div class="cbf-grid-2" style="margin-bottom:0;">
-            ${tripOptionPill('Only Drop', 'Only Drop')}
-            ${tripOptionPill('Round Trip', 'Round Trip')}
-          </div>
-        </div>
-
-        <!-- Row 5: Hourly Rental (4 Hours | 8 Hours | 10 Hours | 12 Hours) -->
-        <div class="cbf-row">
-          <label class="cbf-label">Hourly Rental</label>
-          <div class="cbf-grid-4">
-            ${tripOptionPill('4 Hours Rental', '4 Hours Rental')}
-            ${tripOptionPill('8 Hours Rental', '8 Hours Rental')}
-            ${tripOptionPill('10 Hours Rental', '10 Hours Rental')}
-            ${tripOptionPill('12 Hours Rental', '12 Hours Rental')}
-          </div>
-        </div>
-
-        <!-- Row 6: Day Package | Assign Driver | GST Billing Option -->
+        <!-- Row 4: Trip Details (Single Select Tab) | Assign Driver | GST Billing Option -->
         <div class="cbf-grid-3">
           <div>
-            <label class="cbf-label">Day Package</label>
-            ${tripOptionPill('Day Package', 'Day Package')}
+            <label class="cbf-label">Trip Details</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128662;</span>
+              <select id="${prefix}-trip-package" onchange="recalcBookingGst('${prefix}')">
+                ${tripPackageOptions}
+              </select>
+            </div>
           </div>
           <div>
             <label class="cbf-label">Assign Driver</label>
@@ -1020,85 +1363,8 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
           </div>
         </div>
 
-        <!-- Row 7: Customer GST Details Tab -->
-        <div class="cbf-row">
-          <label class="cbf-label">Customer GST Details Tab</label>
-          <button type="button" class="cbf-cust-gst-btn" onclick="toggleCustomerGstDrawer('${prefix}')">
-            <span>&#43;</span>
-            <span>Customer GST Details</span>
-          </button>
-
-          <div id="${prefix}-cust-gst-drawer" class="cbf-cust-gst-drawer" style="display:${existing.companyName ? 'block' : 'none'};">
-            <div class="cbf-grid-3" style="margin-bottom:10px;">
-              <div>
-                <label class="cbf-label">Company / Billing Name</label>
-                <div class="cbf-input-wrap">
-                  <span class="cbf-icon">&#127970;</span>
-                  <input type="text" id="${prefix}-company" placeholder="Enter company name for GST" value="${existing.companyName || ''}" />
-                </div>
-              </div>
-              <div>
-                <label class="cbf-label">Vehicle Model</label>
-                <div class="cbf-input-wrap">
-                  <span class="cbf-icon">&#128663;</span>
-                  <input type="text" id="${prefix}-veh-model" placeholder="Swift Dzire / Innova" value="${existing.vehicleModel || CAB_OPTIONS[0].model}" />
-                </div>
-              </div>
-              <div>
-                <label class="cbf-label">Vehicle Reg. No.</label>
-                <div class="cbf-input-wrap">
-                  <span class="cbf-icon">&#128661;</span>
-                  <input type="text" id="${prefix}-veh-no" placeholder="e.g. AP39Y8820" value="${existing.vehicleNumber || ''}" />
-                </div>
-              </div>
-            </div>
-            <div class="cbf-grid-4">
-              <div>
-                <label class="cbf-label">Toll &amp; Fastag (₹)</label>
-                <div class="cbf-input-wrap">
-                  <span class="cbf-icon">&#8377;</span>
-                  <input type="number" id="${prefix}-toll" placeholder="0" value="${existing.tollCharges || ''}" oninput="recalcBookingGst('${prefix}')" />
-                </div>
-              </div>
-              <div>
-                <label class="cbf-label">Parking Fee (₹)</label>
-                <div class="cbf-input-wrap">
-                  <span class="cbf-icon">&#8377;</span>
-                  <input type="number" id="${prefix}-parking" placeholder="0" value="${existing.parkingCharges || ''}" oninput="recalcBookingGst('${prefix}')" />
-                </div>
-              </div>
-              <div>
-                <label class="cbf-label">Payment Status</label>
-                <div class="cbf-input-wrap">
-                  <select id="${prefix}-pay-status">
-                    <option value="Paid" ${existing.paymentStatus === 'Paid' ? 'selected' : ''}>Paid</option>
-                    <option value="Pending" ${existing.paymentStatus === 'Pending' ? 'selected' : ''}>Pending</option>
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label class="cbf-label">Payment Channel</label>
-                <div class="cbf-input-wrap">
-                  <select id="${prefix}-pay-channel">
-                    ${['UPI', 'Cash', 'Bank Transfer', 'Corporate Credit'].map(ch => `<option value="${ch}" ${existing.paymentChannel === ch ? 'selected' : ''}>${ch}</option>`).join('')}
-                  </select>
-                </div>
-              </div>
-            </div>
-            <input type="hidden" id="${prefix}-driver-phone" value="${existing.driverPhone || ''}" />
-            <input type="hidden" id="${prefix}-expense" value="${existing.expenseAmount || 0}" />
-          </div>
-        </div>
-
-        <!-- Row 8: Auto Fare Mode | Estimated Distance (Km) | Manual Fare Mode -->
-        <div class="cbf-grid-3">
-          <div>
-            <label class="cbf-label green">&#129518; Auto Fare Mode</label>
-            <button type="button" id="${prefix}-btn-fare-auto" class="cbf-radio-pill ${!isManualFare ? 'active' : ''}" onclick="setCabFareMode('${prefix}', 'auto')">
-              <span class="cbf-radio-dot"></span>
-              <span>&#128202; Auto Calculate</span>
-            </button>
-          </div>
+        <!-- Row 5: Estimated Distance (Km) | Base Fare | Tolls Charges | Parking Charges -->
+        <div class="cbf-grid-4" style="margin-bottom:15px;">
           <div>
             <label class="cbf-label cyan">&#128739; Estimated Distance (Km)</label>
             <div class="cbf-input-wrap cyan-border">
@@ -1108,24 +1374,57 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
             </div>
           </div>
           <div>
-            <label class="cbf-label amber">&#9998; Manual Fare Mode</label>
-            <button type="button" id="${prefix}-btn-fare-manual" class="cbf-radio-pill ${isManualFare ? 'active' : ''}" onclick="setCabFareMode('${prefix}', 'manual')">
-              <span class="cbf-radio-dot"></span>
-              <span>&#128176; Manual Fare Input</span>
-            </button>
+            <label class="cbf-label green">&#8377; Base Fare (₹)</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon green">&#8377;</span>
+              <input type="number" id="${prefix}-base" placeholder="Enter base fare" value="${initBase || ''}" oninput="recalcBookingGst('${prefix}')" required />
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label amber">&#8377; Tolls Charges (₹)</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#8377;</span>
+              <input type="number" id="${prefix}-toll" placeholder="0" value="${initToll || ''}" oninput="recalcBookingGst('${prefix}')" />
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">&#8377; Parking Charges (₹)</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#8377;</span>
+              <input type="number" id="${prefix}-parking" placeholder="0" value="${initParking || ''}" oninput="recalcBookingGst('${prefix}')" />
+            </div>
           </div>
         </div>
 
-        <!-- Manual Base Fare Input Box (Shown when Manual Fare Mode is active, kept in DOM for submission) -->
-        <div id="${prefix}-manual-fare-box" class="cbf-row" style="display:${isManualFare ? 'block' : 'none'};">
-          <label class="cbf-label amber">&#128176; Enter Manual Base Fare (₹)</label>
-          <div class="cbf-input-wrap" style="border-color:#F5B014;">
-            <span class="cbf-icon" style="color:#F5B014;">&#8377;</span>
-            <input type="number" id="${prefix}-base" placeholder="Enter custom base fare in ₹" value="${initBase}" oninput="recalcBookingGst('${prefix}')" />
+        <!-- Row 6: Vehicle Reg. No. | Payment Status | Payment Channel -->
+        <div class="cbf-grid-3">
+          <div>
+            <label class="cbf-label">Vehicle Reg. No.</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128661;</span>
+              <input type="text" id="${prefix}-veh-no" placeholder="e.g. AP39Y8820" value="${existing.vehicleNumber || ''}" />
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">Payment Status</label>
+            <div class="cbf-input-wrap">
+              <select id="${prefix}-pay-status">
+                <option value="Paid" ${existing.paymentStatus === 'Paid' ? 'selected' : ''}>Paid</option>
+                <option value="Pending" ${existing.paymentStatus === 'Pending' ? 'selected' : ''}>Pending</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">Payment Channel</label>
+            <div class="cbf-input-wrap">
+              <select id="${prefix}-pay-channel">
+                ${['UPI', 'Cash', 'Bank Transfer', 'Corporate Credit'].map(ch => `<option value="${ch}" ${existing.paymentChannel === ch ? 'selected' : ''}>${ch}</option>`).join('')}
+              </select>
+            </div>
           </div>
         </div>
 
-        <!-- Row 9: 4-Column Dark Summary Metrics Box -->
+        <!-- Row 7: 4-Column Summary Metrics Box -->
         <div class="cbf-summary-box" id="${prefix}-live-total-box">
           <div class="cbf-sum-col">
             <div class="cbf-sum-label">Est. Distance</div>
@@ -1145,18 +1444,19 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
           </div>
         </div>
 
-        <!-- Row 10: Note & Standard Billing Status Bar -->
+        <!-- Row 8: Note & Standard Billing Status Bar -->
         <div class="cbf-note-bar">
-          <span class="cbf-note-left">&#9432; <strong>Note:</strong> Tolls and parking charges are extra.</span>
+          <span class="cbf-note-left">&#9432; <strong>Note:</strong> Base fare, tolls, and parking charges are included in the summary above.</span>
           <span class="cbf-note-right" id="${prefix}-billing-mode-tag">&#9881; ${currentRate > 0 ? `Tax Invoice Billing (${currentRate}% GST)` : 'Standard Billing (No Tax)'}</span>
         </div>
 
-        <!-- Row 11: Bottom Action Bar -->
+        <!-- Row 9: Bottom Action Bar -->
         <div class="cbf-bottom-actions">
           <button type="submit" class="cbf-submit-yellow-btn">
             <span>&#10004;</span>
             <span>${existing.id ? 'Update Ride &amp; Dispatch Driver' : 'Book Ride &amp; Dispatch Driver'}</span>
           </button>
+          <button type="button" class="btn-download-blue" style="min-height:48px; flex:0.45;" onclick="downloadFormEntry('booking', '${prefix}')">&#11015; Download PDF</button>
           <button type="button" class="cbf-reset-btn" onclick="resetEditingStateAndFocusForm()">
             <span>&#8635;</span>
             <span>Reset</span>
@@ -1174,12 +1474,6 @@ function scrollToBookingHistoryCards() {
   } else {
     selectSection('BOOKING_HISTORY');
   }
-}
-
-function toggleCustomerGstDrawer(prefix) {
-  const drawer = document.getElementById(`${prefix}-cust-gst-drawer`);
-  if (!drawer) return;
-  drawer.style.display = drawer.style.display === 'none' ? 'block' : 'none';
 }
 
 function onCabSelectionChange(prefix) {
@@ -1201,34 +1495,6 @@ function onDriverSelectionChange(prefix) {
   if (phoneEl && phone) phoneEl.value = phone;
 }
 
-function selectCabTripPackage(prefix, pkgValue) {
-  const pkgInput = document.getElementById(`${prefix}-trip-package`);
-  if (pkgInput) pkgInput.value = pkgValue;
-  const root = document.getElementById(`${prefix}-form-root`);
-  if (root) {
-    root.querySelectorAll('[data-pkg]').forEach(btn => {
-      btn.classList.toggle('active', btn.getAttribute('data-pkg') === pkgValue);
-    });
-  }
-  recalcBookingGst(prefix);
-}
-
-function setCabFareMode(prefix, mode) {
-  const modeInput = document.getElementById(`${prefix}-fare-mode`);
-  if (modeInput) modeInput.value = mode;
-  const autoBtn = document.getElementById(`${prefix}-btn-fare-auto`);
-  const manualBtn = document.getElementById(`${prefix}-btn-fare-manual`);
-  const manualBox = document.getElementById(`${prefix}-manual-fare-box`);
-  if (autoBtn) autoBtn.classList.toggle('active', mode === 'auto');
-  if (manualBtn) manualBtn.classList.toggle('active', mode === 'manual');
-  if (manualBox) manualBox.style.display = mode === 'manual' ? 'block' : 'none';
-  if (mode === 'manual') {
-    const baseInput = document.getElementById(`${prefix}-base`);
-    if (baseInput) baseInput.focus();
-  }
-  recalcBookingGst(prefix);
-}
-
 window.selectBookingGstRate_bk = function(rate) {
   setBookingGstRateForPrefix('bk', rate);
 };
@@ -1244,28 +1510,11 @@ function setBookingGstRateForPrefix(prefix, rate) {
 }
 
 function recalcBookingGst(prefix) {
-  const cat = document.getElementById(`${prefix}-category`)?.value || 'Sedan';
-  const cabSpec = CAB_OPTIONS.find(c => c.category === cat) || CAB_OPTIONS[0];
-  const pkg = document.getElementById(`${prefix}-trip-package`)?.value || 'Only Drop';
-  const fareMode = document.getElementById(`${prefix}-fare-mode`)?.value || 'auto';
   const dist = Math.max(0, Number(document.getElementById(`${prefix}-distance`)?.value) || 0);
+  const base = Math.max(0, Number(document.getElementById(`${prefix}-base`)?.value) || 0);
   const toll = Math.max(0, Number(document.getElementById(`${prefix}-toll`)?.value) || 0);
   const parking = Math.max(0, Number(document.getElementById(`${prefix}-parking`)?.value) || 0);
   const rate = Math.max(0, Number(document.getElementById(`${prefix}-gst-percent`)?.value) || 0);
-
-  let base = Math.max(0, Number(document.getElementById(`${prefix}-base`)?.value) || 0);
-  if (fareMode === 'auto') {
-    if (pkg === '4 Hours Rental') base = cabSpec.hr4 + (dist > 40 ? Math.round((dist - 40) * cabSpec.perKm) : 0);
-    else if (pkg === '8 Hours Rental') base = cabSpec.hr8 + (dist > 80 ? Math.round((dist - 80) * cabSpec.perKm) : 0);
-    else if (pkg === '10 Hours Rental') base = cabSpec.hr10 + (dist > 100 ? Math.round((dist - 100) * cabSpec.perKm) : 0);
-    else if (pkg === '12 Hours Rental') base = cabSpec.hr12 + (dist > 120 ? Math.round((dist - 120) * cabSpec.perKm) : 0);
-    else if (pkg === 'Day Package') base = cabSpec.dayPkg + (dist > 250 ? Math.round((dist - 250) * cabSpec.perKm) : 0);
-    else if (pkg === 'Round Trip') base = Math.round(dist * cabSpec.perKm * 1.85);
-    else base = Math.round(dist * cabSpec.perKm);
-
-    const baseInput = document.getElementById(`${prefix}-base`);
-    if (baseInput) baseInput.value = base;
-  }
 
   const subTotal = base + toll + parking;
   const gst = Math.round((subTotal * rate) / 100);
@@ -1331,7 +1580,7 @@ function renderBookingHistorySection() {
         </div>
         <div class="card-actions-row">
           <button class="btn-blue-filled" onclick="openInvoicePreviewModal('${b.id}')">&#128196; View Tax Invoice</button>
-          <button class="btn-outlined" onclick="downloadBookingInvoiceDoc('${b.id}')">&#11015; Download Invoice</button>
+          <button class="btn-outlined" onclick="downloadBookingInvoiceDoc('${b.id}')">&#11015; Download Invoice PDF</button>
           <button class="btn-outlined" onclick="openBookingModal('${b.id}')">&#9998; Edit Details</button>
           ${b.tripStatus !== 'Completed' ? `<button class="btn-outlined" onclick="setBookingStatus('${b.id}','Completed')">&#10003; Complete</button>` : ''}
           <button class="btn-outlined danger" onclick="deleteBooking('${b.id}')">&#128465; Delete</button>
@@ -1355,7 +1604,7 @@ function renderInvoicesSection() {
       </div>
       <div class="card-actions-row">
         <button class="btn-blue-filled" onclick="openInvoicePreviewModal('${b.id}')">&#128196; Open / Print Tax Invoice</button>
-        <button class="btn-outlined" onclick="downloadBookingInvoiceDoc('${b.id}')">&#11015; Download Invoice File</button>
+        <button class="btn-outlined" onclick="downloadBookingInvoiceDoc('${b.id}')">&#11015; Download Invoice PDF</button>
         <button class="btn-outlined" onclick="openBookingModal('${b.id}', true)">&#9998; Edit Invoice / Toll / GST</button>
       </div>
     </div>
@@ -1479,7 +1728,7 @@ function buildVehicleFormHtml(existing = {}, isMaint = false, prefix = 'vh') {
           <div class="modal-title">${existing.id ? 'Edit Vehicle (Side-by-Side Tabs)' : (isMaint ? 'Add Vehicle Maintenance' : 'Add Vehicle & Documents')}</div>
         </div>
         <div style="display:flex; gap:8px; align-items:center;">
-          <button type="button" class="module-primary-action-btn" onclick="downloadFormEntry('vehicle', '${prefix}')">&#11015; Download Vehicle Form</button>
+          <button type="button" class="module-primary-action-btn" onclick="downloadFormEntry('vehicle', '${prefix}')">&#11015; Download Vehicle PDF</button>
           ${existing.id ? `<button type="button" class="module-primary-action-btn" onclick="resetEditingStateAndFocusForm()">&#43; New Blank Vehicle</button>` : ''}
         </div>
       </div>
@@ -1567,7 +1816,7 @@ function buildVehicleFormHtml(existing = {}, isMaint = false, prefix = 'vh') {
         </div>
         <div class="modal-footer-bar">
           <button type="submit" class="btn-save-green">&#128190; Save Vehicle Record</button>
-          <button type="button" class="btn-download-blue" onclick="downloadFormEntry('vehicle', '${prefix}')">&#11015; Download Vehicle Form</button>
+          <button type="button" class="btn-download-blue" onclick="downloadFormEntry('vehicle', '${prefix}')">&#11015; Download Vehicle PDF</button>
           <button type="button" class="btn-cancel-outline" onclick="resetEditingStateAndFocusForm()">Clear / Reset</button>
         </div>
       </form>
@@ -1660,7 +1909,7 @@ function buildLeadFormHtml(prefix = 'ld') {
           <div class="modal-badge-pill">NEW INQUIRY LEAD (SIDE-BY-SIDE ENTRY TABS)</div>
           <div class="modal-title">Add Travel Lead</div>
         </div>
-        <button type="button" class="module-primary-action-btn" onclick="downloadFormEntry('lead', '${prefix}')">&#11015; Download Lead Form</button>
+        <button type="button" class="module-primary-action-btn" onclick="downloadFormEntry('lead', '${prefix}')">&#11015; Download Lead PDF</button>
       </div>
       <div class="form-entry-tabs-row">
         <button type="button" class="form-entry-tab-pill active" onclick="focusStepSection('${prefix}-step-1', this)">
@@ -1692,7 +1941,7 @@ function buildLeadFormHtml(prefix = 'ld') {
         </div>
         <div class="modal-footer-bar">
           <button type="submit" class="btn-save-green">&#128190; Save Lead</button>
-          <button type="button" class="btn-download-blue" onclick="downloadFormEntry('lead', '${prefix}')">&#11015; Download Lead Quote</button>
+          <button type="button" class="btn-download-blue" onclick="downloadFormEntry('lead', '${prefix}')">&#11015; Download Lead PDF</button>
           <button type="reset" class="btn-cancel-outline">Clear</button>
         </div>
       </form>
@@ -1740,7 +1989,7 @@ function buildDriverFormHtml(existing = {}, prefix = 'dr') {
           <div class="modal-title">${existing.id ? 'Edit Driver' : 'Add Driver'}</div>
         </div>
         <div style="display:flex; gap:8px; align-items:center;">
-          <button type="button" class="module-primary-action-btn" onclick="downloadFormEntry('driver', '${prefix}')">&#11015; Download Driver Form</button>
+          <button type="button" class="module-primary-action-btn" onclick="downloadFormEntry('driver', '${prefix}')">&#11015; Download Driver PDF</button>
           ${existing.id ? `<button type="button" class="module-primary-action-btn" onclick="resetEditingStateAndFocusForm()">&#43; New Blank Driver</button>` : ''}
         </div>
       </div>
@@ -1775,7 +2024,7 @@ function buildDriverFormHtml(existing = {}, prefix = 'dr') {
         </div>
         <div class="modal-footer-bar">
           <button type="submit" class="btn-save-green">&#128190; Save Driver</button>
-          <button type="button" class="btn-download-blue" onclick="downloadFormEntry('driver', '${prefix}')">&#11015; Download Driver Form</button>
+          <button type="button" class="btn-download-blue" onclick="downloadFormEntry('driver', '${prefix}')">&#11015; Download Driver PDF</button>
           <button type="button" class="btn-cancel-outline" onclick="resetEditingStateAndFocusForm()">Clear / Reset</button>
         </div>
       </form>
@@ -1857,7 +2106,7 @@ function buildCustomerFormHtml(existing = {}, prefix = 'cu') {
           <div class="modal-title">${existing.id ? 'Edit Customer' : 'Add Customer'}</div>
         </div>
         <div style="display:flex; gap:8px; align-items:center;">
-          <button type="button" class="module-primary-action-btn" onclick="downloadFormEntry('customer', '${prefix}')">&#11015; Download Customer Form</button>
+          <button type="button" class="module-primary-action-btn" onclick="downloadFormEntry('customer', '${prefix}')">&#11015; Download Customer PDF</button>
           ${existing.id ? `<button type="button" class="module-primary-action-btn" onclick="resetEditingStateAndFocusForm()">&#43; New Blank Customer</button>` : ''}
         </div>
       </div>
@@ -1890,7 +2139,7 @@ function buildCustomerFormHtml(existing = {}, prefix = 'cu') {
         </div>
         <div class="modal-footer-bar">
           <button type="submit" class="btn-save-green">&#128190; Save Customer</button>
-          <button type="button" class="btn-download-blue" onclick="downloadFormEntry('customer', '${prefix}')">&#11015; Download Customer Form</button>
+          <button type="button" class="btn-download-blue" onclick="downloadFormEntry('customer', '${prefix}')">&#11015; Download Customer PDF</button>
           <button type="button" class="btn-cancel-outline" onclick="resetEditingStateAndFocusForm()">Clear / Reset</button>
         </div>
       </form>
@@ -2042,7 +2291,7 @@ function renderSettingsSection() {
         </div>
         <div class="modal-footer-bar">
           <button type="submit" class="btn-save-green">&#128190; Save Configuration</button>
-          <button type="button" class="btn-download-blue" onclick="downloadFormEntry('settings')">&#11015; Download Settings Sheet</button>
+          <button type="button" class="btn-download-blue" onclick="downloadFormEntry('settings')">&#11015; Download Settings PDF</button>
           <button type="button" class="btn-outlined danger" style="justify-content:center; height:42px;" onclick="signOutMobile()">Sign Out (+91 ${state.activeMobile})</button>
         </div>
       </form>
@@ -2088,12 +2337,12 @@ function collectBookingDraftFromDom(prefix = 'bk') {
     id: state.editingBookingId || ('bk_' + Date.now()),
     customerName: document.getElementById(`${prefix}-customer`)?.value.trim() || 'Passenger',
     companyName: document.getElementById(`${prefix}-company`)?.value.trim() || '',
+    customerAddress: document.getElementById(`${prefix}-address`)?.value.trim() || '',
     customerPhone: document.getElementById(`${prefix}-phone`)?.value.trim() || '',
     tripDate: document.getElementById(`${prefix}-date`)?.value.trim() || todayDdMmYyyy(),
     pickupLocation: document.getElementById(`${prefix}-pickup`)?.value.trim() || 'Vijayawada',
     dropLocation: document.getElementById(`${prefix}-drop`)?.value.trim() || 'Destination',
     tripPackage: document.getElementById(`${prefix}-trip-package`)?.value || 'Only Drop',
-    fareMode: document.getElementById(`${prefix}-fare-mode`)?.value || 'auto',
     distanceKm: Number(document.getElementById(`${prefix}-distance`)?.value) || 0,
     vehicleCategory: document.getElementById(`${prefix}-category`)?.value || 'Sedan',
     vehicleModel: document.getElementById(`${prefix}-veh-model`)?.value.trim() || 'Swift Dzire / Amaze / Aura',
@@ -2643,12 +2892,12 @@ function submitBookingForm(e, existingId, prefix = 'bk') {
     id: existingId || ('bk_' + Date.now()),
     customerName: document.getElementById(`${prefix}-customer`).value.trim(),
     companyName: document.getElementById(`${prefix}-company`).value.trim(),
+    customerAddress: document.getElementById(`${prefix}-address`)?.value.trim() || '',
     customerPhone: document.getElementById(`${prefix}-phone`).value.trim(),
     tripDate: document.getElementById(`${prefix}-date`).value.trim(),
     pickupLocation: document.getElementById(`${prefix}-pickup`).value.trim(),
     dropLocation: document.getElementById(`${prefix}-drop`).value.trim(),
     tripPackage: document.getElementById(`${prefix}-trip-package`)?.value || 'Only Drop',
-    fareMode: document.getElementById(`${prefix}-fare-mode`)?.value || 'auto',
     distanceKm: Number(document.getElementById(`${prefix}-distance`).value) || 0,
     vehicleCategory: document.getElementById(`${prefix}-category`).value,
     vehicleModel: document.getElementById(`${prefix}-veh-model`).value.trim() || 'Swift Dzire / Amaze / Aura',
@@ -2679,13 +2928,15 @@ function submitBookingForm(e, existingId, prefix = 'bk') {
     if (existingCust) {
       existingCust.totalBookings = (Number(existingCust.totalBookings) || 1) + (existingId ? 0 : 1);
       existingCust.totalBilled = (Number(existingCust.totalBilled) || 0) + total;
+      if (payload.companyName) existingCust.companyName = payload.companyName;
+      if (payload.customerAddress) existingCust.address = payload.customerAddress;
     } else {
       state.customers.unshift({
         id: 'cust_' + Date.now(),
         name: payload.customerName,
         companyName: payload.companyName,
         phone: payload.customerPhone,
-        address: `${payload.pickupLocation} → ${payload.dropLocation}`,
+        address: payload.customerAddress || `${payload.pickupLocation} → ${payload.dropLocation}`,
         totalBookings: 1,
         totalBilled: total
       });
@@ -2927,12 +3178,12 @@ function deleteCustomer(id) {
 
 function openPreviewSheetModal(title, sheetHtml, downloadFileName) {
   window.__lastPreviewSheetHtml = sheetHtml;
-  window.__lastPreviewFileName = downloadFileName || 'CRM_Document.html';
+  window.__lastPreviewFileName = String(downloadFileName || 'CRM_Document').replace(/\.(html|pdf)$/i, '') + '.pdf';
   window.__lastPreviewTitle = title || 'CRM Document';
   openModal(`
     <div class="modal-wave-header">
       <div>
-        <div class="modal-badge-pill">ANDROID FORMAT PREVIEW &amp; DOWNLOAD READY</div>
+        <div class="modal-badge-pill">ANDROID FORMAT PREVIEW &amp; PDF DOWNLOAD READY</div>
         <div class="modal-title">${title}</div>
       </div>
       <button class="back-white-btn" onclick="closeModal()">&#10005;</button>
@@ -2941,7 +3192,7 @@ function openPreviewSheetModal(title, sheetHtml, downloadFileName) {
       ${sheetHtml}
     </div>
     <div class="modal-footer-bar">
-      <button type="button" class="btn-save-green" onclick="triggerStandaloneDocDownload(window.__lastPreviewFileName, window.__lastPreviewTitle, window.__lastPreviewSheetHtml)">&#11015; Download File</button>
+      <button type="button" class="btn-save-green" onclick="triggerStandaloneDocDownload(window.__lastPreviewFileName, window.__lastPreviewTitle, window.__lastPreviewSheetHtml)">&#11015; Download PDF</button>
       <button type="button" class="btn-download-blue" onclick="window.print()">&#128424; Print / Save as PDF</button>
       <button type="button" class="btn-cancel-outline" onclick="closeModal()">Close</button>
     </div>
