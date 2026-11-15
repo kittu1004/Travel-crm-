@@ -1427,18 +1427,17 @@ body.desktop-webpage-mode .step-card-body {
 }
 
 /* ==========================================================================
-   CAB BOOKING FORM (DARK NAVY THEME MATCHING UPLOADED SCREENSHOT)
+   CAB BOOKING FORM (MATCHING UPLOADED SCREENSHOT FORMAT WITH WEBSITE COLOURS)
    ========================================================================== */
 .cab-booking-dark-card {
   width: 100%;
-  background: #0F172A;
-  background-image: radial-gradient(circle at top right, rgba(30, 58, 138, 0.22), transparent 55%);
-  border: 1.5px solid #1E293B;
+  background: var(--card-surface);
+  border: 2px solid #93C5FD;
   border-radius: 18px;
-  padding: 24px 26px;
-  color: #F8FAFC;
+  padding: 22px 24px;
+  color: var(--text-primary);
   margin-bottom: 18px;
-  box-shadow: 0 20px 44px rgba(2, 6, 23, 0.38);
+  box-shadow: 0 8px 24px rgba(10, 45, 130, 0.10);
 }
 
 .cbf-header-row {
@@ -1446,7 +1445,9 @@ body.desktop-webpage-mode .step-card-body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--card-border);
   flex-wrap: wrap;
 }
 
@@ -1456,11 +1457,11 @@ body.desktop-webpage-mode .step-card-body {
   gap: 9px;
   font-size: 20px;
   font-weight: 800 !important;
-  color: #FFFFFF;
+  color: var(--text-primary);
 }
 
 .cbf-taxi-badge {
-  color: #F5B014;
+  color: var(--primary-blue);
   font-size: 20px;
   display: inline-flex;
   align-items: center;
@@ -1468,7 +1469,7 @@ body.desktop-webpage-mode .step-card-body {
 
 .cbf-subtitle {
   font-size: 12.5px;
-  color: #94A3B8;
+  color: var(--text-secondary);
   margin-top: 4px;
 }
 
@@ -1480,9 +1481,9 @@ body.desktop-webpage-mode .step-card-body {
 }
 
 .cbf-back-btn {
-  background: #161F33;
-  color: #E2E8F0;
-  border: 1px solid #2D3B55;
+  background: #F3F7FF;
+  color: var(--primary-blue);
+  border: 1.5px solid #BFD6F6;
   border-radius: 9px;
   padding: 8px 14px;
   font-size: 12px;
@@ -1495,8 +1496,8 @@ body.desktop-webpage-mode .step-card-body {
 }
 
 .cbf-back-btn:hover {
-  background: #1E293B;
-  border-color: #475569;
+  background: #DBEAFE;
+  border-color: var(--primary-blue);
 }
 
 .cbf-row {
@@ -1539,20 +1540,20 @@ body.desktop-webpage-mode .step-card-body {
   align-items: center;
   gap: 5px;
   font-size: 11.5px;
-  color: #CBD5E1;
+  color: var(--text-secondary);
   margin-bottom: 7px;
   font-weight: 700 !important;
 }
 
-.cbf-label.green { color: #10B981; }
-.cbf-label.cyan  { color: #38BDF8; }
-.cbf-label.amber { color: #F59E0B; }
+.cbf-label.green { color: var(--kpi-green-icon); }
+.cbf-label.cyan  { color: var(--primary-blue); }
+.cbf-label.amber { color: var(--kpi-amber-icon); }
 
 .cbf-input-wrap {
   display: flex;
   align-items: center;
-  background: #172033;
-  border: 1.5px solid #28354E;
+  background: #F8FAFC;
+  border: 1.5px solid #CBD9F3;
   border-radius: 10px;
   padding: 0 12px;
   min-height: 44px;
@@ -1561,31 +1562,32 @@ body.desktop-webpage-mode .step-card-body {
 }
 
 .cbf-input-wrap:focus-within {
-  border-color: #38BDF8;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.15);
+  border-color: var(--primary-blue);
+  background: #FFFFFF;
+  box-shadow: 0 0 0 3px rgba(10, 102, 238, 0.12);
 }
 
 .cbf-input-wrap.cyan-border {
-  border-color: #0284C7;
-  background: #132038;
+  border-color: var(--primary-blue);
+  background: #F0F7FF;
 }
 
 .cbf-icon {
   font-size: 14px;
-  color: #94A3B8;
+  color: var(--primary-blue);
   margin-right: 9px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
 }
 
-.cbf-icon.green { color: #10B981; }
-.cbf-icon.red   { color: #EF4444; }
-.cbf-icon.cyan  { color: #38BDF8; }
+.cbf-icon.green { color: var(--kpi-green-icon); }
+.cbf-icon.red   { color: var(--kpi-red-icon); }
+.cbf-icon.cyan  { color: var(--primary-blue); }
 
 .cbf-suffix-tag {
   font-size: 11.5px;
-  color: #38BDF8;
+  color: var(--primary-blue);
   font-weight: 800 !important;
   margin-left: 8px;
   flex-shrink: 0;
@@ -1598,29 +1600,29 @@ body.desktop-webpage-mode .step-card-body {
   background: transparent;
   border: none;
   outline: none;
-  color: #F8FAFC;
+  color: var(--text-primary);
   font-size: 13px;
   font-weight: 700 !important;
 }
 
 .cbf-input-wrap input::placeholder {
-  color: #64748B;
+  color: #94A3B8;
 }
 
 .cbf-input-wrap select option {
-  background: #0F172A;
-  color: #F8FAFC;
+  background: #FFFFFF;
+  color: var(--text-primary);
 }
 
 /* Radio Option Pills (Trip Details, Hourly Rental, Day Package, Auto/Manual Fare) */
 .cbf-radio-pill {
   width: 100%;
   min-height: 44px;
-  background: #172033;
-  border: 1.5px solid #28354E;
+  background: #F8FAFC;
+  border: 1.5px solid #CBD9F3;
   border-radius: 10px;
   padding: 9px 12px;
-  color: #CBD5E1;
+  color: var(--text-secondary);
   font-size: 12.5px;
   font-weight: 700 !important;
   cursor: pointer;
@@ -1633,22 +1635,23 @@ body.desktop-webpage-mode .step-card-body {
 }
 
 .cbf-radio-pill:hover {
-  border-color: #475569;
-  color: #FFFFFF;
+  border-color: var(--primary-blue);
+  color: var(--primary-blue);
+  background: #F0F7FF;
 }
 
 .cbf-radio-pill.active {
-  background: rgba(245, 176, 20, 0.10);
-  border-color: #F5B014;
-  color: #FFFFFF;
-  box-shadow: 0 0 14px rgba(245, 176, 20, 0.15);
+  background: #DBEAFE;
+  border-color: var(--primary-blue);
+  color: var(--primary-blue-dark);
+  box-shadow: 0 3px 10px rgba(10, 102, 238, 0.14);
 }
 
 .cbf-radio-dot {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: 2px solid #64748B;
+  border: 2px solid #94A3B8;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1656,7 +1659,7 @@ body.desktop-webpage-mode .step-card-body {
 }
 
 .cbf-radio-pill.active .cbf-radio-dot {
-  border-color: #F5B014;
+  border-color: var(--primary-blue);
 }
 
 .cbf-radio-pill.active .cbf-radio-dot::after {
@@ -1664,17 +1667,17 @@ body.desktop-webpage-mode .step-card-body {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #F5B014;
+  background: var(--primary-blue);
 }
 
 /* Customer GST Details Tab Button & Drawer */
 .cbf-cust-gst-btn {
   width: 100%;
   min-height: 42px;
-  background: rgba(14, 165, 233, 0.08);
-  border: 1.5px solid #0284C7;
+  background: #EFF6FF;
+  border: 1.5px solid var(--primary-blue);
   border-radius: 10px;
-  color: #38BDF8;
+  color: var(--primary-blue);
   font-size: 13px;
   font-weight: 800 !important;
   cursor: pointer;
@@ -1686,21 +1689,21 @@ body.desktop-webpage-mode .step-card-body {
 }
 
 .cbf-cust-gst-btn:hover {
-  background: rgba(14, 165, 233, 0.16);
+  background: #DBEAFE;
 }
 
 .cbf-cust-gst-drawer {
-  background: #131C2E;
-  border: 1px solid #1E3A5F;
+  background: #F8FAFC;
+  border: 1.5px solid #CBD9F3;
   border-radius: 12px;
   padding: 14px;
   margin-top: 10px;
 }
 
-/* 4-Column Dark Summary Metrics Box */
+/* 4-Column Summary Metrics Box (Website Ice-Blue Theme) */
 .cbf-summary-box {
-  background: #151E31;
-  border: 1.5px solid #26334D;
+  background: var(--summary-ice);
+  border: 1.5px solid #BFD6F6;
   border-radius: 12px;
   padding: 16px 18px;
   margin: 16px 0 14px;
@@ -1734,27 +1737,27 @@ body.desktop-webpage-mode .step-card-body {
 
 .cbf-sum-label {
   font-size: 11px;
-  color: #94A3B8;
+  color: var(--text-secondary);
 }
 
 .cbf-sum-val {
   font-size: 19px;
   font-weight: 800 !important;
-  color: #FFFFFF;
+  color: var(--text-primary);
 }
 
 .cbf-sum-val.cyan {
-  color: #38BDF8;
+  color: var(--primary-blue);
 }
 
 .cbf-sum-val.gold {
-  color: #F5B014;
+  color: var(--kpi-green-icon);
 }
 
 /* Note & Billing Status Bar */
 .cbf-note-bar {
-  background: rgba(120, 53, 15, 0.18);
-  border: 1px solid rgba(217, 119, 6, 0.45);
+  background: var(--kpi-amber-bg);
+  border: 1px solid #FDE68A;
   border-radius: 9px;
   padding: 10px 14px;
   margin-bottom: 16px;
@@ -1766,7 +1769,7 @@ body.desktop-webpage-mode .step-card-body {
 }
 
 .cbf-note-left {
-  color: #F59E0B;
+  color: var(--kpi-amber-icon);
   font-size: 12px;
   display: inline-flex;
   align-items: center;
@@ -1774,7 +1777,7 @@ body.desktop-webpage-mode .step-card-body {
 }
 
 .cbf-note-right {
-  color: #38BDF8;
+  color: var(--primary-blue);
   font-size: 11.5px;
   display: inline-flex;
   align-items: center;
@@ -1792,8 +1795,8 @@ body.desktop-webpage-mode .step-card-body {
 .cbf-submit-yellow-btn {
   flex: 1;
   min-height: 48px;
-  background: linear-gradient(90deg, #F59E0B 0%, #F5B014 50%, #FACC15 100%);
-  color: #0F172A;
+  background: linear-gradient(90deg, #0058DF 0%, #0A66EE 55%, #0EA5E9 100%);
+  color: #FFFFFF;
   border: none;
   border-radius: 10px;
   font-size: 14.5px;
@@ -1803,7 +1806,7 @@ body.desktop-webpage-mode .step-card-body {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  box-shadow: 0 6px 20px rgba(245, 176, 20, 0.28);
+  box-shadow: 0 6px 18px rgba(10, 102, 238, 0.24);
   transition: transform 0.14s ease, filter 0.14s ease;
 }
 
@@ -1815,9 +1818,9 @@ body.desktop-webpage-mode .step-card-body {
 .cbf-reset-btn {
   min-height: 48px;
   padding: 0 18px;
-  background: #172033;
-  color: #E2E8F0;
-  border: 1.5px solid #2D3B55;
+  background: #FFFFFF;
+  color: var(--text-primary);
+  border: 1.5px solid #CBD9F3;
   border-radius: 10px;
   font-size: 13px;
   font-weight: 700 !important;
@@ -1830,8 +1833,8 @@ body.desktop-webpage-mode .step-card-body {
 }
 
 .cbf-reset-btn:hover {
-  background: #1E293B;
-  border-color: #475569;
+  background: #F3F7FF;
+  border-color: var(--primary-blue);
 }
 
 
