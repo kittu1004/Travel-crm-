@@ -118,6 +118,26 @@ import java.util.Locale
 import java.util.TimeZone
 
 private val VEHICLE_CATEGORIES = listOf("Sedan", "Compact SUVs", "SUVs", "Tourist Travellers")
+private val TRIP_DETAIL_PACKAGES = listOf(
+  "Only Drop",
+  "Round Trip",
+  "4 Hours Rental",
+  "8 Hours Rental",
+  "10 Hours Rental",
+  "12 Hours Rental",
+  "Day Package"
+)
+private val LEAD_TRIP_TYPES = listOf(
+  "One-Way Cab",
+  "Round Trip",
+  "4 Hours Rental",
+  "8 Hours Rental",
+  "10 Hours Rental",
+  "12 Hours Rental",
+  "Day Package",
+  "Airport Transfer",
+  "Outstation Package"
+)
 private val PAYMENT_STATUSES = listOf("Paid", "Pending")
 private val PAYMENT_CHANNELS = listOf("UPI", "Bank NEFT", "Cash", "Corporate Card")
 private val DRIVER_STATUSES = listOf("Available", "On Trip", "Off Duty")
@@ -591,9 +611,11 @@ fun NewBookingDialog(
   onConfirm: (
     customerName: String,
     companyName: String,
+    customerAddress: String,
     customerPhone: String,
     pickup: String,
     drop: String,
+    tripPackage: String,
     category: String,
     vehicleModel: String,
     vehicleNumber: String,
@@ -616,9 +638,13 @@ fun NewBookingDialog(
 
   var customerName by remember(initialBooking) { mutableStateOf(initialBooking?.customerName ?: "") }
   var companyName by remember(initialBooking) { mutableStateOf(initialBooking?.companyName ?: "") }
+  var customerAddress by remember(initialBooking) { mutableStateOf(initialBooking?.customerAddress ?: "") }
   var customerPhone by remember(initialBooking) { mutableStateOf(initialBooking?.customerPhone ?: "") }
   var pickup by remember(initialBooking) { mutableStateOf(initialBooking?.pickupLocation ?: "") }
   var drop by remember(initialBooking) { mutableStateOf(initialBooking?.dropLocation ?: "") }
+  var tripPackage by remember(initialBooking) {
+    mutableStateOf(initialBooking?.tripPackage?.ifBlank { "Only Drop" } ?: "Only Drop")
+  }
   var category by remember(initialBooking) {
     mutableStateOf(normalizeFleetCategory(initialBooking?.vehicleCategory))
   }
@@ -693,9 +719,11 @@ fun NewBookingDialog(
     onClearFields = {
       customerName = ""
       companyName = ""
+      customerAddress = ""
       customerPhone = ""
       pickup = ""
       drop = ""
+      tripPackage = "Only Drop"
       category = "Sedan"
       vehicleModel = ""
       vehicleNumber = ""
@@ -716,9 +744,11 @@ fun NewBookingDialog(
       onConfirm(
         customerName.trim(),
         companyName.trim(),
+        customerAddress.trim(),
         customerPhone.trim(),
         pickup.trim(),
         drop.trim(),
+        tripPackage,
         category,
         vehicleModel.trim(),
         vehicleNumber.trim(),
@@ -751,6 +781,7 @@ fun NewBookingDialog(
             if (matched != null) {
               customerName = matched.name
               customerPhone = matched.phone
+              customerAddress = matched.address
               companyName = matched.companyName.ifBlank { matched.address }
             }
           },
@@ -775,6 +806,14 @@ fun NewBookingDialog(
         placeholder = "Enter company name",
         icon = Icons.Default.Business,
         modifier = Modifier.fillMaxWidth()
+      )
+      FormFieldInput(
+        value = customerAddress,
+        onValueChange = { customerAddress = it },
+        label = "Customer Address",
+        placeholder = "Enter customer address",
+        icon = Icons.Default.LocationOn,
+        modifier = Modifier.fillMaxWidth().testTag("booking_customer_address_input")
       )
       FormFieldInput(
         value = customerPhone,
@@ -824,6 +863,15 @@ fun NewBookingDialog(
         icon = Icons.Default.DirectionsCar,
         modifier = Modifier.fillMaxWidth(),
         testTagName = "select_fleet_category"
+      )
+      FormSelectDropdown(
+        selectedValue = tripPackage,
+        options = TRIP_DETAIL_PACKAGES,
+        onValueSelected = { tripPackage = it },
+        label = "Trip Details",
+        icon = Icons.Default.Route,
+        modifier = Modifier.fillMaxWidth(),
+        testTagName = "select_trip_details"
       )
       HorizontalDivider(color = CardBorder.copy(alpha = 0.65f), modifier = Modifier.padding(vertical = 2.dp))
       if (availableVehicles.isNotEmpty()) {
@@ -1766,7 +1814,9 @@ fun AddLeadDialog(
   onConfirm: (
     clientName: String,
     clientPhone: String,
+    customerAddress: String,
     routeSummary: String,
+    tripType: String,
     preferredCategory: String,
     quotedAmount: Long,
     source: String,
@@ -1776,7 +1826,11 @@ fun AddLeadDialog(
   val isEditMode = initialLead != null
   var name by remember(initialLead) { mutableStateOf(initialLead?.clientName ?: "") }
   var phone by remember(initialLead) { mutableStateOf(initialLead?.clientPhone ?: "") }
+  var customerAddress by remember(initialLead) { mutableStateOf(initialLead?.customerAddress ?: "") }
   var route by remember(initialLead) { mutableStateOf(initialLead?.routeSummary ?: "") }
+  var tripType by remember(initialLead) {
+    mutableStateOf(initialLead?.tripType?.ifBlank { "One-Way Cab" } ?: "One-Way Cab")
+  }
   var category by remember(initialLead) {
     mutableStateOf(normalizeFleetCategory(initialLead?.preferredCategory))
   }
@@ -1803,7 +1857,9 @@ fun AddLeadDialog(
     onClearFields = {
       name = ""
       phone = ""
+      customerAddress = ""
       route = ""
+      tripType = "One-Way Cab"
       category = "Sedan"
       quoteText = ""
     },
@@ -1812,7 +1868,9 @@ fun AddLeadDialog(
       onConfirm(
         name.trim(),
         phone.trim(),
+        customerAddress.trim(),
         route.trim(),
+        tripType,
         category,
         quoteText.toLongOrNull() ?: 0L,
         source,
@@ -1838,6 +1896,14 @@ fun AddLeadDialog(
         icon = Icons.Default.Phone,
         modifier = Modifier.fillMaxWidth()
       )
+      FormFieldInput(
+        value = customerAddress,
+        onValueChange = { customerAddress = it },
+        label = "Customer Address",
+        placeholder = "Enter customer address",
+        icon = Icons.Default.LocationOn,
+        modifier = Modifier.fillMaxWidth().testTag("lead_customer_address_input")
+      )
       FormSelectDropdown(
         selectedValue = source,
         options = LEAD_SOURCES,
@@ -1860,6 +1926,15 @@ fun AddLeadDialog(
         placeholder = "e.g. Vijayawada to Tirupati",
         icon = Icons.Default.Route,
         modifier = Modifier.fillMaxWidth()
+      )
+      FormSelectDropdown(
+        selectedValue = tripType,
+        options = LEAD_TRIP_TYPES,
+        onValueSelected = { tripType = it },
+        label = "Trip Details",
+        icon = Icons.Default.Route,
+        modifier = Modifier.fillMaxWidth(),
+        testTagName = "lead_select_trip_details"
       )
       FormSelectDropdown(
         selectedValue = category,

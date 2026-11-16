@@ -193,9 +193,11 @@ class CrmViewModel(
     existingBooking: Booking?,
     customerName: String,
     companyName: String = "",
+    customerAddress: String = "",
     customerPhone: String,
     pickupLocation: String,
     dropLocation: String,
+    tripPackage: String = "Only Drop",
     vehicleCategory: String,
     vehicleModel: String = "",
     vehicleNumber: String,
@@ -224,9 +226,11 @@ class CrmViewModel(
       val bookingPayload = (existingBooking ?: Booking()).copy(
         customerName = resolvedCustomer,
         companyName = companyName.trim(),
+        customerAddress = customerAddress.trim(),
         customerPhone = customerPhone.trim(),
         pickupLocation = pickupLocation.trim(),
         dropLocation = dropLocation.trim(),
+        tripPackage = tripPackage.ifBlank { "Only Drop" },
         vehicleCategory = vehicleCategory.ifBlank { "Sedan" },
         vehicleModel = vehicleModel.trim(),
         vehicleNumber = vehicleNumber.trim(),
@@ -258,10 +262,12 @@ class CrmViewModel(
             val currentCustomers = (customersState.value as? UiState.Success<List<Customer>>)?.data ?: emptyList()
             val currentBookings = (bookingsState.value as? UiState.Success<List<Booking>>)?.data ?: emptyList()
             val resolvedPhone = bookingPayload.customerPhone
-            val resolvedAddress = if (bookingPayload.pickupLocation.isNotBlank() || bookingPayload.dropLocation.isNotBlank()) {
-              "${bookingPayload.pickupLocation} → ${bookingPayload.dropLocation}"
-            } else {
-              bookingPayload.companyName
+            val resolvedAddress = bookingPayload.customerAddress.ifBlank {
+              if (bookingPayload.pickupLocation.isNotBlank() || bookingPayload.dropLocation.isNotBlank()) {
+                "${bookingPayload.pickupLocation} → ${bookingPayload.dropLocation}"
+              } else {
+                bookingPayload.companyName
+              }
             }
             val existingCust = currentCustomers.firstOrNull {
               it.name.equals(resolvedCustomer, ignoreCase = true) ||
@@ -276,7 +282,7 @@ class CrmViewModel(
               repository.updateCustomer(
                 existingCust.copy(
                   name = resolvedCustomer,
-                  address = existingCust.address.ifBlank { resolvedAddress },
+                  address = bookingPayload.customerAddress.ifBlank { existingCust.address.ifBlank { resolvedAddress } },
                   phone = resolvedPhone.ifBlank { existingCust.phone },
                   companyName = bookingPayload.companyName.ifBlank { existingCust.companyName },
                   totalBookings = matchingTripCount.coerceAtLeast(existingCust.totalBookings)
@@ -313,9 +319,11 @@ class CrmViewModel(
   fun createBooking(
     customerName: String,
     companyName: String = "",
+    customerAddress: String = "",
     customerPhone: String,
     pickupLocation: String,
     dropLocation: String,
+    tripPackage: String = "Only Drop",
     vehicleCategory: String,
     vehicleModel: String = "",
     vehicleNumber: String,
@@ -336,9 +344,11 @@ class CrmViewModel(
       existingBooking = null,
       customerName = customerName,
       companyName = companyName,
+      customerAddress = customerAddress,
       customerPhone = customerPhone,
       pickupLocation = pickupLocation,
       dropLocation = dropLocation,
+      tripPackage = tripPackage,
       vehicleCategory = vehicleCategory,
       vehicleModel = vehicleModel,
       vehicleNumber = vehicleNumber,
@@ -572,7 +582,9 @@ class CrmViewModel(
     existingLead: Lead?,
     clientName: String,
     clientPhone: String,
+    customerAddress: String = "",
     routeSummary: String,
+    tripType: String = "One-Way Cab",
     preferredCategory: String,
     quotedAmount: Long,
     source: String,
@@ -583,7 +595,9 @@ class CrmViewModel(
       val payload = (existingLead ?: Lead()).copy(
         clientName = resolvedClient,
         clientPhone = clientPhone.trim(),
+        customerAddress = customerAddress.trim(),
         routeSummary = routeSummary.trim(),
+        tripType = tripType.ifBlank { "One-Way Cab" },
         preferredCategory = preferredCategory.ifBlank { "Sedan" },
         quotedAmount = quotedAmount.coerceAtLeast(0L),
         status = status.ifBlank { "New" },
@@ -609,7 +623,7 @@ class CrmViewModel(
     quotedAmount: Long,
     source: String,
   ) {
-    saveLeadDetails(null, clientName, clientPhone, routeSummary, preferredCategory, quotedAmount, source, "New")
+    saveLeadDetails(null, clientName, clientPhone, "", routeSummary, "One-Way Cab", preferredCategory, quotedAmount, source, "New")
   }
 
   fun convertLeadToBooking(lead: Lead) {
@@ -621,9 +635,11 @@ class CrmViewModel(
       val gst = (base * _defaultGstPercent.value) / 100L
       val convertedBooking = Booking(
         customerName = lead.clientName,
+        customerAddress = lead.customerAddress,
         customerPhone = lead.clientPhone,
         pickupLocation = lead.routeSummary.substringBefore(" to "),
         dropLocation = lead.routeSummary.substringAfter(" to ", lead.routeSummary),
+        tripPackage = lead.tripType.ifBlank { "Only Drop" },
         vehicleCategory = lead.preferredCategory.ifBlank { "Sedan" },
         vehicleNumber = "",
         driverName = "",

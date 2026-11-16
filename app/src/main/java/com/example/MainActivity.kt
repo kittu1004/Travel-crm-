@@ -578,14 +578,16 @@ fun FleetCrmCommandCenterScreen(
         editingBooking = null
         isInvoiceFormMode = false
       },
-      onConfirm = { name, compName, phone, pickup, drop, cat, vehModel, vehNo, driver, drvPhone, tStat, pStat, chan, base, toll, parking, gst, exp, dist, date ->
+      onConfirm = { name, compName, custAddr, phone, pickup, drop, tripPkg, cat, vehModel, vehNo, driver, drvPhone, tStat, pStat, chan, base, toll, parking, gst, exp, dist, date ->
         viewModel.saveBookingDetails(
           existingBooking = editingBooking,
           customerName = name,
           companyName = compName,
+          customerAddress = custAddr,
           customerPhone = phone,
           pickupLocation = pickup,
           dropLocation = drop,
+          tripPackage = tripPkg,
           vehicleCategory = cat,
           vehicleModel = vehModel,
           vehicleNumber = vehNo,
@@ -730,12 +732,14 @@ fun FleetCrmCommandCenterScreen(
         showAddLeadDialog = false
         editingLead = null
       },
-      onConfirm = { name, phone, route, cat, quote, src, status ->
+      onConfirm = { name, phone, custAddr, route, tripType, cat, quote, src, status ->
         viewModel.saveLeadDetails(
           existingLead = editingLead,
           clientName = name,
           clientPhone = phone,
+          customerAddress = custAddr,
           routeSummary = route,
+          tripType = tripType,
           preferredCategory = cat,
           quotedAmount = quote,
           source = src,

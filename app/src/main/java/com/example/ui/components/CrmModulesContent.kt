@@ -257,6 +257,9 @@ fun CrmModuleDispatcher(
                     Column(modifier = Modifier.weight(1f)) {
                       Text(lead.clientName, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = TextPrimaryDark)
                       Text("${lead.clientPhone} • Source: ${lead.source}", fontSize = 12.sp, color = TextSecondarySlate)
+                      if (lead.customerAddress.isNotBlank()) {
+                        Text("Address: ${lead.customerAddress}", fontSize = 11.5.sp, color = TextSecondarySlate)
+                      }
                     }
                   }
                   StatusBadge(
@@ -276,7 +279,7 @@ fun CrmModuleDispatcher(
                     verticalAlignment = Alignment.CenterVertically
                   ) {
                     Text(
-                      text = "Route: ${lead.routeSummary} (${lead.preferredCategory})",
+                      text = "Route: ${lead.routeSummary} • ${lead.tripType.ifBlank { "One-Way Cab" }} (${lead.preferredCategory})",
                       fontSize = 12.5.sp,
                       color = TextPrimaryDark,
                       modifier = Modifier.weight(1f)
@@ -382,10 +385,17 @@ fun CrmModuleDispatcher(
                         color = TextPrimaryDark
                       )
                       Text(
-                        "${booking.pickupLocation} → ${booking.dropLocation}",
+                        "${booking.pickupLocation} → ${booking.dropLocation} • ${booking.tripPackage.ifBlank { "Only Drop" }}",
                         fontSize = 13.sp,
                         color = TextSecondarySlate
                       )
+                      if (booking.customerAddress.isNotBlank()) {
+                        Text(
+                          "Address: ${booking.customerAddress}",
+                          fontSize = 12.sp,
+                          color = TextSecondarySlate
+                        )
+                      }
                     }
                   }
                   Spacer(modifier = Modifier.width(8.dp))
@@ -419,7 +429,7 @@ fun CrmModuleDispatcher(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                   ) {
                     Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = SidebarActiveBlue, modifier = Modifier.size(15.dp))
-                    Text("Vehicle: $modelInfo${booking.vehicleNumber}", fontSize = 12.5.sp, color = TextPrimaryDark)
+                    Text("Vehicle: $modelInfo${booking.vehicleNumber} • Trip: ${booking.tripPackage.ifBlank { "Only Drop" }}", fontSize = 12.5.sp, color = TextPrimaryDark)
                   }
                   Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -583,10 +593,17 @@ fun CrmModuleDispatcher(
                       )
                       val modelLabel = if (b.vehicleModel.isNotBlank()) " • ${b.vehicleModel}" else ""
                       Text(
-                        text = "Date: ${formatToDdMmYyyy(b.tripDate)} • ${b.vehicleCategory}$modelLabel • Driver: ${b.driverName}${if (b.driverPhone.isNotBlank()) " (${b.driverPhone})" else ""}",
+                        text = "Date: ${formatToDdMmYyyy(b.tripDate)} • ${b.tripPackage.ifBlank { "Only Drop" }} • ${b.vehicleCategory}$modelLabel • Driver: ${b.driverName}${if (b.driverPhone.isNotBlank()) " (${b.driverPhone})" else ""}",
                         fontSize = 12.sp,
                         color = TextSecondarySlate
                       )
+                      if (b.customerAddress.isNotBlank()) {
+                        Text(
+                          text = "Address: ${b.customerAddress}",
+                          fontSize = 11.5.sp,
+                          color = TextSecondarySlate
+                        )
+                      }
                     }
                   }
                   Spacer(modifier = Modifier.width(8.dp))
@@ -1201,12 +1218,19 @@ fun CrmModuleDispatcher(
                       Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                      Text("${b.pickupLocation} → ${b.dropLocation}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = TextPrimaryDark)
+                      Text("${b.pickupLocation} → ${b.dropLocation} • ${b.tripPackage.ifBlank { "Only Drop" }}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = TextPrimaryDark)
                       Text(
                         "Driver: ${b.driverName} • ${b.vehicleNumber} • ${b.distanceKm} km",
                         fontSize = 12.sp,
                         color = TextSecondarySlate
                       )
+                      if (b.customerAddress.isNotBlank()) {
+                        Text(
+                          "Customer Address: ${b.customerAddress}",
+                          fontSize = 11.5.sp,
+                          color = TextSecondarySlate
+                        )
+                      }
                     }
                   }
                   Spacer(modifier = Modifier.width(8.dp))
@@ -1261,7 +1285,8 @@ fun CrmModuleDispatcher(
               (c.phone.isNotBlank() && it.customerPhone == c.phone)
           }
           val resolvedAddress = c.address.ifBlank {
-            matchingBookings.firstOrNull()?.let { "${it.pickupLocation} → ${it.dropLocation}" }
+            matchingBookings.firstOrNull { it.customerAddress.isNotBlank() }?.customerAddress
+              ?: matchingBookings.firstOrNull()?.let { "${it.pickupLocation} → ${it.dropLocation}" }
               ?: c.companyName
           }
           val resolvedTrips = maxOf(c.totalBookings, matchingBookings.size.toLong())
@@ -1285,7 +1310,7 @@ fun CrmModuleDispatcher(
                 Customer(
                   id = "booking_cust_${first.id}",
                   name = first.customerName,
-                  address = "${first.pickupLocation} → ${first.dropLocation}",
+                  address = first.customerAddress.ifBlank { "${first.pickupLocation} → ${first.dropLocation}" },
                   phone = first.customerPhone,
                   email = "",
                   companyName = first.companyName.ifBlank { first.pickupLocation },

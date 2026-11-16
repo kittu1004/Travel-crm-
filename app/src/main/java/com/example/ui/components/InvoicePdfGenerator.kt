@@ -298,7 +298,7 @@ suspend fun generateBookingInvoicePdf(
     canvas.drawText(booking.customerName.ifBlank { "Passenger" }, 50f, 176f, boldDarkPaint)
     canvas.drawText("Mobile: ${booking.customerPhone.ifBlank { "N/A" }}", 50f, 193f, regularSlatePaint)
     canvas.drawText(
-      booking.companyName.ifBlank { booking.pickupLocation.ifBlank { "N/A" } },
+      booking.customerAddress.ifBlank { booking.companyName.ifBlank { booking.pickupLocation.ifBlank { "N/A" } } },
       50f,
       210f,
       regularSlatePaint
@@ -316,7 +316,7 @@ suspend fun generateBookingInvoicePdf(
       Paint(boldDarkPaint).apply { textSize = 9.5f }
     )
     canvas.drawText(
-      "Driver: ${booking.driverName.ifBlank { "N/A" }}   |   Package: One Way",
+      "Driver: ${booking.driverName.ifBlank { "N/A" }}   |   Trip: ${booking.tripPackage.ifBlank { "Only Drop" }}",
       318f,
       210f,
       regularSlatePaint
@@ -998,7 +998,7 @@ fun InvoicePdfGeneratedDialog(
             color = TextSecondarySlate
           )
           Text(
-            text = booking.companyName.ifBlank { booking.pickupLocation.ifBlank { "N/A" } },
+            text = booking.customerAddress.ifBlank { booking.companyName.ifBlank { booking.pickupLocation.ifBlank { "N/A" } } },
             fontSize = 10.sp,
             color = TextSecondarySlate
           )
@@ -1033,7 +1033,7 @@ fun InvoicePdfGeneratedDialog(
             color = TextPrimaryDark
           )
           Text(
-            text = "Driver: ${booking.driverName.ifBlank { "N/A" }} | Package: One Way",
+            text = "Driver: ${booking.driverName.ifBlank { "N/A" }} | Trip: ${booking.tripPackage.ifBlank { "Only Drop" }}",
             fontSize = 9.5.sp,
             color = TextSecondarySlate
           )
