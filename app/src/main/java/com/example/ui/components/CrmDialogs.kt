@@ -7,7 +7,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -70,7 +69,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -145,15 +143,12 @@ fun CrmFormModalShell(
   primaryButtonColor: Color = SidebarActiveBlue,
   activeSection: CrmSection = CrmSection.BOOKING_HISTORY,
   driverCount: Int = 0,
-  entryTabs: List<String> = emptyList(),
   onSelectSection: ((CrmSection) -> Unit)? = null,
   onClearFields: (() -> Unit)? = null,
   onDismiss: () -> Unit,
   onConfirm: () -> Unit,
   content: @Composable ColumnScope.() -> Unit,
 ) {
-  var selectedEntryTabIndex by remember { mutableIntStateOf(0) }
-
   Dialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -269,7 +264,7 @@ fun CrmFormModalShell(
               }
             }
 
-            // Scrollable Structured Form Content — Details Entry Tabs & Fields Stacked Up and Down
+            // Scrollable Unified Single-Form Content
             Box(
               modifier = Modifier
                 .weight(1f, fill = true)
@@ -291,43 +286,6 @@ fun CrmFormModalShell(
                   .padding(horizontal = 10.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
               ) {
-                // UP-AND-DOWN DETAILS ENTRY TABS LIST
-                if (entryTabs.isNotEmpty()) {
-                  Column(
-                    modifier = Modifier
-                      .fillMaxWidth()
-                      .clip(RoundedCornerShape(10.dp))
-                      .background(Color(0xFFE5EFFF))
-                      .border(1.dp, CardBorder, RoundedCornerShape(10.dp))
-                      .padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                  ) {
-                    entryTabs.forEachIndexed { idx, tabTitle ->
-                      val isActive = selectedEntryTabIndex == idx
-                      Surface(
-                        color = if (isActive) SidebarActiveBlue else Color.White,
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(
-                          width = 1.dp,
-                          color = if (isActive) SidebarActiveBlue else Color(0xFFBFD6F6)
-                        ),
-                        modifier = Modifier
-                          .fillMaxWidth()
-                          .clip(RoundedCornerShape(8.dp))
-                          .clickable { selectedEntryTabIndex = idx }
-                      ) {
-                        Text(
-                          text = tabTitle,
-                          color = if (isActive) Color.White else SidebarActiveBlue,
-                          fontSize = 11.sp,
-                          fontWeight = FontWeight.ExtraBold,
-                          modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                        )
-                      }
-                    }
-                  }
-                }
-
                 content()
               }
             }
@@ -400,31 +358,8 @@ fun CrmFormModalShell(
   }
 }
 
-private fun sectionHeaderGradient(accentColor: Color): Brush {
-  return when (accentColor) {
-    KpiPurpleIcon -> Brush.horizontalGradient(
-      colors = listOf(Color(0xFF5B21B6), Color(0xFF7C3AED), Color(0xFFA855F7))
-    )
-    KpiTealIcon -> Brush.horizontalGradient(
-      colors = listOf(Color(0xFF0F766E), Color(0xFF0891B2), Color(0xFF06B6D4))
-    )
-    NewBookingGreen, KpiGreenIcon -> Brush.horizontalGradient(
-      colors = listOf(Color(0xFF15803D), Color(0xFF16A34A), Color(0xFF22C55E))
-    )
-    KpiOrangeIcon -> Brush.horizontalGradient(
-      colors = listOf(Color(0xFFC2410C), Color(0xFFEA580C), Color(0xFFF59E0B))
-    )
-    else -> Brush.horizontalGradient(
-      colors = listOf(Color(0xFF0048C4), Color(0xFF0066EE), Color(0xFF2585FF))
-    )
-  }
-}
-
 @Composable
-private fun FormSectionCard(
-  stepNumber: String,
-  sectionTitle: String,
-  accentColor: Color = SidebarActiveBlue,
+private fun UnifiedFormContainer(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   Column(
@@ -433,53 +368,10 @@ private fun FormSectionCard(
       .clip(RoundedCornerShape(14.dp))
       .background(CardSurface)
       .border(1.dp, CardBorder, RoundedCornerShape(14.dp))
+      .padding(12.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp)
   ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .background(sectionHeaderGradient(accentColor))
-        .padding(horizontal = 10.dp, vertical = 8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.weight(1f)
-      ) {
-        Box(
-          modifier = Modifier
-            .size(22.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(Color.White),
-          contentAlignment = Alignment.Center
-        ) {
-          Text(
-            text = stepNumber,
-            color = accentColor,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.ExtraBold
-          )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-          text = sectionTitle,
-          fontSize = 12.sp,
-          fontWeight = FontWeight.ExtraBold,
-          color = Color.White,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis
-        )
-      }
-    }
-
-    Column(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(10.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-      content()
-    }
+    content()
   }
 }
 
@@ -788,7 +680,7 @@ fun NewBookingDialog(
       isEditMode -> "Edit Booking Details"
       else -> "New Booking Form"
     },
-    subtitle = "Details tabs and fields arranged up and down.",
+    subtitle = if (isInvoiceForm) "Complete all invoice details in one form." else "Complete all booking details in one form.",
     primaryButtonText = when {
       isInvoiceForm -> "Save Invoice & PDF"
       isEditMode -> "Update Booking"
@@ -797,12 +689,6 @@ fun NewBookingDialog(
     primaryButtonColor = NewBookingGreen,
     activeSection = if (isInvoiceForm) CrmSection.INVOICES_BILLING else CrmSection.BOOKING_HISTORY,
     driverCount = availableDrivers.size,
-    entryTabs = listOf(
-      "1. Customer & Company Details",
-      "2. Pickup & Drop Route Details",
-      "3. Vehicle Model & Driver Details",
-      "4. Fare, Toll, GST & Payment"
-    ),
     onSelectSection = onSelectSection,
     onClearFields = {
       customerName = ""
@@ -852,12 +738,7 @@ fun NewBookingDialog(
       onDismiss()
     }
   ) {
-    // Section 1: Customer Name, Company Name, Mobile & Date (Up and Down)
-    FormSectionCard(
-      stepNumber = "1",
-      sectionTitle = "Customer Name & Company Details",
-      accentColor = SidebarActiveBlue
-    ) {
+    UnifiedFormContainer {
       if (availableCustomers.isNotEmpty()) {
         val customerOptions = listOf("Enter New Customer") + availableCustomers.map { "${it.name} (${it.phone})" }
         var selectedCustomerLabel by remember { mutableStateOf("Enter New Customer") }
@@ -909,14 +790,7 @@ fun NewBookingDialog(
         label = "Date (DD-MM-YYYY)",
         modifier = Modifier.fillMaxWidth()
       )
-    }
-
-    // Section 2: Pickup & Drop Route Details (Up and Down)
-    FormSectionCard(
-      stepNumber = "2",
-      sectionTitle = "Pickup & Drop Route Details",
-      accentColor = KpiTealIcon
-    ) {
+      HorizontalDivider(color = CardBorder.copy(alpha = 0.65f), modifier = Modifier.padding(vertical = 2.dp))
       FormFieldInput(
         value = pickup,
         onValueChange = { pickup = it },
@@ -951,14 +825,7 @@ fun NewBookingDialog(
         modifier = Modifier.fillMaxWidth(),
         testTagName = "select_fleet_category"
       )
-    }
-
-    // Section 3: Vehicle Model & Driver Details (Up and Down)
-    FormSectionCard(
-      stepNumber = "3",
-      sectionTitle = "Vehicle Model & Driver Details",
-      accentColor = KpiPurpleIcon
-    ) {
+      HorizontalDivider(color = CardBorder.copy(alpha = 0.65f), modifier = Modifier.padding(vertical = 2.dp))
       if (availableVehicles.isNotEmpty()) {
         val vehicleOptions = listOf("Custom Vehicle Entry") + availableVehicles.map { "${it.modelName} (${it.registrationNumber})" }
         var selectedVehicleOption by remember { mutableStateOf("Custom Vehicle Entry") }
@@ -1033,14 +900,7 @@ fun NewBookingDialog(
         icon = Icons.Default.Phone,
         modifier = Modifier.fillMaxWidth()
       )
-    }
-
-    // Section 4: Fare, Toll & Parking Charges, GST Select Tabs & Payment (Up and Down)
-    FormSectionCard(
-      stepNumber = "4",
-      sectionTitle = "Fare, Toll, GST Select Tabs & Payment",
-      accentColor = KpiGreenIcon
-    ) {
+      HorizontalDivider(color = CardBorder.copy(alpha = 0.65f), modifier = Modifier.padding(vertical = 2.dp))
       FormFieldInput(
         value = baseAmountText,
         onValueChange = { baseAmountText = it },
@@ -1257,15 +1117,10 @@ fun AddDriverDialog(
     badgeBg = KpiPurpleBg,
     badgeFg = KpiPurpleIcon,
     title = if (isEditMode) "Edit Driver Details" else "Add Driver Details",
-    subtitle = "Details tabs and fields arranged up and down.",
+    subtitle = "Complete all driver details in one form.",
     primaryButtonText = if (isEditMode) "Update Driver" else "Save Driver",
     primaryButtonColor = SidebarActiveBlue,
     activeSection = CrmSection.DRIVER_ROSTER,
-    entryTabs = listOf(
-      "1. Driver Personal & ID Details",
-      "2. Driver Selfie & Documents Upload",
-      "3. Fleet Vehicle Assignment & Duty"
-    ),
     onSelectSection = onSelectSection,
     onClearFields = {
       name = ""
@@ -1299,12 +1154,7 @@ fun AddDriverDialog(
       onDismiss()
     }
   ) {
-    // Section 1: Driver Personal & Identity Details (Up and Down)
-    FormSectionCard(
-      stepNumber = "1",
-      sectionTitle = "Driver Name, Phone, License & Aadhar",
-      accentColor = KpiPurpleIcon
-    ) {
+    UnifiedFormContainer {
       FormFieldInput(
         value = name,
         onValueChange = { name = it },
@@ -1347,14 +1197,7 @@ fun AddDriverDialog(
         singleLine = false,
         modifier = Modifier.fillMaxWidth().testTag("driver_address_input")
       )
-    }
-
-    // Section 2: Driver Selfie Photo & Documents Upload Options (Up and Down)
-    FormSectionCard(
-      stepNumber = "2",
-      sectionTitle = "Driver Selfie Photo & Documents Upload",
-      accentColor = KpiTealIcon
-    ) {
+      HorizontalDivider(color = CardBorder.copy(alpha = 0.65f), modifier = Modifier.padding(vertical = 2.dp))
       Button(
         onClick = {
           selfiePhotoPickerLauncher.launch(
@@ -1437,14 +1280,7 @@ fun AddDriverDialog(
         singleLine = false,
         modifier = Modifier.fillMaxWidth()
       )
-    }
-
-    // Section 3: Fleet Vehicle Assignment & Duty Status (Up and Down)
-    FormSectionCard(
-      stepNumber = "3",
-      sectionTitle = "Fleet Vehicle Assignment & Duty Status",
-      accentColor = SidebarActiveBlue
-    ) {
+      HorizontalDivider(color = CardBorder.copy(alpha = 0.65f), modifier = Modifier.padding(vertical = 2.dp))
       if (availableVehicles.isNotEmpty()) {
         val vehicleOptions = listOf("Custom Vehicle Entry") + availableVehicles.map { "${it.modelName} (${it.registrationNumber})" }
         var selectedVehicleOption by remember { mutableStateOf("Custom Vehicle Entry") }
@@ -1571,14 +1407,10 @@ fun AddVehicleDetailsDialog(
     badgeBg = KpiOrangeBg,
     badgeFg = KpiOrangeIcon,
     title = if (isEditMode) "Edit Vehicle & Documents" else "Add Vehicle & Documents",
-    subtitle = "Details tabs and fields arranged up and down.",
+    subtitle = "Complete all vehicle details in one form.",
     primaryButtonText = if (isEditMode) "Update Vehicle" else "Save Vehicle",
     primaryButtonColor = SidebarActiveBlue,
     activeSection = CrmSection.VEHICLES_MAINTENANCE,
-    entryTabs = listOf(
-      "1. Vehicle Identification Details",
-      "2. Vehicle Documents & Expiry Dates"
-    ),
     onSelectSection = onSelectSection,
     onClearFields = {
       model = ""
@@ -1618,11 +1450,7 @@ fun AddVehicleDetailsDialog(
       onDismiss()
     }
   ) {
-    FormSectionCard(
-      stepNumber = "1",
-      sectionTitle = "Vehicle Details",
-      accentColor = KpiOrangeIcon
-    ) {
+    UnifiedFormContainer {
       FormFieldInput(
         value = model,
         onValueChange = { model = it },
@@ -1657,13 +1485,7 @@ fun AddVehicleDetailsDialog(
         modifier = Modifier.fillMaxWidth(),
         testTagName = "vehicle_select_fleet_category"
       )
-    }
-
-    FormSectionCard(
-      stepNumber = "2",
-      sectionTitle = "Vehicle Documents & Expiry Dates",
-      accentColor = SidebarActiveBlue
-    ) {
+      HorizontalDivider(color = CardBorder.copy(alpha = 0.65f), modifier = Modifier.padding(vertical = 2.dp))
       FormFieldInput(
         value = insuranceDetails,
         onValueChange = { insuranceDetails = it },
@@ -1793,15 +1615,10 @@ fun AddVehicleMaintenanceDialog(
     badgeBg = KpiBlueBg,
     badgeFg = SidebarActiveBlue,
     title = if (selectedVehicle != null) "Edit Vehicle Maintenance" else "Add Vehicle Maintenance",
-    subtitle = "Details tabs and fields arranged up and down.",
+    subtitle = "Complete all maintenance details in one form.",
     primaryButtonText = "Save Maintenance",
     primaryButtonColor = SidebarActiveBlue,
     activeSection = CrmSection.VEHICLES_MAINTENANCE,
-    entryTabs = listOf(
-      "1. Vehicle Identification",
-      "2. Odometer & Service Schedule",
-      "3. Next Service Note"
-    ),
     onSelectSection = onSelectSection,
     onClearFields = {
       presentRunningKmText = ""
@@ -1841,29 +1658,25 @@ fun AddVehicleMaintenanceDialog(
       onDismiss()
     }
   ) {
-    if (initialVehicle == null && availableVehicles.isNotEmpty()) {
-      val vehicleOptions = availableVehicles.map { "${it.modelName} (${it.registrationNumber})" }
-      val currentLabel = selectedVehicle?.let { "${it.modelName} (${it.registrationNumber})" } ?: vehicleOptions.first()
-      FormSelectDropdown(
-        selectedValue = currentLabel,
-        options = vehicleOptions,
-        onValueSelected = { label ->
-          val match = availableVehicles.firstOrNull { "${it.modelName} (${it.registrationNumber})" == label }
-          if (match != null) {
-            selectedVehicle = match
-          }
-        },
-        label = "Select Saved Vehicle for Maintenance",
-        icon = Icons.Default.DirectionsCar,
-        modifier = Modifier.fillMaxWidth()
-      )
-    }
+    UnifiedFormContainer {
+      if (initialVehicle == null && availableVehicles.isNotEmpty()) {
+        val vehicleOptions = availableVehicles.map { "${it.modelName} (${it.registrationNumber})" }
+        val currentLabel = selectedVehicle?.let { "${it.modelName} (${it.registrationNumber})" } ?: vehicleOptions.first()
+        FormSelectDropdown(
+          selectedValue = currentLabel,
+          options = vehicleOptions,
+          onValueSelected = { label ->
+            val match = availableVehicles.firstOrNull { "${it.modelName} (${it.registrationNumber})" == label }
+            if (match != null) {
+              selectedVehicle = match
+            }
+          },
+          label = "Select Saved Vehicle for Maintenance",
+          icon = Icons.Default.DirectionsCar,
+          modifier = Modifier.fillMaxWidth()
+        )
+      }
 
-    FormSectionCard(
-      stepNumber = "1",
-      sectionTitle = "Vehicle Identification",
-      accentColor = KpiOrangeIcon
-    ) {
       FormFieldInput(
         value = model,
         onValueChange = { model = it },
@@ -1880,13 +1693,7 @@ fun AddVehicleMaintenanceDialog(
         icon = Icons.Default.Badge,
         modifier = Modifier.fillMaxWidth()
       )
-    }
-
-    FormSectionCard(
-      stepNumber = "2",
-      sectionTitle = "Odometer & Service Schedule Details",
-      accentColor = SidebarActiveBlue
-    ) {
+      HorizontalDivider(color = CardBorder.copy(alpha = 0.65f), modifier = Modifier.padding(vertical = 2.dp))
       FormFieldInput(
         value = presentRunningKmText,
         onValueChange = { presentRunningKmText = it },
@@ -1988,14 +1795,10 @@ fun AddLeadDialog(
     badgeBg = KpiBlueBg,
     badgeFg = KpiBlueIcon,
     title = if (isEditMode) "Edit Travel Lead" else "Create Travel Lead",
-    subtitle = "Details tabs and fields arranged up and down.",
+    subtitle = "Complete all lead details in one form.",
     primaryButtonText = if (isEditMode) "Update Lead" else "Save Lead",
     primaryButtonColor = SidebarActiveBlue,
     activeSection = CrmSection.LEADS,
-    entryTabs = listOf(
-      "1. Prospective Traveler & Date",
-      "2. Itinerary Route & Quotation"
-    ),
     onSelectSection = onSelectSection,
     onClearFields = {
       name = ""
@@ -2018,11 +1821,7 @@ fun AddLeadDialog(
       onDismiss()
     }
   ) {
-    FormSectionCard(
-      stepNumber = "1",
-      sectionTitle = "Prospective Traveler & Inquiry Date",
-      accentColor = SidebarActiveBlue
-    ) {
+    UnifiedFormContainer {
       FormFieldInput(
         value = name,
         onValueChange = { name = it },
@@ -2053,13 +1852,7 @@ fun AddLeadDialog(
         label = "Travel / Follow-Up Date (DD-MM-YYYY)",
         modifier = Modifier.fillMaxWidth()
       )
-    }
-
-    FormSectionCard(
-      stepNumber = "2",
-      sectionTitle = "Itinerary Route, Fleet Category & Quote",
-      accentColor = KpiGreenIcon
-    ) {
+      HorizontalDivider(color = CardBorder.copy(alpha = 0.65f), modifier = Modifier.padding(vertical = 2.dp))
       FormFieldInput(
         value = route,
         onValueChange = { route = it },
@@ -2131,14 +1924,10 @@ fun AddCustomerDialog(
     badgeBg = KpiTealBg,
     badgeFg = KpiTealIcon,
     title = if (isEditMode) "Edit Customer Details" else "Add Customer Details",
-    subtitle = "Details tabs and fields arranged up and down.",
+    subtitle = "Complete all customer details in one form.",
     primaryButtonText = if (isEditMode) "Update Customer" else "Save Customer",
     primaryButtonColor = SidebarActiveBlue,
     activeSection = CrmSection.CUSTOMERS_ACCOUNTS,
-    entryTabs = listOf(
-      "1. Customer Name & Mobile",
-      "2. Address & Total Trips"
-    ),
     onSelectSection = onSelectSection,
     onClearFields = {
       customerName = ""
@@ -2164,11 +1953,7 @@ fun AddCustomerDialog(
       onDismiss()
     }
   ) {
-    FormSectionCard(
-      stepNumber = "1",
-      sectionTitle = "Customer Details",
-      accentColor = KpiTealIcon
-    ) {
+    UnifiedFormContainer {
       FormFieldInput(
         value = customerName,
         onValueChange = { customerName = it },
@@ -2240,10 +2025,6 @@ fun TripExpenseEntryDialog(
     primaryButtonText = "Save Expenses",
     primaryButtonColor = NewBookingGreen,
     activeSection = CrmSection.TRIP_EXPENSES,
-    entryTabs = listOf(
-      "1. Itemized Trip Operating Expenses",
-      "2. Trip Profitability Summary"
-    ),
     onSelectSection = onSelectSection,
     onClearFields = {
       fuelText = "0"
@@ -2260,11 +2041,7 @@ fun TripExpenseEntryDialog(
       onDismiss()
     }
   ) {
-    FormSectionCard(
-      stepNumber = "1",
-      sectionTitle = "Itemized Trip Operating Expenses (₹)",
-      accentColor = KpiOrangeIcon
-    ) {
+    UnifiedFormContainer {
       FormCalendarDateField(
         dateValue = expenseDate,
         onDateChange = { expenseDate = it },
@@ -2316,13 +2093,7 @@ fun TripExpenseEntryDialog(
         isNumeric = true,
         modifier = Modifier.fillMaxWidth()
       )
-    }
-
-    FormSectionCard(
-      stepNumber = "2",
-      sectionTitle = "Trip Profitability Summary",
-      accentColor = KpiGreenIcon
-    ) {
+      HorizontalDivider(color = CardBorder.copy(alpha = 0.65f), modifier = Modifier.padding(vertical = 2.dp))
       Surface(
         color = KpiGreenBg,
         shape = RoundedCornerShape(10.dp),
