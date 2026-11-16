@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.HowToReg
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Percent
@@ -127,8 +126,6 @@ fun DashboardOverviewContent(
   val completedTrips = bookings.count { it.tripStatus == "Completed" }
   val cancelledTrips = bookings.count { it.tripStatus == "Cancelled" }
 
-  val totalDrivers = drivers.size
-  val totalVehicles = vehicles.size
   val totalCustomers = customers.size
 
   val validBookings = bookings.filter { it.tripStatus != "Cancelled" }
@@ -194,26 +191,6 @@ fun DashboardOverviewContent(
       targetSection = CrmSection.BOOKING_HISTORY
     ),
     KpiCardSpec(
-      id = "total_drivers",
-      title = "Total\nDrivers",
-      valueText = totalDrivers.toString(),
-      icon = Icons.Default.HowToReg,
-      iconTint = Color(0xFF6B20E0),
-      iconBg = Color(0xFFEFE6FF),
-      gradientColors = listOf(Color(0xFF5A14D1), Color(0xFF833CE2), Color(0xFFA265F2)),
-      targetSection = CrmSection.DRIVER_ROSTER
-    ),
-    KpiCardSpec(
-      id = "total_vehicles",
-      title = "Total\nVehicles",
-      valueText = totalVehicles.toString(),
-      icon = Icons.Default.DirectionsCar,
-      iconTint = Color(0xFFE06800),
-      iconBg = Color(0xFFFFF4C4),
-      gradientColors = listOf(Color(0xFFE56700), Color(0xFFF69608), Color(0xFFFFC115)),
-      targetSection = CrmSection.VEHICLES_MAINTENANCE
-    ),
-    KpiCardSpec(
       id = "total_customers",
       title = "Total\nCustomers",
       valueText = totalCustomers.toString(),
@@ -225,7 +202,7 @@ fun DashboardOverviewContent(
     ),
     KpiCardSpec(
       id = "todays_revenue",
-      title = "todays\nRevenue",
+      title = "Todays\nRevenue",
       valueText = formatInr(todaysRevenue),
       icon = Icons.Default.CurrencyRupee,
       iconTint = Color(0xFF0068E8),
