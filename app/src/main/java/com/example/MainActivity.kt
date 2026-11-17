@@ -5,11 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -25,13 +22,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,15 +34,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -84,8 +75,6 @@ import com.example.ui.components.NewBookingDialog
 import com.example.ui.components.TripExpenseEntryDialog
 import com.example.ui.theme.CanvasBackground
 import com.example.ui.theme.FleetCRMTheme
-import com.example.ui.theme.KpiGreenBg
-import com.example.ui.theme.KpiGreenIcon
 import com.example.ui.theme.SidebarNavy
 import kotlinx.coroutines.launch
 
@@ -164,7 +153,6 @@ fun FleetCrmCommandCenterScreen(
 
   val selectedSection by viewModel.selectedSection.collectAsStateWithLifecycle()
   val selectedInflowCategory by viewModel.selectedInflowCategory.collectAsStateWithLifecycle()
-  val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
   val latestInvoiceBooking by viewModel.latestInvoiceBooking.collectAsStateWithLifecycle()
   val isActionBusy by viewModel.isActionBusy.collectAsStateWithLifecycle()
   val agencyName by viewModel.agencyName.collectAsStateWithLifecycle()
@@ -395,40 +383,6 @@ fun FleetCrmCommandCenterScreen(
               showNewBookingDialog = true
             }
           )
-
-          AnimatedVisibility(visible = statusBanner != null) {
-            statusBanner?.let { msg ->
-              Surface(
-                color = KpiGreenBg,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(bottom = 12.dp)
-                  .clickable { viewModel.clearBanner() }
-              ) {
-                Row(
-                  modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically
-                ) {
-                  Text(
-                    text = msg,
-                    color = KpiGreenIcon,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                  )
-                  Spacer(modifier = Modifier.width(8.dp))
-                  Text(
-                    text = "Dismiss",
-                    color = KpiGreenIcon,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold
-                  )
-                }
-              }
-            }
-          }
 
           if (selectedSection == CrmSection.DASHBOARD) {
             DashboardOverviewContent(
@@ -732,18 +686,31 @@ fun FleetCrmCommandCenterScreen(
         showAddLeadDialog = false
         editingLead = null
       },
-      onConfirm = { name, phone, custAddr, route, tripType, cat, quote, src, status ->
+      onConfirm = { name, phone, custAddr, email, pickup, drop, route, travelDt, tripType, cat, quote, src, status, priority, pax, notes, refName, refPhone, refOrg, comm, commStatus, refNotes ->
         viewModel.saveLeadDetails(
           existingLead = editingLead,
           clientName = name,
           clientPhone = phone,
           customerAddress = custAddr,
+          clientEmail = email,
+          pickupLocation = pickup,
+          dropLocation = drop,
           routeSummary = route,
+          travelDateTime = travelDt,
           tripType = tripType,
           preferredCategory = cat,
           quotedAmount = quote,
           source = src,
-          status = status
+          status = status,
+          priority = priority,
+          passengersCount = pax,
+          tripNotes = notes,
+          referrerName = refName,
+          referrerPhone = refPhone,
+          referrerOrganization = refOrg,
+          referralCommission = comm,
+          commissionStatus = commStatus,
+          referenceNotes = refNotes
         )
         editingLead = null
       }

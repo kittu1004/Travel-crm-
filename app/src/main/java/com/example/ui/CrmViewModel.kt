@@ -165,7 +165,7 @@ class CrmViewModel(
   }
 
   fun showStatusMessage(message: String) {
-    _statusBanner.value = message
+    // Details saved notification disabled per user request
   }
 
   fun openInvoicePdfForBooking(booking: Booking) {
@@ -186,7 +186,7 @@ class CrmViewModel(
   }
 
   fun refreshRevenueMetrics() {
-    _statusBanner.value = "Live realized inflows & GST receivables refreshed."
+    // Details saved notification disabled per user request
   }
 
   fun saveBookingDetails(
@@ -305,13 +305,9 @@ class CrmViewModel(
             }
           }
 
-          val actionWord = if (existingBooking != null) "Updated" else "Saved"
-          _statusBanner.value = "$actionWord booking for ${resolvedCustomer.ifBlank { "Customer" }} (${formatInr(totalAmount)}) — Invoice PDF generated!"
           _latestInvoiceBooking.value = bookingPayload
         },
-        onFailure = { e ->
-          _statusBanner.value = "Error saving booking: ${e.localizedMessage}"
-        }
+        onFailure = { }
       )
     }
   }
@@ -370,7 +366,6 @@ class CrmViewModel(
   fun updateBookingStatus(booking: Booking, newTripStatus: String) {
     viewModelScope.launch {
       repository.updateBooking(booking.copy(tripStatus = newTripStatus))
-        .onSuccess { _statusBanner.value = "Booking status updated to $newTripStatus." }
     }
   }
 
@@ -378,7 +373,6 @@ class CrmViewModel(
     val nextPayment = if (booking.paymentStatus == "Paid") "Pending" else "Paid"
     viewModelScope.launch {
       repository.updateBooking(booking.copy(paymentStatus = nextPayment))
-        .onSuccess { _statusBanner.value = "Invoice payment marked as $nextPayment." }
     }
   }
 
@@ -389,16 +383,13 @@ class CrmViewModel(
           expenseAmount = newExpense.coerceAtLeast(0L),
           distanceKm = newDistanceKm.coerceAtLeast(0L)
         )
-      ).onSuccess {
-        _statusBanner.value = "Updated trip expenses (${formatInr(newExpense)}) & odometer (${newDistanceKm} km) for ${booking.customerName}."
-      }
+      )
     }
   }
 
   fun deleteBooking(bookingId: String) {
     viewModelScope.launch {
       repository.deleteBooking(bookingId)
-        .onSuccess { _statusBanner.value = "Booking removed." }
     }
   }
 
@@ -433,14 +424,10 @@ class CrmViewModel(
         tripsCompleted = tripsCompleted.coerceAtLeast(0L),
         earningsTotal = earningsTotal.coerceAtLeast(0L),
       )
-      val result = if (existingDriver != null && existingDriver.id.isNotBlank() && existingDriver.createdAt != null) {
+      if (existingDriver != null && existingDriver.id.isNotBlank() && existingDriver.createdAt != null) {
         repository.updateDriver(payload)
       } else {
         repository.addDriver(payload)
-      }
-      result.onSuccess {
-        val actionWord = if (existingDriver != null) "Updated" else "Saved"
-        _statusBanner.value = "$actionWord driver $resolvedName in Driver Roster."
       }
     }
   }
@@ -472,7 +459,6 @@ class CrmViewModel(
     }
     viewModelScope.launch {
       repository.updateDriver(driver.copy(status = nextStatus))
-        .onSuccess { _statusBanner.value = "${driver.name} duty status set to $nextStatus." }
     }
   }
 
@@ -527,14 +513,10 @@ class CrmViewModel(
         pollutionExpiryDate = pollutionExpiryDate.trim(),
         serviceNotes = serviceNotes.trim(),
       )
-      val result = if (existingVehicle != null && existingVehicle.id.isNotBlank() && existingVehicle.createdAt != null) {
+      if (existingVehicle != null && existingVehicle.id.isNotBlank() && existingVehicle.createdAt != null) {
         repository.updateVehicle(payload)
       } else {
         repository.addVehicle(payload)
-      }
-      result.onSuccess {
-        val actionWord = if (existingVehicle != null) "Updated" else "Saved"
-        _statusBanner.value = "$actionWord vehicle ${resolvedReg.ifBlank { modelName }} in fleet registry."
       }
     }
   }
@@ -568,7 +550,6 @@ class CrmViewModel(
     }
     viewModelScope.launch {
       repository.updateVehicle(vehicle.copy(status = nextStatus))
-        .onSuccess { _statusBanner.value = "Vehicle ${vehicle.registrationNumber} marked as $nextStatus." }
     }
   }
 
@@ -583,34 +564,65 @@ class CrmViewModel(
     clientName: String,
     clientPhone: String,
     customerAddress: String = "",
-    routeSummary: String,
+    clientEmail: String = "",
+    pickupLocation: String = "",
+    dropLocation: String = "",
+    routeSummary: String = "",
+    travelDateTime: String = "",
     tripType: String = "One-Way Cab",
-    preferredCategory: String,
-    quotedAmount: Long,
-    source: String,
-    status: String = existingLead?.status ?: "New",
+    preferredCategory: String = "AC Sedan (Dzire / Aura / Amaze)",
+    quotedAmount: Long = 0L,
+    source: String = "Direct Phone Call",
+    status: String = existingLead?.status ?: "New (Fresh Inquiry)",
+    priority: String = "Medium",
+    passengersCount: Long = 1L,
+    tripNotes: String = "",
+    referrerName: String = "",
+    referrerPhone: String = "",
+    referrerOrganization: String = "",
+    referralCommission: String = "",
+    commissionStatus: String = "None (No Commission)",
+    referenceNotes: String = "",
   ) {
     val resolvedClient = clientName.trim()
+    val cleanPickup = pickupLocation.trim()
+    val cleanDrop = dropLocation.trim()
+    val resolvedRoute = routeSummary.trim().ifBlank {
+      when {
+        cleanPickup.isNotBlank() && cleanDrop.isNotBlank() -> "$cleanPickup to $cleanDrop"
+        cleanPickup.isNotBlank() -> cleanPickup
+        else -> cleanDrop
+      }
+    }
     viewModelScope.launch {
       val payload = (existingLead ?: Lead()).copy(
         clientName = resolvedClient,
         clientPhone = clientPhone.trim(),
         customerAddress = customerAddress.trim(),
-        routeSummary = routeSummary.trim(),
+        clientEmail = clientEmail.trim(),
+        pickupLocation = cleanPickup,
+        dropLocation = cleanDrop,
+        routeSummary = resolvedRoute,
+        travelDateTime = travelDateTime.trim(),
         tripType = tripType.ifBlank { "One-Way Cab" },
-        preferredCategory = preferredCategory.ifBlank { "Sedan" },
+        preferredCategory = preferredCategory.ifBlank { "AC Sedan (Dzire / Aura / Amaze)" },
         quotedAmount = quotedAmount.coerceAtLeast(0L),
-        status = status.ifBlank { "New" },
-        source = source.trim().ifBlank { "Website" },
+        status = status.ifBlank { "New (Fresh Inquiry)" },
+        priority = priority.ifBlank { "Medium" },
+        passengersCount = passengersCount.coerceAtLeast(1L),
+        tripNotes = tripNotes.trim(),
+        source = source.trim().ifBlank { "Direct Phone Call" },
+        referrerName = referrerName.trim(),
+        referrerPhone = referrerPhone.trim(),
+        referrerOrganization = referrerOrganization.trim(),
+        referralCommission = referralCommission.trim(),
+        commissionStatus = commissionStatus.ifBlank { "None (No Commission)" },
+        referenceNotes = referenceNotes.trim(),
       )
-      val result = if (existingLead != null && existingLead.id.isNotBlank() && existingLead.createdAt != null) {
+      if (existingLead != null && existingLead.id.isNotBlank() && existingLead.createdAt != null) {
         repository.updateLead(payload)
       } else {
         repository.addLead(payload)
-      }
-      result.onSuccess {
-        val actionWord = if (existingLead != null) "Updated" else "Saved"
-        _statusBanner.value = "$actionWord lead for $resolvedClient in pipeline."
       }
     }
   }
@@ -623,24 +635,47 @@ class CrmViewModel(
     quotedAmount: Long,
     source: String,
   ) {
-    saveLeadDetails(null, clientName, clientPhone, "", routeSummary, "One-Way Cab", preferredCategory, quotedAmount, source, "New")
+    saveLeadDetails(
+      existingLead = null,
+      clientName = clientName,
+      clientPhone = clientPhone,
+      routeSummary = routeSummary,
+      preferredCategory = preferredCategory,
+      quotedAmount = quotedAmount,
+      source = source,
+      status = "New (Fresh Inquiry)"
+    )
   }
 
   fun convertLeadToBooking(lead: Lead) {
     viewModelScope.launch {
       if (lead.createdAt != null) {
-        repository.updateLead(lead.copy(status = "Converted"))
+        repository.updateLead(lead.copy(status = "Confirmed / Converted"))
       }
       val base = lead.quotedAmount.coerceAtLeast(0L)
       val gst = (base * _defaultGstPercent.value) / 100L
+      val resolvedPickup = lead.pickupLocation.ifBlank { lead.routeSummary.substringBefore(" to ") }
+      val resolvedDrop = lead.dropLocation.ifBlank { lead.routeSummary.substringAfter(" to ", lead.routeSummary) }
+      val mappedFleetCategory = when {
+        lead.preferredCategory.contains("Compact", ignoreCase = true) -> "Compact SUVs"
+        lead.preferredCategory.contains("Traveller", ignoreCase = true) ||
+          lead.preferredCategory.contains("Tempo", ignoreCase = true) -> "Tourist Travellers"
+        lead.preferredCategory.contains("SUV", ignoreCase = true) -> "SUVs"
+        else -> "Sedan"
+      }
+      val mappedTripPackage = when {
+        lead.tripType.equals("One-Way Cab", ignoreCase = true) -> "Only Drop"
+        lead.tripType.isBlank() -> "Only Drop"
+        else -> lead.tripType
+      }
       val convertedBooking = Booking(
         customerName = lead.clientName,
         customerAddress = lead.customerAddress,
         customerPhone = lead.clientPhone,
-        pickupLocation = lead.routeSummary.substringBefore(" to "),
-        dropLocation = lead.routeSummary.substringAfter(" to ", lead.routeSummary),
-        tripPackage = lead.tripType.ifBlank { "Only Drop" },
-        vehicleCategory = lead.preferredCategory.ifBlank { "Sedan" },
+        pickupLocation = resolvedPickup,
+        dropLocation = resolvedDrop,
+        tripPackage = mappedTripPackage,
+        vehicleCategory = mappedFleetCategory,
         vehicleNumber = "",
         driverName = "",
         tripStatus = "Active",
@@ -656,7 +691,6 @@ class CrmViewModel(
         tripDate = todayDateString(),
       )
       repository.addBooking(convertedBooking).onSuccess {
-        _statusBanner.value = "Converted lead '${lead.clientName}' into Booking & generated Invoice PDF!"
         _latestInvoiceBooking.value = convertedBooking
       }
     }
@@ -694,14 +728,10 @@ class CrmViewModel(
         totalBilled = totalBilled.coerceAtLeast(0L),
         pendingBalance = pendingBalance.coerceAtLeast(0L),
       )
-      val result = if (existingCustomer != null && existingCustomer.id.isNotBlank() && existingCustomer.createdAt != null) {
+      if (existingCustomer != null && existingCustomer.id.isNotBlank() && existingCustomer.createdAt != null) {
         repository.updateCustomer(payload)
       } else {
         repository.addCustomer(payload)
-      }
-      result.onSuccess {
-        val actionWord = if (existingCustomer != null) "Updated" else "Saved"
-        _statusBanner.value = "$actionWord customer '$resolvedName' in Customer Data."
       }
     }
   }
@@ -722,7 +752,6 @@ class CrmViewModel(
     viewModelScope.launch {
       if (customerId.isNotBlank()) {
         repository.deleteCustomer(customerId)
-          .onSuccess { _statusBanner.value = "Customer deleted from Customer Data." }
       }
     }
   }
@@ -731,7 +760,6 @@ class CrmViewModel(
     viewModelScope.launch {
       if (customer.createdAt != null) {
         repository.updateCustomer(customer.copy(pendingBalance = 0L))
-          .onSuccess { _statusBanner.value = "Cleared pending receivables for ${customer.companyName}." }
       }
     }
   }
@@ -740,7 +768,6 @@ class CrmViewModel(
     _agencyName.value = agency.trim()
     _agencyGstin.value = gstin.trim()
     _defaultGstPercent.value = gstSlab.coerceIn(0, 18)
-    _statusBanner.value = "System settings & optional GST rate (${_defaultGstPercent.value}%) saved."
   }
 
   companion object {

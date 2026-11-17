@@ -255,17 +255,28 @@ fun CrmModuleDispatcher(
                       Icon(Icons.Default.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                      Text(lead.clientName, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = TextPrimaryDark)
-                      Text("${lead.clientPhone} • Source: ${lead.source}", fontSize = 12.sp, color = TextSecondarySlate)
+                      val priorityLabel = if (lead.priority.isNotBlank()) " (${lead.priority})" else ""
+                      Text("${lead.clientName}$priorityLabel", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = TextPrimaryDark)
+                      val emailLabel = if (lead.clientEmail.isNotBlank()) " • ${lead.clientEmail}" else ""
+                      Text("${lead.clientPhone}$emailLabel • Source: ${lead.source}", fontSize = 12.sp, color = TextSecondarySlate)
                       if (lead.customerAddress.isNotBlank()) {
                         Text("Address: ${lead.customerAddress}", fontSize = 11.5.sp, color = TextSecondarySlate)
                       }
+                      if (lead.travelDateTime.isNotBlank()) {
+                        Text("Travel: ${lead.travelDateTime} • ${lead.passengersCount.coerceAtLeast(1L)} Pax", fontSize = 11.5.sp, color = TextSecondarySlate)
+                      }
+                      if (lead.referrerName.isNotBlank() || lead.referrerOrganization.isNotBlank()) {
+                        val orgLabel = if (lead.referrerOrganization.isNotBlank()) " (${lead.referrerOrganization})" else ""
+                        val commLabel = if (lead.referralCommission.isNotBlank()) " • Comm: ${lead.referralCommission} [${lead.commissionStatus}]" else ""
+                        Text("Ref: ${lead.referrerName}$orgLabel$commLabel", fontSize = 11.5.sp, color = SidebarActiveBlue)
+                      }
                     }
                   }
+                  val isConverted = lead.status == "Converted" || lead.status == "Confirmed / Converted"
                   StatusBadge(
                     text = lead.status,
-                    bg = if (lead.status == "Converted") KpiGreenBg else KpiBlueBg,
-                    fg = if (lead.status == "Converted") KpiGreenIcon else KpiBlueIcon
+                    bg = if (isConverted) KpiGreenBg else KpiBlueBg,
+                    fg = if (isConverted) KpiGreenIcon else KpiBlueIcon
                   )
                 }
                 Surface(
@@ -278,12 +289,25 @@ fun CrmModuleDispatcher(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                   ) {
-                    Text(
-                      text = "Route: ${lead.routeSummary} • ${lead.tripType.ifBlank { "One-Way Cab" }} (${lead.preferredCategory})",
-                      fontSize = 12.5.sp,
-                      color = TextPrimaryDark,
-                      modifier = Modifier.weight(1f)
-                    )
+                    val routeLabel = if (lead.pickupLocation.isNotBlank() && lead.dropLocation.isNotBlank()) {
+                      "${lead.pickupLocation} → ${lead.dropLocation}"
+                    } else {
+                      lead.routeSummary
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                      Text(
+                        text = "Route: $routeLabel • ${lead.tripType.ifBlank { "One-Way Cab" }} (${lead.preferredCategory})",
+                        fontSize = 12.5.sp,
+                        color = TextPrimaryDark
+                      )
+                      if (lead.tripNotes.isNotBlank()) {
+                        Text(
+                          text = "Notes: ${lead.tripNotes}",
+                          fontSize = 11.5.sp,
+                          color = TextSecondarySlate
+                        )
+                      }
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                       text = formatInr(lead.quotedAmount),
@@ -307,7 +331,7 @@ fun CrmModuleDispatcher(
                     Spacer(modifier = Modifier.width(5.dp))
                     Text("Edit Details", fontSize = 12.sp, color = TextPrimaryDark, fontWeight = FontWeight.Bold)
                   }
-                  if (lead.status != "Converted") {
+                  if (lead.status != "Converted" && lead.status != "Confirmed / Converted") {
                     Button(
                       onClick = { onConvertLead(lead) },
                       colors = ButtonDefaults.buttonColors(containerColor = NewBookingGreen),

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CurrencyRupee
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Payment
@@ -138,11 +139,75 @@ private val LEAD_TRIP_TYPES = listOf(
   "Airport Transfer",
   "Outstation Package"
 )
+private val LEAD_VEHICLE_PREFERENCES = listOf(
+  "AC Sedan (Dzire / Aura / Amaze)",
+  "Compact SUV (Ertiga / Carens / Marazzo)",
+  "SUV Cab (Innova Crysta / Hycross / Fortuner)",
+  "Tourist Traveller (Tempo Traveller 12/17 Seater)",
+  "Hatchback"
+)
+private val LEAD_PRIORITIES = listOf("Medium", "High (Urgent)", "Low")
 private val PAYMENT_STATUSES = listOf("Paid", "Pending")
 private val PAYMENT_CHANNELS = listOf("UPI", "Bank NEFT", "Cash", "Corporate Card")
 private val DRIVER_STATUSES = listOf("Available", "On Trip", "Off Duty")
-private val LEAD_SOURCES = listOf("Direct Inquiry", "Website", "WhatsApp", "Corporate Desk", "Phone Call")
-private val LEAD_STATUSES = listOf("New", "Quoted", "Converted", "Lost")
+private val LEAD_SOURCES = listOf(
+  "Direct Phone Call",
+  "WhatsApp Inquiry",
+  "Walk-In Office",
+  "Website Booking",
+  "Driver Referral",
+  "Hotel / Travel Desk",
+  "Corporate Client Referral",
+  "Existing Customer",
+  "Social Media / Google Ads"
+)
+private val LEAD_STATUSES = listOf(
+  "New (Fresh Inquiry)",
+  "Follow-Up Pending",
+  "Quotation Sent",
+  "Confirmed / Converted",
+  "Lost / Closed"
+)
+private val COMMISSION_STATUSES = listOf(
+  "None (No Commission)",
+  "Pending Payout",
+  "Approved",
+  "Paid / Settled"
+)
+
+private fun normalizeLeadVehiclePref(raw: String?): String {
+  if (raw.isNullOrBlank()) return LEAD_VEHICLE_PREFERENCES.first()
+  if (raw in LEAD_VEHICLE_PREFERENCES) return raw
+  return when {
+    raw.contains("Compact", ignoreCase = true) -> LEAD_VEHICLE_PREFERENCES[1]
+    raw.contains("Traveller", ignoreCase = true) || raw.contains("Tempo", ignoreCase = true) -> LEAD_VEHICLE_PREFERENCES[3]
+    raw.contains("SUV", ignoreCase = true) -> LEAD_VEHICLE_PREFERENCES[2]
+    raw.contains("Hatch", ignoreCase = true) -> LEAD_VEHICLE_PREFERENCES[4]
+    else -> LEAD_VEHICLE_PREFERENCES[0]
+  }
+}
+
+private fun normalizeLeadStatus(raw: String?): String {
+  if (raw.isNullOrBlank()) return LEAD_STATUSES.first()
+  if (raw in LEAD_STATUSES) return raw
+  return when {
+    raw.equals("Quoted", ignoreCase = true) -> "Quotation Sent"
+    raw.equals("Converted", ignoreCase = true) -> "Confirmed / Converted"
+    raw.equals("Lost", ignoreCase = true) -> "Lost / Closed"
+    else -> "New (Fresh Inquiry)"
+  }
+}
+
+private fun normalizeLeadSource(raw: String?): String {
+  if (raw.isNullOrBlank()) return LEAD_SOURCES.first()
+  if (raw in LEAD_SOURCES) return raw
+  return when {
+    raw.contains("WhatsApp", ignoreCase = true) -> "WhatsApp Inquiry"
+    raw.contains("Website", ignoreCase = true) -> "Website Booking"
+    raw.contains("Corporate", ignoreCase = true) -> "Corporate Client Referral"
+    else -> "Direct Phone Call"
+  }
+}
 
 private fun normalizeFleetCategory(raw: String?): String {
   return when {
@@ -1815,42 +1880,89 @@ fun AddLeadDialog(
     clientName: String,
     clientPhone: String,
     customerAddress: String,
+    clientEmail: String,
+    pickupLocation: String,
+    dropLocation: String,
     routeSummary: String,
+    travelDateTime: String,
     tripType: String,
     preferredCategory: String,
     quotedAmount: Long,
     source: String,
     status: String,
+    priority: String,
+    passengersCount: Long,
+    tripNotes: String,
+    referrerName: String,
+    referrerPhone: String,
+    referrerOrganization: String,
+    referralCommission: String,
+    commissionStatus: String,
+    referenceNotes: String,
   ) -> Unit,
 ) {
   val isEditMode = initialLead != null
+  val defaultTravelDateTime = remember {
+    val sdf = SimpleDateFormat("dd-MM-yyyy", Locale.US)
+    "${sdf.format(Date())} 09:00 AM"
+  }
+
   var name by remember(initialLead) { mutableStateOf(initialLead?.clientName ?: "") }
   var phone by remember(initialLead) { mutableStateOf(initialLead?.clientPhone ?: "") }
   var customerAddress by remember(initialLead) { mutableStateOf(initialLead?.customerAddress ?: "") }
-  var route by remember(initialLead) { mutableStateOf(initialLead?.routeSummary ?: "") }
+  var clientEmail by remember(initialLead) { mutableStateOf(initialLead?.clientEmail ?: "") }
+  var pickupLocation by remember(initialLead) {
+    mutableStateOf(
+      initialLead?.pickupLocation?.ifBlank {
+        initialLead.routeSummary.substringBefore(" to ").trim()
+      } ?: ""
+    )
+  }
+  var dropLocation by remember(initialLead) {
+    mutableStateOf(
+      initialLead?.dropLocation?.ifBlank {
+        if (initialLead.routeSummary.contains(" to ")) {
+          initialLead.routeSummary.substringAfter(" to ").trim()
+        } else ""
+      } ?: ""
+    )
+  }
+  var travelDateTime by remember(initialLead) {
+    mutableStateOf(initialLead?.travelDateTime?.ifBlank { defaultTravelDateTime } ?: defaultTravelDateTime)
+  }
   var tripType by remember(initialLead) {
     mutableStateOf(initialLead?.tripType?.ifBlank { "One-Way Cab" } ?: "One-Way Cab")
   }
-  var category by remember(initialLead) {
-    mutableStateOf(normalizeFleetCategory(initialLead?.preferredCategory))
+  var vehiclePref by remember(initialLead) {
+    mutableStateOf(normalizeLeadVehiclePref(initialLead?.preferredCategory))
   }
   var quoteText by remember(initialLead) {
     mutableStateOf(if (initialLead != null && initialLead.quotedAmount > 0L) initialLead.quotedAmount.toString() else "")
   }
-  var source by remember(initialLead) { mutableStateOf(initialLead?.source ?: "Direct Inquiry") }
-  var status by remember(initialLead) { mutableStateOf(initialLead?.status ?: "New") }
-  var followUpDate by remember {
-    val sdf = SimpleDateFormat("dd-MM-yyyy", Locale.US)
-    mutableStateOf(sdf.format(Date()))
+  var status by remember(initialLead) { mutableStateOf(normalizeLeadStatus(initialLead?.status)) }
+  var priority by remember(initialLead) { mutableStateOf(initialLead?.priority?.ifBlank { "Medium" } ?: "Medium") }
+  var passengersText by remember(initialLead) {
+    mutableStateOf(if (initialLead != null && initialLead.passengersCount > 0L) initialLead.passengersCount.toString() else "1")
   }
+  var tripNotes by remember(initialLead) { mutableStateOf(initialLead?.tripNotes ?: "") }
+
+  var source by remember(initialLead) { mutableStateOf(normalizeLeadSource(initialLead?.source)) }
+  var referrerName by remember(initialLead) { mutableStateOf(initialLead?.referrerName ?: "") }
+  var referrerPhone by remember(initialLead) { mutableStateOf(initialLead?.referrerPhone ?: "") }
+  var referrerOrganization by remember(initialLead) { mutableStateOf(initialLead?.referrerOrganization ?: "") }
+  var referralCommission by remember(initialLead) { mutableStateOf(initialLead?.referralCommission ?: "") }
+  var commissionStatus by remember(initialLead) {
+    mutableStateOf(initialLead?.commissionStatus?.ifBlank { "None (No Commission)" } ?: "None (No Commission)")
+  }
+  var referenceNotes by remember(initialLead) { mutableStateOf(initialLead?.referenceNotes ?: "") }
 
   CrmFormModalShell(
-    badgeText = if (isEditMode) "UPDATE TRAVEL LEAD" else "TRAVEL LEAD & QUOTATION",
+    badgeText = if (isEditMode) "UPDATE CUSTOMER LEAD ENTRY" else "NEW CUSTOMER LEAD ENTRY",
     badgeBg = KpiBlueBg,
     badgeFg = KpiBlueIcon,
-    title = if (isEditMode) "Edit Travel Lead" else "Create Travel Lead",
-    subtitle = "Complete all lead details in one form.",
-    primaryButtonText = if (isEditMode) "Update Lead" else "Save Lead",
+    title = if (isEditMode) "Edit Customer Lead Entry" else "New Customer Lead Entry",
+    subtitle = "Fill customer details and attribution reference up and down.",
+    primaryButtonText = if (isEditMode) "Update Lead Entry" else "Save Lead Entry",
     primaryButtonColor = SidebarActiveBlue,
     activeSection = CrmSection.LEADS,
     onSelectSection = onSelectSection,
@@ -1858,108 +1970,275 @@ fun AddLeadDialog(
       name = ""
       phone = ""
       customerAddress = ""
-      route = ""
+      clientEmail = ""
+      pickupLocation = ""
+      dropLocation = ""
+      travelDateTime = defaultTravelDateTime
       tripType = "One-Way Cab"
-      category = "Sedan"
+      vehiclePref = LEAD_VEHICLE_PREFERENCES.first()
       quoteText = ""
+      status = LEAD_STATUSES.first()
+      priority = "Medium"
+      passengersText = "1"
+      tripNotes = ""
+      source = LEAD_SOURCES.first()
+      referrerName = ""
+      referrerPhone = ""
+      referrerOrganization = ""
+      referralCommission = ""
+      commissionStatus = COMMISSION_STATUSES.first()
+      referenceNotes = ""
     },
     onDismiss = onDismiss,
     onConfirm = {
+      val cleanPickup = pickupLocation.trim()
+      val cleanDrop = dropLocation.trim()
+      val combinedRoute = when {
+        cleanPickup.isNotBlank() && cleanDrop.isNotBlank() -> "$cleanPickup to $cleanDrop"
+        cleanPickup.isNotBlank() -> cleanPickup
+        else -> cleanDrop
+      }
       onConfirm(
         name.trim(),
         phone.trim(),
         customerAddress.trim(),
-        route.trim(),
+        clientEmail.trim(),
+        cleanPickup,
+        cleanDrop,
+        combinedRoute,
+        travelDateTime.trim(),
         tripType,
-        category,
+        vehiclePref,
         quoteText.toLongOrNull() ?: 0L,
         source,
-        status
+        status,
+        priority,
+        passengersText.toLongOrNull()?.coerceAtLeast(1L) ?: 1L,
+        tripNotes.trim(),
+        referrerName.trim(),
+        referrerPhone.trim(),
+        referrerOrganization.trim(),
+        referralCommission.trim(),
+        commissionStatus,
+        referenceNotes.trim()
       )
       onDismiss()
     }
   ) {
     UnifiedFormContainer {
+      // Section Header Tab (Up & Down) — Lead Information
+      Surface(
+        color = Color(0xFFECF3FF),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, Color(0xFFBFD6F6)),
+        modifier = Modifier.fillMaxWidth()
+      ) {
+        Text(
+          text = "Lead Information",
+          color = SidebarActiveBlue,
+          fontSize = 12.sp,
+          fontWeight = FontWeight.ExtraBold,
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        )
+      }
+
       FormFieldInput(
         value = name,
         onValueChange = { name = it },
-        label = "Customer Name",
-        placeholder = "Enter customer name",
+        label = "Customer / Lead Name *",
+        placeholder = "e.g. Ramesh Kumar",
         icon = Icons.Default.Person,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().testTag("lead_name_input")
       )
       FormFieldInput(
         value = phone,
         onValueChange = { phone = it },
-        label = "Customer Mobile",
-        placeholder = "Enter mobile number",
+        label = "Mobile / WhatsApp Number *",
+        placeholder = "e.g. +91 98480 12345",
         icon = Icons.Default.Phone,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().testTag("lead_phone_input")
       )
       FormFieldInput(
         value = customerAddress,
         onValueChange = { customerAddress = it },
         label = "Customer Address",
-        placeholder = "Enter customer address",
+        placeholder = "e.g. MG Road, Vijayawada",
         icon = Icons.Default.LocationOn,
         modifier = Modifier.fillMaxWidth().testTag("lead_customer_address_input")
       )
-      FormSelectDropdown(
-        selectedValue = source,
-        options = LEAD_SOURCES,
-        onValueSelected = { source = it },
-        label = "Lead Source",
-        icon = Icons.Default.Business,
-        modifier = Modifier.fillMaxWidth()
-      )
-      FormCalendarDateField(
-        dateValue = followUpDate,
-        onDateChange = { followUpDate = it },
-        label = "Travel / Follow-Up Date (DD-MM-YYYY)",
-        modifier = Modifier.fillMaxWidth()
-      )
-      HorizontalDivider(color = CardBorder.copy(alpha = 0.65f), modifier = Modifier.padding(vertical = 2.dp))
       FormFieldInput(
-        value = route,
-        onValueChange = { route = it },
-        label = "Route Summary",
-        placeholder = "e.g. Vijayawada to Tirupati",
-        icon = Icons.Default.Route,
-        modifier = Modifier.fillMaxWidth()
+        value = clientEmail,
+        onValueChange = { clientEmail = it },
+        label = "Email Address (Optional)",
+        placeholder = "e.g. ramesh@example.com",
+        icon = Icons.Default.Email,
+        modifier = Modifier.fillMaxWidth().testTag("lead_email_input")
       )
+
       FormSelectDropdown(
         selectedValue = tripType,
         options = LEAD_TRIP_TYPES,
         onValueSelected = { tripType = it },
-        label = "Trip Details",
+        label = "Service / Trip Type",
         icon = Icons.Default.Route,
         modifier = Modifier.fillMaxWidth(),
         testTagName = "lead_select_trip_details"
       )
       FormSelectDropdown(
-        selectedValue = category,
-        options = VEHICLE_CATEGORIES,
-        onValueSelected = { category = it },
-        label = "Preferred Fleet Category",
+        selectedValue = vehiclePref,
+        options = LEAD_VEHICLE_PREFERENCES,
+        onValueSelected = { vehiclePref = it },
+        label = "Vehicle Preference",
         icon = Icons.Default.DirectionsCar,
+        modifier = Modifier.fillMaxWidth(),
+        testTagName = "lead_select_vehicle_pref"
+      )
+      FormFieldInput(
+        value = quoteText,
+        onValueChange = { quoteText = it },
+        label = "Estimated / Quoted Fare (₹)",
+        placeholder = "e.g. 3500",
+        icon = Icons.Default.CurrencyRupee,
+        isNumeric = true,
+        modifier = Modifier.fillMaxWidth().testTag("lead_quote_input")
+      )
+
+      FormFieldInput(
+        value = pickupLocation,
+        onValueChange = { pickupLocation = it },
+        label = "Pickup Location / City *",
+        placeholder = "e.g. Benz Circle, Vijayawada",
+        icon = Icons.Default.LocationOn,
+        modifier = Modifier.fillMaxWidth().testTag("lead_pickup_input")
+      )
+      FormFieldInput(
+        value = dropLocation,
+        onValueChange = { dropLocation = it },
+        label = "Drop-off Destination *",
+        placeholder = "e.g. Hyderabad Airport (RGIA)",
+        icon = Icons.Default.Route,
+        modifier = Modifier.fillMaxWidth().testTag("lead_drop_input")
+      )
+      FormCalendarDateField(
+        dateValue = travelDateTime,
+        onDateChange = { travelDateTime = it },
+        label = "Travel Date & Time *",
         modifier = Modifier.fillMaxWidth()
       )
+
       FormSelectDropdown(
         selectedValue = status,
         options = LEAD_STATUSES,
         onValueSelected = { status = it },
         label = "Lead Status",
         icon = Icons.Default.ReceiptLong,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth(),
+        testTagName = "lead_select_status"
+      )
+      FormSelectDropdown(
+        selectedValue = priority,
+        options = LEAD_PRIORITIES,
+        onValueSelected = { priority = it },
+        label = "Priority Level",
+        icon = Icons.Default.Badge,
+        modifier = Modifier.fillMaxWidth(),
+        testTagName = "lead_select_priority"
       )
       FormFieldInput(
-        value = quoteText,
-        onValueChange = { quoteText = it },
-        label = "Quoted Price (₹)",
-        placeholder = "Enter quoted amount",
-        icon = Icons.Default.CurrencyRupee,
+        value = passengersText,
+        onValueChange = { passengersText = it },
+        label = "Passengers Count",
+        placeholder = "1",
+        icon = Icons.Default.Person,
         isNumeric = true,
+        modifier = Modifier.fillMaxWidth().testTag("lead_passengers_input")
+      )
+      FormFieldInput(
+        value = tripNotes,
+        onValueChange = { tripNotes = it },
+        label = "Customer Requirements & Trip Notes",
+        placeholder = "e.g. AC cab, luggage assistance needed, morning 5 AM pickup...",
+        icon = Icons.Default.ReceiptLong,
+        singleLine = false,
+        modifier = Modifier.fillMaxWidth().testTag("lead_trip_notes_input")
+      )
+
+      HorizontalDivider(color = CardBorder.copy(alpha = 0.75f), modifier = Modifier.padding(vertical = 4.dp))
+
+      // Section Header Tab (Up & Down) — Reference & Referral Details
+      Surface(
+        color = Color(0xFFECF3FF),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, Color(0xFFBFD6F6)),
         modifier = Modifier.fillMaxWidth()
+      ) {
+        Text(
+          text = "Reference & Referral Details",
+          color = SidebarActiveBlue,
+          fontSize = 12.sp,
+          fontWeight = FontWeight.ExtraBold,
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        )
+      }
+
+      FormSelectDropdown(
+        selectedValue = source,
+        options = LEAD_SOURCES,
+        onValueSelected = { source = it },
+        label = "Referral / Lead Source *",
+        icon = Icons.Default.Business,
+        modifier = Modifier.fillMaxWidth(),
+        testTagName = "lead_select_source"
+      )
+      FormFieldInput(
+        value = referrerName,
+        onValueChange = { referrerName = it },
+        label = "Referrer / Agent Full Name",
+        placeholder = "e.g. K. Ramesh (Driver) / Hotel Gateway",
+        icon = Icons.Default.Person,
+        modifier = Modifier.fillMaxWidth().testTag("lead_referrer_name_input")
+      )
+      FormFieldInput(
+        value = referrerPhone,
+        onValueChange = { referrerPhone = it },
+        label = "Referrer Contact Number",
+        placeholder = "e.g. +91 98481 12233",
+        icon = Icons.Default.Phone,
+        modifier = Modifier.fillMaxWidth().testTag("lead_referrer_phone_input")
+      )
+      FormFieldInput(
+        value = referrerOrganization,
+        onValueChange = { referrerOrganization = it },
+        label = "Referrer Organization / Hotel / Agency",
+        placeholder = "e.g. The Gateway Hotel MG Road",
+        icon = Icons.Default.Business,
+        modifier = Modifier.fillMaxWidth().testTag("lead_referrer_org_input")
+      )
+      FormFieldInput(
+        value = referralCommission,
+        onValueChange = { referralCommission = it },
+        label = "Referral Commission / Incentive",
+        placeholder = "e.g. ₹300 or 5%",
+        icon = Icons.Default.CurrencyRupee,
+        modifier = Modifier.fillMaxWidth().testTag("lead_commission_input")
+      )
+      FormSelectDropdown(
+        selectedValue = commissionStatus,
+        options = COMMISSION_STATUSES,
+        onValueSelected = { commissionStatus = it },
+        label = "Commission Status",
+        icon = Icons.Default.ReceiptLong,
+        modifier = Modifier.fillMaxWidth(),
+        testTagName = "lead_select_commission_status"
+      )
+      FormFieldInput(
+        value = referenceNotes,
+        onValueChange = { referenceNotes = it },
+        label = "Reference Notes & Relationship Details",
+        placeholder = "e.g. Referred by regular corporate customer. Promised ₹300 incentive on trip completion...",
+        icon = Icons.Default.ReceiptLong,
+        singleLine = false,
+        modifier = Modifier.fillMaxWidth().testTag("lead_reference_notes_input")
       )
     }
   }
