@@ -54,12 +54,14 @@ import com.example.data.CrmSection
 import com.example.data.Customer
 import com.example.data.Driver
 import com.example.data.Lead
+import com.example.data.PaymentRecord
 import com.example.data.UiState
 import com.example.data.Vehicle
 import com.example.ui.CrmViewModel
 import com.example.ui.components.AddCustomerDialog
 import com.example.ui.components.AddDriverDialog
 import com.example.ui.components.AddLeadDialog
+import com.example.ui.components.AddPaymentDialog
 import com.example.ui.components.AddVehicleDetailsDialog
 import com.example.ui.components.AddVehicleMaintenanceDialog
 import com.example.ui.components.ApkDownloadCenterDialog
@@ -164,12 +166,14 @@ fun FleetCrmCommandCenterScreen(
   val vehiclesState by viewModel.vehiclesState.collectAsStateWithLifecycle()
   val leadsState by viewModel.leadsState.collectAsStateWithLifecycle()
   val customersState by viewModel.customersState.collectAsStateWithLifecycle()
+  val paymentsState by viewModel.paymentsState.collectAsStateWithLifecycle()
 
   val bookings = (bookingsState as? UiState.Success<List<Booking>>)?.data ?: emptyList()
   val drivers = (driversState as? UiState.Success<List<Driver>>)?.data ?: emptyList()
   val vehicles = (vehiclesState as? UiState.Success<List<Vehicle>>)?.data ?: emptyList()
   val leads = (leadsState as? UiState.Success<List<Lead>>)?.data ?: emptyList()
   val customers = (customersState as? UiState.Success<List<Customer>>)?.data ?: emptyList()
+  val payments = (paymentsState as? UiState.Success<List<PaymentRecord>>)?.data ?: emptyList()
 
   // Handle system back press on secondary modules to return to Dashboard Overview
   BackHandler(enabled = selectedSection != CrmSection.DASHBOARD) {
@@ -198,6 +202,8 @@ fun FleetCrmCommandCenterScreen(
   var editingCustomer by remember { mutableStateOf<Customer?>(null) }
 
   var editingExpenseBooking by remember { mutableStateOf<Booking?>(null) }
+  var showAddPaymentDialog by remember { mutableStateOf(false) }
+  var editingPaymentRecord by remember { mutableStateOf<PaymentRecord?>(null) }
   var inspectedKpiSpec by remember { mutableStateOf<KpiCardSpec?>(null) }
 
   val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -408,6 +414,7 @@ fun FleetCrmCommandCenterScreen(
               vehicles = vehicles,
               leads = leads,
               customers = customers,
+              payments = payments,
               agencyName = agencyName,
               agencyGstin = agencyGstin,
               defaultGstPercent = defaultGstPercent,
@@ -445,6 +452,10 @@ fun FleetCrmCommandCenterScreen(
               onOpenAddCustomer = {
                 editingCustomer = null
                 showAddCustomerDialog = true
+              },
+              onOpenAddPayment = {
+                editingPaymentRecord = null
+                showAddPaymentDialog = true
               },
               onConvertLead = { viewModel.convertLeadToBooking(it) },
               onDeleteLead = { viewModel.deleteLead(it) },
@@ -503,6 +514,16 @@ fun FleetCrmCommandCenterScreen(
               },
               onEditTripExpenses = { booking ->
                 editingExpenseBooking = booking
+              },
+              onEditPayment = { payment ->
+                editingPaymentRecord = payment
+                showAddPaymentDialog = true
+              },
+              onTogglePaymentRecord = { payment ->
+                viewModel.togglePaymentRecordStatus(payment)
+              },
+              onDeletePaymentRecord = { paymentId ->
+                viewModel.deletePaymentRecord(paymentId)
               },
               onDownloadInvoicePdf = { booking ->
                 viewModel.openInvoicePdfForBooking(booking)
@@ -752,6 +773,33 @@ fun FleetCrmCommandCenterScreen(
       onConfirm = { newExpense, newDistanceKm ->
         viewModel.updateBookingExpenses(targetBooking, newExpense, newDistanceKm)
         editingExpenseBooking = null
+      }
+    )
+  }
+
+  if (showAddPaymentDialog) {
+    AddPaymentDialog(
+      initialPayment = editingPaymentRecord,
+      defaultDate = viewModel.todayDateString(),
+      onSelectSection = { viewModel.selectSection(it) },
+      onDismiss = {
+        showAddPaymentDialog = false
+        editingPaymentRecord = null
+      },
+      onConfirm = { category, notes, amount, paidTo, recipientPhone, channel, status, payDate, refNo ->
+        viewModel.savePaymentRecord(
+          existingPayment = editingPaymentRecord,
+          paymentCategory = category,
+          paymentNotes = notes,
+          amount = amount,
+          paidTo = paidTo,
+          recipientPhone = recipientPhone,
+          paymentChannel = channel,
+          paymentStatus = status,
+          paymentDate = payDate,
+          referenceNumber = refNo
+        )
+        editingPaymentRecord = null
       }
     )
   }

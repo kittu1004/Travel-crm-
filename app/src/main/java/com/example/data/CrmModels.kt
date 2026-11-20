@@ -20,6 +20,7 @@ enum class CrmSection(val title: String, val isSubheader: Boolean = false) {
   VEHICLES_MAINTENANCE("Vehicles Maintenance"),
   DRIVER_ROSTER("Driver Roster"),
   TRIP_EXPENSES("Trip Details and Trip Expenses"),
+  PAYMENTS("Payments"),
   EARNINGS_HISTORY("Earnings History"),
   CUSTOMERS_ACCOUNTS("Customer Data"),
   USER_ROLES("User Accounts & Roles"),
@@ -171,6 +172,23 @@ data class Customer(
   val totalBookings: Long = 0L,
   val totalBilled: Long = 0L,
   val pendingBalance: Long = 0L,
+  @ServerTimestamp val createdAt: Timestamp? = null,
+  @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@IgnoreExtraProperties
+data class PaymentRecord(
+  @DocumentId val id: String = "",
+  val userId: String = "",
+  val paymentCategory: String = "EMI Payment",
+  val paymentNotes: String = "",
+  val amount: Long = 0L,
+  val paidTo: String = "",
+  val recipientPhone: String = "",
+  val paymentChannel: String = "UPI",
+  val paymentStatus: String = "Paid",
+  val paymentDate: String = "",
+  val referenceNumber: String = "",
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
 )

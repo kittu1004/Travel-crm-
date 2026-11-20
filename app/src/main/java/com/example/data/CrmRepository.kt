@@ -191,6 +191,31 @@ class CrmRepository private constructor(
     )
   }.flowOn(Dispatchers.Default)
 
+  fun observePayments(userId: String = requireUserId()): Flow<List<PaymentRecord>> = flow {
+    if (dao != null) {
+      emitAll(
+        dao.observePayments(userId).map { rows ->
+          rows.map { it.toDomain() }
+        }
+      )
+      return@flow
+    }
+    val firestore = checkNotNull(db)
+    val path = "users/$userId/payments"
+    emitAll(
+      firestore.collection("users").document(userId).collection("payments")
+        .snapshots()
+        .map { snapshot ->
+          snapshot.toObjects(PaymentRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+        }
+        .catch { error ->
+          logStreamErrorIfAuthenticated(error, userId, path)
+          throw error
+        }
+    )
+  }.flowOn(Dispatchers.Default)
+
   private fun logStreamErrorIfAuthenticated(error: Throwable, uid: String, path: String) {
     val firestoreError = generateSequence(error) { it.cause }
       .filterIsInstance<FirebaseFirestoreException>()
@@ -616,6 +641,83 @@ class CrmRepository private constructor(
     }
     val firestore = checkNotNull(db)
     val docRef = firestore.collection("users").document(uid).collection("customers").document(customerId)
+    try {
+      docRef.delete().await()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.DELETE, docRef.path)
+      throw e
+    }
+  }
+
+  // --- STANDALONE PAYMENTS CRUD ---
+
+  suspend fun addPayment(payment: PaymentRecord): Result<String> = runCatching {
+    val uid = requireUserId()
+    if (dao != null) {
+      val id = payment.id.ifBlank { UUID.randomUUID().toString() }
+      val now = System.currentTimeMillis()
+      dao.upsertPayment(payment.toEntity(id, uid, now, now))
+      return@runCatching id
+    }
+    val firestore = checkNotNull(db)
+    val docRef = firestore.collection("users").document(uid).collection("payments").document()
+    val payload = mapOf(
+      "userId" to uid,
+      "paymentCategory" to payment.paymentCategory.ifBlank { "EMI Payment" },
+      "paymentNotes" to payment.paymentNotes.trim(),
+      "amount" to payment.amount.coerceAtLeast(0L),
+      "paidTo" to payment.paidTo.trim(),
+      "recipientPhone" to payment.recipientPhone.trim(),
+      "paymentChannel" to payment.paymentChannel.ifBlank { "UPI" },
+      "paymentStatus" to payment.paymentStatus.ifBlank { "Paid" },
+      "paymentDate" to payment.paymentDate.trim(),
+      "referenceNumber" to payment.referenceNumber.trim(),
+      "createdAt" to FieldValue.serverTimestamp(),
+      "updatedAt" to FieldValue.serverTimestamp(),
+    )
+    try {
+      docRef.set(payload).await()
+      docRef.id
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.CREATE, docRef.path)
+      throw e
+    }
+  }
+
+  suspend fun updatePayment(payment: PaymentRecord): Result<Unit> = runCatching {
+    val uid = requireUserId()
+    require(payment.id.isNotBlank()) { "Payment ID must not be blank" }
+    if (dao != null) {
+      val createdMillis = payment.createdAt?.toDate()?.time ?: System.currentTimeMillis()
+      val updatedMillis = System.currentTimeMillis()
+      dao.upsertPayment(payment.toEntity(payment.id, uid, createdMillis, updatedMillis))
+      return@runCatching
+    }
+    requireNotNull(payment.createdAt) { "Payment createdAt must not be null" }
+    val firestore = checkNotNull(db)
+    val docRef = firestore.collection("users").document(uid).collection("payments").document(payment.id)
+    try {
+      docRef.set(payment.copy(userId = uid, updatedAt = null)).await()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.UPDATE, docRef.path)
+      throw e
+    }
+  }
+
+  suspend fun deletePayment(paymentId: String): Result<Unit> = runCatching {
+    val uid = requireUserId()
+    if (dao != null) {
+      dao.deletePayment(uid, paymentId)
+      return@runCatching
+    }
+    val firestore = checkNotNull(db)
+    val docRef = firestore.collection("users").document(uid).collection("payments").document(paymentId)
     try {
       docRef.delete().await()
     } catch (e: CancellationException) {

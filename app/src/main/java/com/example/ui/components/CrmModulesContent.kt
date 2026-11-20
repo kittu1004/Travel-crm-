@@ -72,6 +72,7 @@ import com.example.data.CrmSection
 import com.example.data.Customer
 import com.example.data.Driver
 import com.example.data.Lead
+import com.example.data.PaymentRecord
 import com.example.data.Vehicle
 import com.example.data.formatToDdMmYyyy
 import com.example.ui.formatInr
@@ -173,6 +174,7 @@ fun CrmModuleDispatcher(
   vehicles: List<Vehicle>,
   leads: List<Lead>,
   customers: List<Customer>,
+  payments: List<PaymentRecord> = emptyList(),
   agencyName: String,
   agencyGstin: String,
   defaultGstPercent: Int,
@@ -186,6 +188,7 @@ fun CrmModuleDispatcher(
   onOpenAddVehicle: () -> Unit,
   onOpenAddVehicleMaintenance: () -> Unit = onOpenAddVehicle,
   onOpenAddCustomer: () -> Unit,
+  onOpenAddPayment: () -> Unit = {},
   onConvertLead: (Lead) -> Unit,
   onDeleteLead: (String) -> Unit,
   onUpdateBookingStatus: (Booking, String) -> Unit,
@@ -209,6 +212,9 @@ fun CrmModuleDispatcher(
   onEditCustomer: (Customer) -> Unit = {},
   onDeleteCustomer: (Customer) -> Unit = {},
   onEditTripExpenses: (Booking) -> Unit = {},
+  onEditPayment: (PaymentRecord) -> Unit = {},
+  onTogglePaymentRecord: (PaymentRecord) -> Unit = {},
+  onDeletePaymentRecord: (String) -> Unit = {},
   onDownloadInvoicePdf: (Booking) -> Unit = {},
 ) {
   when (section) {
@@ -1288,6 +1294,318 @@ fun CrmModuleDispatcher(
                       fontWeight = FontWeight.ExtraBold,
                       color = KpiGreenIcon
                     )
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    CrmSection.PAYMENTS -> {
+      var selectedPaymentFilter by remember { mutableStateOf("All") }
+
+      val totalAmount = payments.sumOf { it.amount }
+      val paidRecords = payments.filter { it.paymentStatus == "Paid" }
+      val pendingRecords = payments.filter { it.paymentStatus != "Paid" }
+      val totalPaid = paidRecords.sumOf { it.amount }
+      val totalPending = pendingRecords.sumOf { it.amount }
+
+      val categories = listOf(
+        "EMI Payment",
+        "Salaries",
+        "Rent",
+        "Maintenance",
+        "Advance",
+        "Food & Beverages"
+      )
+
+      val filteredPayments = remember(payments, selectedPaymentFilter) {
+        when (selectedPaymentFilter) {
+          "All" -> payments
+          "Paid" -> payments.filter { it.paymentStatus == "Paid" }
+          "Pending" -> payments.filter { it.paymentStatus != "Paid" }
+          else -> payments.filter { it.paymentCategory.equals(selectedPaymentFilter, ignoreCase = true) }
+        }
+      }
+
+      CrmModuleSectionHeader(
+        title = "Payments",
+        subtitle = "Record EMI Payment, Salaries, Rent, Maintenance, Advance, and Food & Beverages with payment notes.",
+        actionLabel = "Add Payment",
+        onActionClick = onOpenAddPayment,
+        onBackToDashboard = onBackToDashboard
+      )
+
+      // Payments Summary & Category Breakdown Card
+      Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
+        border = BorderStroke(1.dp, CardBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        modifier = Modifier.fillMaxWidth()
+      ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            Box(
+              modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(KpiGreenIcon),
+              contentAlignment = Alignment.Center
+            ) {
+              Icon(Icons.Default.Payments, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Text("Payments Summary", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = TextPrimaryDark)
+              Text(
+                "${payments.size} Entries (${paidRecords.size} Paid • ${pendingRecords.size} Pending)",
+                fontSize = 12.sp,
+                color = TextSecondarySlate
+              )
+            }
+          }
+
+          Surface(
+            color = Color(0xFFECF3FF),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              TaxRow("Total Payments", formatInr(totalAmount), isBold = true)
+              TaxRow("Paid", formatInr(totalPaid), isBold = true, color = KpiGreenIcon)
+              TaxRow("Pending", formatInr(totalPending), isBold = true, color = KpiOrangeIcon)
+            }
+          }
+
+          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Category Breakdown", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = TextSecondarySlate)
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              categories.forEach { cat ->
+                val catItems = payments.filter { it.paymentCategory.equals(cat, ignoreCase = true) }
+                val catSum = catItems.sumOf { it.amount }
+                Surface(
+                  color = Color(0xFFF8FAFC),
+                  shape = RoundedCornerShape(10.dp),
+                  border = BorderStroke(1.dp, CardBorder)
+                ) {
+                  Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                    Text("$cat (${catItems.size})", fontSize = 11.sp, color = TextSecondarySlate, fontWeight = FontWeight.SemiBold)
+                    Text(formatInr(catSum), fontSize = 13.sp, color = TextPrimaryDark, fontWeight = FontWeight.ExtraBold)
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(12.dp))
+
+      // Filter Chips
+      val filterOptions = listOf("All", "Paid", "Pending") + categories
+      FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth()
+      ) {
+        filterOptions.forEach { option ->
+          val isSelected = selectedPaymentFilter == option
+          Surface(
+            color = if (isSelected) SidebarActiveBlue else CardSurface,
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, if (isSelected) SidebarActiveBlue else CardBorder),
+            modifier = Modifier
+              .clip(RoundedCornerShape(20.dp))
+              .clickable { selectedPaymentFilter = option }
+              .testTag("payment_filter_${option.lowercase().replace(" ", "_").replace("&", "and")}")
+          ) {
+            Text(
+              text = option,
+              color = if (isSelected) Color.White else TextPrimaryDark,
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Bold,
+              modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+            )
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(12.dp))
+
+      if (filteredPayments.isEmpty()) {
+        EmptyModuleCard("No payment records yet. Tap 'Add Payment' to log EMI Payment, Salaries, Rent, Maintenance, Advance, or Food & Beverages.")
+      } else {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          filteredPayments.forEach { p ->
+            val isPaid = p.paymentStatus == "Paid"
+            Card(
+              shape = RoundedCornerShape(18.dp),
+              colors = CardDefaults.cardColors(containerColor = CardSurface),
+              border = BorderStroke(1.dp, CardBorder),
+              elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                  ) {
+                    Box(
+                      modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isPaid) KpiGreenIcon else KpiOrangeIcon),
+                      contentAlignment = Alignment.Center
+                    ) {
+                      Icon(Icons.Default.Payments, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        text = buildString {
+                          if (p.paidTo.isNotBlank()) {
+                            append(p.paidTo)
+                            append(" — ")
+                          }
+                          append(p.paymentCategory)
+                        },
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 15.sp,
+                        color = TextPrimaryDark
+                      )
+                      Text(
+                        "Date: ${formatToDdMmYyyy(p.paymentDate)} • Mode: ${p.paymentChannel.ifBlank { "UPI" }}",
+                        fontSize = 12.sp,
+                        color = TextSecondarySlate
+                      )
+                      if (p.recipientPhone.isNotBlank()) {
+                        Text("Phone: ${p.recipientPhone}", fontSize = 11.5.sp, color = TextSecondarySlate)
+                      }
+                      if (p.paymentNotes.isNotBlank()) {
+                        Text(
+                          "Payment Notes: ${p.paymentNotes}",
+                          fontSize = 12.sp,
+                          color = TextPrimaryDark,
+                          fontWeight = FontWeight.Medium
+                        )
+                      }
+                      if (p.referenceNumber.isNotBlank()) {
+                        Text("Ref No: ${p.referenceNumber}", fontSize = 11.5.sp, color = TextSecondarySlate)
+                      }
+                    }
+                  }
+                  Spacer(modifier = Modifier.width(8.dp))
+                  Surface(
+                    color = if (isPaid) KpiGreenBg else KpiAmberBg,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                      .clip(RoundedCornerShape(8.dp))
+                      .clickable { onTogglePaymentRecord(p) }
+                      .testTag("payment_status_badge_${p.id}")
+                  ) {
+                    Text(
+                      text = if (isPaid) "PAID ↻" else "PENDING ↻",
+                      color = if (isPaid) KpiGreenIcon else KpiAmberIcon,
+                      fontSize = 11.sp,
+                      fontWeight = FontWeight.Bold,
+                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                  }
+                }
+
+                Surface(
+                  color = Color(0xFFECF3FF),
+                  shape = RoundedCornerShape(12.dp),
+                  modifier = Modifier.fillMaxWidth()
+                ) {
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Text(
+                      text = "${if (isPaid) "Paid" else "Pending"}: ${formatInr(p.amount)}",
+                      fontWeight = FontWeight.ExtraBold,
+                      fontSize = 15.sp,
+                      color = if (isPaid) KpiGreenIcon else KpiOrangeIcon
+                    )
+                    Surface(
+                      color = Color.White,
+                      shape = RoundedCornerShape(8.dp),
+                      border = BorderStroke(1.dp, CardBorder)
+                    ) {
+                      Text(
+                        text = p.paymentCategory,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SidebarActiveBlue,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                      )
+                    }
+                  }
+                }
+
+                FlowRow(
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                  Button(
+                    onClick = { onTogglePaymentRecord(p) },
+                    colors = ButtonDefaults.buttonColors(
+                      containerColor = if (isPaid) KpiOrangeIcon else KpiGreenIcon
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.testTag("toggle_payment_button_${p.id}")
+                  ) {
+                    Text(
+                      text = if (isPaid) "Mark Pending" else "Mark Paid",
+                      fontSize = 12.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = Color.White
+                    )
+                  }
+                  OutlinedButton(
+                    onClick = { onEditPayment(p) },
+                    border = BorderStroke(1.dp, Color(0xFFBFD6F6)),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.testTag("edit_payment_button_${p.id}")
+                  ) {
+                    Icon(Icons.Default.Edit, contentDescription = null, tint = SidebarActiveBlue, modifier = Modifier.size(13.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("Edit", fontSize = 12.sp, color = TextPrimaryDark, fontWeight = FontWeight.Bold)
+                  }
+                  OutlinedButton(
+                    onClick = { onDeletePaymentRecord(p.id) },
+                    border = BorderStroke(1.dp, KpiRedIcon.copy(alpha = 0.4f)),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.testTag("delete_payment_button_${p.id}")
+                  ) {
+                    Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = KpiRedIcon, modifier = Modifier.size(13.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Delete", fontSize = 12.sp, color = KpiRedIcon, fontWeight = FontWeight.Bold)
                   }
                 }
               }

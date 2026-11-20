@@ -93,6 +93,7 @@ import com.example.data.CrmSection
 import com.example.data.Customer
 import com.example.data.Driver
 import com.example.data.Lead
+import com.example.data.PaymentRecord
 import com.example.data.Vehicle
 import com.example.data.formatToDdMmYyyy
 import com.example.ui.formatInr
@@ -2463,6 +2464,250 @@ fun TripExpenseEntryDialog(
           Text("Total Billed: ${formatInr(booking.totalAmount)}", fontSize = 11.5.sp, color = TextPrimaryDark)
           Text("Total Trip Expenses: ${formatInr(totalExpense)}", fontSize = 11.5.sp, color = KpiOrangeIcon, fontWeight = FontWeight.Bold)
           Text("NET PROFIT: ${formatInr(netProfit)}", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = KpiGreenIcon)
+        }
+      }
+    }
+  }
+}
+
+private val PAYMENT_CATEGORY_OPTIONS = listOf(
+  "EMI Payment",
+  "Salaries",
+  "Rent",
+  "Maintenance",
+  "Advance",
+  "Food & Beverages",
+  "Other"
+)
+private val PAYMENT_STATUS_OPTIONS = listOf("Paid", "Pending")
+private val PAYMENT_CHANNEL_OPTIONS = listOf("UPI", "Cash", "Bank Transfer", "Card", "Cheque")
+
+@Composable
+fun AddPaymentDialog(
+  initialPayment: PaymentRecord? = null,
+  defaultDate: String = "",
+  onSelectSection: ((CrmSection) -> Unit)? = null,
+  onDismiss: () -> Unit,
+  onConfirm: (
+    paymentCategory: String,
+    paymentNotes: String,
+    amount: Long,
+    paidTo: String,
+    recipientPhone: String,
+    paymentChannel: String,
+    paymentStatus: String,
+    paymentDate: String,
+    referenceNumber: String,
+  ) -> Unit,
+) {
+  var paidTo by remember(initialPayment) { mutableStateOf(initialPayment?.paidTo ?: "") }
+  var recipientPhone by remember(initialPayment) { mutableStateOf(initialPayment?.recipientPhone ?: "") }
+  var paymentCategory by remember(initialPayment) {
+    mutableStateOf(
+      PAYMENT_CATEGORY_OPTIONS.firstOrNull {
+        it.equals(initialPayment?.paymentCategory, ignoreCase = true)
+      } ?: "EMI Payment"
+    )
+  }
+  var paymentNotes by remember(initialPayment) { mutableStateOf(initialPayment?.paymentNotes ?: "") }
+  var amountText by remember(initialPayment) {
+    mutableStateOf(if ((initialPayment?.amount ?: 0L) > 0L) initialPayment!!.amount.toString() else "")
+  }
+  var paymentChannel by remember(initialPayment) {
+    mutableStateOf(
+      PAYMENT_CHANNEL_OPTIONS.firstOrNull {
+        it.equals(initialPayment?.paymentChannel, ignoreCase = true)
+      } ?: "UPI"
+    )
+  }
+  var paymentStatus by remember(initialPayment) {
+    mutableStateOf(
+      if (initialPayment?.paymentStatus.equals("Pending", ignoreCase = true)) "Pending" else "Paid"
+    )
+  }
+  var paymentDate by remember(initialPayment) {
+    mutableStateOf(formatToDdMmYyyy(initialPayment?.paymentDate?.ifBlank { defaultDate } ?: defaultDate))
+  }
+  var referenceNumber by remember(initialPayment) { mutableStateOf(initialPayment?.referenceNumber ?: "") }
+
+  val parsedAmount = amountText.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+
+  CrmFormModalShell(
+    badgeText = "PAYMENTS ENTRY FORM",
+    badgeBg = KpiGreenBg,
+    badgeFg = KpiGreenIcon,
+    title = if (initialPayment != null) "Edit Payment" else "Add New Payment",
+    subtitle = "Enter Recipient Name & Phone Number, then select payment type and payment notes.",
+    primaryButtonText = if (initialPayment != null) "Update Payment" else "Save Payment",
+    primaryButtonColor = NewBookingGreen,
+    activeSection = CrmSection.PAYMENTS,
+    onSelectSection = onSelectSection,
+    onClearFields = {
+      paidTo = ""
+      recipientPhone = ""
+      paymentCategory = "EMI Payment"
+      paymentNotes = ""
+      amountText = ""
+      paymentChannel = "UPI"
+      paymentStatus = "Paid"
+      referenceNumber = ""
+    },
+    onDismiss = onDismiss,
+    onConfirm = {
+      onConfirm(
+        paymentCategory,
+        paymentNotes,
+        parsedAmount,
+        paidTo,
+        recipientPhone,
+        paymentChannel,
+        paymentStatus,
+        paymentDate,
+        referenceNumber
+      )
+      onDismiss()
+    }
+  ) {
+    UnifiedFormContainer {
+      // Starting of the form: Recipient Name & Phone Number
+      FormFieldInput(
+        value = paidTo,
+        onValueChange = { paidTo = it },
+        label = "Recipient Name",
+        placeholder = "e.g., Bank / Staff / Landlord / Vendor",
+        icon = Icons.Default.Person,
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("payment_paid_to_input")
+      )
+
+      FormFieldInput(
+        value = recipientPhone,
+        onValueChange = { recipientPhone = it },
+        label = "Phone Number",
+        placeholder = "Enter phone number",
+        icon = Icons.Default.Phone,
+        isNumeric = true,
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("payment_recipient_phone_input")
+      )
+
+      // Payment Type Select Tag + Payment Notes Tab right beside it
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top
+      ) {
+        FormSelectDropdown(
+          selectedValue = paymentCategory,
+          options = PAYMENT_CATEGORY_OPTIONS,
+          onValueSelected = { paymentCategory = it },
+          label = "Payment Type",
+          icon = Icons.Default.Payment,
+          modifier = Modifier.weight(1f),
+          testTagName = "payment_category_dropdown"
+        )
+        FormFieldInput(
+          value = paymentNotes,
+          onValueChange = { paymentNotes = it },
+          label = "Payment Notes",
+          placeholder = "Enter notes...",
+          icon = Icons.Default.ReceiptLong,
+          modifier = Modifier
+            .weight(1f)
+            .testTag("payment_notes_input")
+        )
+      }
+
+      FormFieldInput(
+        value = amountText,
+        onValueChange = { amountText = it.filter { ch -> ch.isDigit() } },
+        label = "Payment Amount (₹)",
+        placeholder = "0",
+        icon = Icons.Default.CurrencyRupee,
+        isNumeric = true,
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("payment_amount_input")
+      )
+
+      FormSelectDropdown(
+        selectedValue = paymentChannel,
+        options = PAYMENT_CHANNEL_OPTIONS,
+        onValueSelected = { paymentChannel = it },
+        label = "Payment Mode",
+        icon = Icons.Default.Payment,
+        modifier = Modifier.fillMaxWidth(),
+        testTagName = "payment_channel_dropdown"
+      )
+
+      FormSelectDropdown(
+        selectedValue = paymentStatus,
+        options = PAYMENT_STATUS_OPTIONS,
+        onValueSelected = { paymentStatus = it },
+        label = "Payment Status",
+        icon = Icons.Default.CurrencyRupee,
+        modifier = Modifier.fillMaxWidth(),
+        testTagName = "payment_status_dropdown"
+      )
+
+      FormCalendarDateField(
+        dateValue = paymentDate,
+        onDateChange = { paymentDate = it },
+        label = "Payment Date (DD-MM-YYYY)",
+        modifier = Modifier.fillMaxWidth()
+      )
+
+      FormFieldInput(
+        value = referenceNumber,
+        onValueChange = { referenceNumber = it },
+        label = "Transaction / Reference No.",
+        placeholder = "Optional UPI / UTR / Receipt No.",
+        icon = Icons.Default.ReceiptLong,
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("payment_reference_input")
+      )
+
+      HorizontalDivider(color = CardBorder.copy(alpha = 0.65f), modifier = Modifier.padding(vertical = 2.dp))
+      Surface(
+        color = if (paymentStatus == "Paid") KpiGreenBg else KpiOrangeBg,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(
+          1.dp,
+          (if (paymentStatus == "Paid") KpiGreenIcon else KpiOrangeIcon).copy(alpha = 0.35f)
+        ),
+        modifier = Modifier.fillMaxWidth()
+      ) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+          Text(
+            text = listOf(paidTo.trim(), paymentCategory, paymentNotes.trim())
+              .filter { it.isNotBlank() }
+              .joinToString(" • "),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = TextPrimaryDark
+          )
+          Text(
+            text = buildString {
+              if (recipientPhone.isNotBlank()) append("Phone: $recipientPhone • ")
+              append("Date: ${paymentDate.ifBlank { defaultDate }} • Mode: $paymentChannel")
+            },
+            fontSize = 11.5.sp,
+            color = TextPrimaryDark
+          )
+          Text(
+            text = "${if (paymentStatus == "Paid") "PAID" else "PENDING"}: ${formatInr(parsedAmount)}",
+            fontSize = 15.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = if (paymentStatus == "Paid") KpiGreenIcon else KpiOrangeIcon
+          )
         }
       }
     }

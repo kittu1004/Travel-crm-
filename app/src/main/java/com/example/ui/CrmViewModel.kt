@@ -10,6 +10,7 @@ import com.example.data.Customer
 import com.example.data.Driver
 import com.example.data.InflowCategory
 import com.example.data.Lead
+import com.example.data.PaymentRecord
 import com.example.data.UiState
 import com.example.data.Vehicle
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -145,6 +146,24 @@ class CrmViewModel(
         val rootError = firestoreError ?: error
         Log.w(TAG, "Error observing customers", rootError)
         emit(UiState.Error(rootError.message ?: "Failed to load customers"))
+      }
+      .stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = UiState.Loading
+      )
+
+  val paymentsState: StateFlow<UiState<List<PaymentRecord>>> =
+    repository.observePayments(currentUserId)
+      .map<List<PaymentRecord>, UiState<List<PaymentRecord>>> { UiState.Success(it) }
+      .catch { error ->
+        val firestoreError = generateSequence(error) { it.cause }
+          .filterIsInstance<FirebaseFirestoreException>()
+          .firstOrNull()
+        if (firestoreError == null && error is CancellationException) throw error
+        val rootError = firestoreError ?: error
+        Log.w(TAG, "Error observing payments", rootError)
+        emit(UiState.Error(rootError.message ?: "Failed to load payments"))
       }
       .stateIn(
         scope = viewModelScope,
@@ -373,6 +392,19 @@ class CrmViewModel(
     val nextPayment = if (booking.paymentStatus == "Paid") "Pending" else "Paid"
     viewModelScope.launch {
       repository.updateBooking(booking.copy(paymentStatus = nextPayment))
+    }
+  }
+
+  fun updateBookingPayment(booking: Booking, paymentStatus: String, paymentChannel: String) {
+    val safeStatus = paymentStatus.trim().ifBlank { "Paid" }
+    val safeChannel = paymentChannel.trim().ifBlank { "UPI" }
+    viewModelScope.launch {
+      repository.updateBooking(
+        booking.copy(
+          paymentStatus = safeStatus,
+          paymentChannel = safeChannel
+        )
+      )
     }
   }
 
@@ -760,6 +792,53 @@ class CrmViewModel(
     viewModelScope.launch {
       if (customer.createdAt != null) {
         repository.updateCustomer(customer.copy(pendingBalance = 0L))
+      }
+    }
+  }
+
+  fun savePaymentRecord(
+    existingPayment: PaymentRecord?,
+    paymentCategory: String,
+    paymentNotes: String,
+    amount: Long,
+    paidTo: String,
+    recipientPhone: String = "",
+    paymentChannel: String,
+    paymentStatus: String,
+    paymentDate: String,
+    referenceNumber: String,
+  ) {
+    viewModelScope.launch {
+      val payload = (existingPayment ?: PaymentRecord()).copy(
+        paymentCategory = paymentCategory.trim().ifBlank { "EMI Payment" },
+        paymentNotes = paymentNotes.trim(),
+        amount = amount.coerceAtLeast(0L),
+        paidTo = paidTo.trim(),
+        recipientPhone = recipientPhone.trim(),
+        paymentChannel = paymentChannel.trim().ifBlank { "UPI" },
+        paymentStatus = paymentStatus.trim().ifBlank { "Paid" },
+        paymentDate = paymentDate.trim().ifBlank { todayDateString() },
+        referenceNumber = referenceNumber.trim(),
+      )
+      if (existingPayment != null && existingPayment.id.isNotBlank() && existingPayment.createdAt != null) {
+        repository.updatePayment(payload)
+      } else {
+        repository.addPayment(payload)
+      }
+    }
+  }
+
+  fun togglePaymentRecordStatus(payment: PaymentRecord) {
+    val nextStatus = if (payment.paymentStatus == "Paid") "Pending" else "Paid"
+    viewModelScope.launch {
+      repository.updatePayment(payment.copy(paymentStatus = nextStatus))
+    }
+  }
+
+  fun deletePaymentRecord(paymentId: String) {
+    viewModelScope.launch {
+      if (paymentId.isNotBlank()) {
+        repository.deletePayment(paymentId)
       }
     }
   }

@@ -228,7 +228,7 @@ fun DashboardOverviewContent(
       iconTint = Color(0xFFDF5900),
       iconBg = Color(0xFFFFEEAE),
       gradientColors = listOf(Color(0xFFE53A24), Color(0xFFF55D3B), Color(0xFFFF8258)),
-      targetSection = CrmSection.INVOICES_BILLING
+      targetSection = CrmSection.PAYMENTS
     ),
     KpiCardSpec(
       id = "net_profit",

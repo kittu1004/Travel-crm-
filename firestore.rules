@@ -192,6 +192,30 @@ service cloud.firestore {
              data.pendingBalance is int && data.pendingBalance >= 0 && data.pendingBalance <= 200000000;
     }
 
+    // 6. Payment Validation Blueprint
+    function isValidPayment(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'paymentCategory', 'paymentNotes', 'amount',
+               'paymentChannel', 'paymentStatus', 'paymentDate',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'paymentCategory', 'paymentNotes', 'amount', 'paidTo', 'recipientPhone',
+               'paymentChannel', 'paymentStatus', 'paymentDate', 'referenceNumber',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.paymentCategory is string && data.paymentCategory.size() <= 60 &&
+             data.paymentNotes is string && data.paymentNotes.size() <= 500 &&
+             data.amount is int && data.amount >= 0 && data.amount <= 200000000 &&
+             (!('paidTo' in data) || (data.paidTo is string && data.paidTo.size() <= 120)) &&
+             (!('recipientPhone' in data) || (data.recipientPhone is string && data.recipientPhone.size() <= 30)) &&
+             data.paymentChannel is string && data.paymentChannel.size() <= 50 &&
+             data.paymentStatus is string && data.paymentStatus in ['Paid', 'Pending'] &&
+             data.paymentDate is string && data.paymentDate.size() <= 40 &&
+             (!('referenceNumber' in data) || (data.referenceNumber is string && data.referenceNumber.size() <= 100));
+    }
+
     match /users/{userId} {
       match /bookings/{bookingId} {
         allow get: if isOwner(userId) && isValidId(userId) && isValidId(bookingId);
@@ -286,6 +310,24 @@ service cloud.firestore {
                            'totalBookings', 'totalBilled', 'pendingBalance', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(customerId);
+      }
+
+      match /payments/{paymentId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(paymentId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(paymentId) &&
+                         isValidPayment(incoming(), userId) &&
+                         isValidTimestampsOnCreate(incoming());
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(paymentId) &&
+                         isValidPayment(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'paymentCategory', 'paymentNotes', 'amount', 'paidTo', 'recipientPhone',
+                           'paymentChannel', 'paymentStatus', 'paymentDate', 'referenceNumber',
+                           'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(paymentId);
       }
     }
   }

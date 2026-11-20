@@ -2369,6 +2369,7 @@ const SECTIONS = [
   { id: 'VEHICLES_MAINTENANCE', title: 'Vehicles Maintenance', icon: '&#128663;', tint: '#FACC15' },
   { id: 'DRIVER_ROSTER', title: 'Driver Roster', icon: '&#129706;', tint: '#F472B6' },
   { id: 'TRIP_EXPENSES', title: 'Trip Details & Expenses', icon: '&#8645;', tint: '#FB7185' },
+  { id: 'PAYMENTS', title: 'Payments', icon: '&#128179;', tint: '#34D399' },
   { id: 'CUSTOMERS_ACCOUNTS', title: 'Customer Data', icon: '&#128101;', tint: '#38BDF8' },
   { id: 'USER_ROLES', title: 'User Accounts & Roles', icon: '&#128272;', tint: '#C4B5FD' },
   { id: 'REPORTS_EXPORT', title: 'Reports & Export', icon: '&#128202;', tint: '#4ADE80' },
@@ -2400,10 +2401,12 @@ let state = {
   selectedInflowCategory: 'All Inflows',
   selectedVehicleTab: 0, // 0 = Vehicles & Documents, 1 = Vehicle Maintenance
   selectedGstFilterTab: 'ALL', // 'ALL', '0', '5', '12', '18'
+  selectedPaymentFilter: 'ALL', // 'ALL', 'Paid', 'Pending', or category name
   activeFormGstRate: 5,
   isFormOpen: false,
   editingBookingId: null,
   editingTripExpenseId: null,
+  editingPaymentId: null,
   editingLeadId: null,
   editingVehicleId: null,
   editingDriverId: null,
@@ -2413,12 +2416,23 @@ let state = {
   vehicles: [],
   leads: [],
   customers: [],
+  payments: [],
   settings: {
     agencyName: '',
     agencyGstin: '',
     defaultGstPercent: 5
   }
 };
+
+const PAYMENT_CATEGORIES = [
+  'EMI Payment',
+  'Salaries',
+  'Rent',
+  'Maintenance',
+  'Advance',
+  'Food & Beverages',
+  'Other'
+];
 
 function todayDdMmYyyy() {
   const d = new Date();
@@ -3292,6 +3306,7 @@ function loadUserData(mobile) {
       state.vehicles = [];
       state.leads = [];
       state.customers = [];
+      state.payments = [];
       return;
     }
     const parsed = JSON.parse(raw);
@@ -3300,6 +3315,7 @@ function loadUserData(mobile) {
     state.vehicles = parsed.vehicles || [];
     state.leads = parsed.leads || [];
     state.customers = parsed.customers || [];
+    state.payments = parsed.payments || [];
     state.settings = parsed.settings || { agencyName: '', agencyGstin: '', defaultGstPercent: 5 };
     state.activeFormGstRate = Number(state.settings.defaultGstPercent) || 0;
   } catch (_) {}
@@ -3313,6 +3329,7 @@ function saveUserData() {
     vehicles: state.vehicles,
     leads: state.leads,
     customers: state.customers,
+    payments: state.payments,
     settings: state.settings
   };
   localStorage.setItem(STORAGE_KEYS.DATA_PREFIX + state.activeMobile, JSON.stringify(payload));
@@ -3338,6 +3355,7 @@ function selectSection(sectionId) {
   state.isFormOpen = false;
   state.editingBookingId = null;
   state.editingTripExpenseId = null;
+  state.editingPaymentId = null;
   state.editingLeadId = null;
   state.editingVehicleId = null;
   state.editingDriverId = null;
@@ -3350,6 +3368,7 @@ function closeInlineForm() {
   state.isFormOpen = false;
   state.editingBookingId = null;
   state.editingTripExpenseId = null;
+  state.editingPaymentId = null;
   state.editingLeadId = null;
   state.editingVehicleId = null;
   state.editingDriverId = null;
@@ -3361,6 +3380,7 @@ function resetEditingStateAndFocusForm() {
   state.isFormOpen = true;
   state.editingBookingId = null;
   state.editingTripExpenseId = null;
+  state.editingPaymentId = null;
   state.editingLeadId = null;
   state.editingVehicleId = null;
   state.editingDriverId = null;
@@ -3409,6 +3429,9 @@ function renderApp() {
       break;
     case 'TRIP_EXPENSES':
       container.innerHTML = renderTripExpensesSection();
+      break;
+    case 'PAYMENTS':
+      container.innerHTML = renderPaymentsSection();
       break;
     case 'CUSTOMERS_ACCOUNTS':
       container.innerHTML = renderCustomersSection();
@@ -3493,7 +3516,7 @@ function renderDashboardSection() {
     { title: 'Total Customers', value: state.customers.length, sub: 'Saved clients', badge: 'Customers →', section: 'CUSTOMERS_ACCOUNTS', grad: 'linear-gradient(135deg,#007590,#00A8C6,#05D2E8)', icon: '&#128101;' },
     { title: 'todays Revenue', value: formatInr(todaysRevenue), sub: today, badge: 'Revenue →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#005AE0,#00A0FA,#0EC3FF)', icon: '&#128176;' },
     { title: 'Monthly Revenue', value: formatInr(monthlyRevenue), sub: 'Collected inflows', badge: 'Monthly →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#6512D6,#9338EA,#B661F8)', icon: '&#128200;' },
-    { title: 'Pending Payment', value: formatInr(pendingRevenue), sub: 'Receivables', badge: 'Collect →', section: 'INVOICES_BILLING', grad: 'linear-gradient(135deg,#E53A24,#F55D3B,#FF8258)', icon: '&#9203;' },
+    { title: 'Pending Payment', value: formatInr(pendingRevenue), sub: 'Receivables', badge: 'Payments →', section: 'PAYMENTS', grad: 'linear-gradient(135deg,#E53A24,#F55D3B,#FF8258)', icon: '&#9203;' },
     { title: 'Net Proft', value: formatInr(netProfit), sub: 'After expenses & GST', badge: 'Profit →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#0D9B5C,#10B981,#34D399)', icon: '&#128184;' },
     { title: 'Gst Details', value: formatInr(totalGst), sub: 'Tax (' + (state.settings.defaultGstPercent || 0) + '% Slab)', badge: 'GST Tab →', section: 'GST_TAX', grad: 'linear-gradient(135deg,#158228,#2AB034,#42CF47)', icon: '&#37;' }
   ];
@@ -5167,6 +5190,412 @@ function renderTripExpensesSection() {
       </div>
     `;
   }).join('');
+}
+
+/* ==========================================================================
+   PAYMENTS FORM & EXPENSE / PAYOUTS MODULE (BESIDE TRIP DETAILS & EXPENSES)
+   ========================================================================== */
+function setPaymentFilter(filterVal) {
+  state.selectedPaymentFilter = filterVal;
+  renderApp();
+}
+
+function openPaymentEditor(paymentId = null) {
+  closeModal();
+  state.isFormOpen = true;
+  state.editingPaymentId = paymentId;
+  state.selectedSection = 'PAYMENTS';
+  renderApp();
+  const root = document.getElementById('pay-form-root');
+  if (root) {
+    root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const firstInput = document.getElementById('pay-paid-to');
+    if (firstInput) firstInput.focus();
+  }
+}
+
+function syncPaymentFormPreview(prefix = 'pay') {
+  const paidTo = document.getElementById(`${prefix}-paid-to`)?.value.trim() || '';
+  const cat = document.getElementById(`${prefix}-category`)?.value || 'EMI Payment';
+  const notes = document.getElementById(`${prefix}-notes`)?.value.trim() || '';
+  const amt = Math.max(0, Number(document.getElementById(`${prefix}-amount`)?.value) || 0);
+  const ch = document.getElementById(`${prefix}-channel`)?.value || 'UPI';
+  const st = document.getElementById(`${prefix}-status`)?.value || 'Paid';
+
+  const catEl = document.getElementById(`${prefix}-sum-cat`);
+  const modeEl = document.getElementById(`${prefix}-sum-mode`);
+  const amtEl = document.getElementById(`${prefix}-sum-amt`);
+  const summaryLabel = [paidTo, cat, notes].filter(Boolean).join(' • ');
+  if (catEl) catEl.textContent = summaryLabel || cat;
+  if (modeEl) modeEl.textContent = `${st} (${ch})`;
+  if (amtEl) amtEl.textContent = formatInr(amt);
+}
+
+function submitPaymentForm(e, existingId = '', prefix = 'pay') {
+  e.preventDefault();
+  const paidTo = document.getElementById(`${prefix}-paid-to`)?.value.trim() || '';
+  const recipientPhone = document.getElementById(`${prefix}-phone`)?.value.trim() || '';
+  const category = document.getElementById(`${prefix}-category`)?.value || 'EMI Payment';
+  const notes = document.getElementById(`${prefix}-notes`)?.value.trim() || '';
+  const amount = Math.max(0, Number(document.getElementById(`${prefix}-amount`)?.value) || 0);
+  const channel = document.getElementById(`${prefix}-channel`)?.value || 'UPI';
+  const status = document.getElementById(`${prefix}-status`)?.value || 'Paid';
+  const payDate = document.getElementById(`${prefix}-date`)?.value.trim() || todayDdMmYyyy();
+  const refNo = document.getElementById(`${prefix}-ref`)?.value.trim() || '';
+
+  const payload = {
+    id: existingId || ('pay_' + Date.now() + '_' + Math.floor(Math.random() * 1000)),
+    paidTo: paidTo,
+    recipientPhone: recipientPhone,
+    paymentCategory: category,
+    paymentNotes: notes,
+    amount: amount,
+    paymentChannel: channel,
+    paymentStatus: status,
+    paymentDate: payDate,
+    referenceNumber: refNo,
+    updatedAt: Date.now()
+  };
+
+  if (existingId) {
+    state.payments = state.payments.map(p => p.id === existingId ? { ...p, ...payload } : p);
+  } else {
+    state.payments.unshift({ ...payload, createdAt: Date.now() });
+  }
+
+  state.isFormOpen = false;
+  state.editingPaymentId = null;
+  saveUserData();
+  renderApp();
+}
+
+function toggleStandalonePaymentStatus(id) {
+  state.payments = state.payments.map(p =>
+    p.id === id ? { ...p, paymentStatus: p.paymentStatus === 'Paid' ? 'Pending' : 'Paid' } : p
+  );
+  saveUserData();
+  renderApp();
+}
+
+function deleteStandalonePayment(id) {
+  state.payments = state.payments.filter(p => p.id !== id);
+  saveUserData();
+  renderApp();
+}
+
+function buildPaymentFormHtml(existing = {}, prefix = 'pay') {
+  const curPaidTo = existing.paidTo || '';
+  const curPhone = existing.recipientPhone || '';
+  const curCategory = existing.paymentCategory || 'EMI Payment';
+  const curNotes = existing.paymentNotes || '';
+  const curAmount = existing.amount != null ? existing.amount : '';
+  const curChannel = existing.paymentChannel || 'UPI';
+  const curStatus = existing.paymentStatus || 'Paid';
+  const curDate = existing.paymentDate || todayDdMmYyyy();
+  const curRef = existing.referenceNumber || '';
+  const channels = ['UPI', 'Cash', 'Bank Transfer', 'Card', 'Cheque'];
+  const previewTitle = [curPaidTo, curCategory, curNotes].filter(Boolean).join(' • ') || curCategory;
+
+  return `
+    <div class="cab-booking-dark-card" id="${prefix}-form-root">
+      <div class="cbf-header-row">
+        <div>
+          <div class="cbf-title-line">
+            <span class="cbf-taxi-badge">&#128179;</span>
+            <span>${existing.id ? 'Edit Payment Details' : 'Payments Entry Form'}</span>
+          </div>
+          <div class="cbf-subtitle">Enter Recipient Name and Phone Number first, then select payment type (EMI Payment, Salaries, Rent, Maintenance, Advance, Food &amp; Beverages) and payment notes.</div>
+        </div>
+        <div class="cbf-header-btns">
+          ${existing.id ? `<button type="button" class="cbf-back-btn" onclick="downloadSinglePaymentVoucherDoc('${existing.id}')">&#11015; Download Voucher PDF</button>` : ''}
+          <button type="button" class="cbf-back-btn" onclick="closeInlineForm()">&#8592; Back to Payments</button>
+        </div>
+      </div>
+
+      <form autocomplete="off" onsubmit="submitPaymentForm(event, '${existing.id || ''}', '${prefix}')">
+        <!-- Row 1: Recipient Name | Phone Number (Starting of the form) -->
+        <div class="cbf-grid-2" style="margin-bottom:14px;">
+          <div>
+            <label class="cbf-label">Recipient Name *</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128100;</span>
+              <input type="text" id="${prefix}-paid-to" placeholder="e.g., Bank / Driver / Landlord / Vendor" value="${curPaidTo}" oninput="syncPaymentFormPreview('${prefix}')" required />
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">Phone Number</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128222;</span>
+              <input type="tel" id="${prefix}-phone" placeholder="Enter phone number" value="${curPhone}" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 2: Payment Type Select Tag | Payment Notes Tab right beside it -->
+        <div class="cbf-grid-2" style="margin-bottom:14px;">
+          <div>
+            <label class="cbf-label">Payment Type *</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128179;</span>
+              <select id="${prefix}-category" onchange="syncPaymentFormPreview('${prefix}')" required>
+                ${PAYMENT_CATEGORIES.map(cat => `<option value="${cat}" ${curCategory === cat ? 'selected' : ''}>${cat}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">Payment Notes</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#9998;</span>
+              <input type="text" id="${prefix}-notes" placeholder="Enter payment notes / remarks..." value="${curNotes}" oninput="syncPaymentFormPreview('${prefix}')" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 3: Amount | Payment Mode | Payment Status -->
+        <div class="cbf-grid-3" style="margin-bottom:14px;">
+          <div>
+            <label class="cbf-label">Payment Amount (&#8377;) *</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#8377;</span>
+              <input type="number" min="0" step="1" id="${prefix}-amount" placeholder="0" value="${curAmount}" oninput="syncPaymentFormPreview('${prefix}')" required />
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">Payment Mode</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128179;</span>
+              <select id="${prefix}-channel" onchange="syncPaymentFormPreview('${prefix}')">
+                ${channels.map(ch => `<option value="${ch}" ${curChannel === ch ? 'selected' : ''}>${ch}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">Payment Status</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#9989;</span>
+              <select id="${prefix}-status" onchange="syncPaymentFormPreview('${prefix}')">
+                <option value="Paid" ${curStatus === 'Paid' ? 'selected' : ''}>Paid</option>
+                <option value="Pending" ${curStatus === 'Pending' ? 'selected' : ''}>Pending</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 4: Payment Date | Transaction Ref -->
+        <div class="cbf-grid-2" style="margin-bottom:14px;">
+          <div>
+            <label class="cbf-label">Payment Date (DD-MM-YYYY)</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128197;</span>
+              <input type="text" id="${prefix}-date" placeholder="DD-MM-YYYY" value="${curDate}" />
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">Transaction / UTR / Ref No.</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128279;</span>
+              <input type="text" id="${prefix}-ref" placeholder="Optional UPI / UTR / Receipt No." value="${curRef}" />
+            </div>
+          </div>
+        </div>
+
+        <div class="cbf-summary-box" style="margin-bottom:14px;">
+          <div class="cbf-sum-col">
+            <div class="cbf-sum-label">Recipient &amp; Payment Type</div>
+            <div class="cbf-sum-val" id="${prefix}-sum-cat" style="font-size:15px;">${previewTitle}</div>
+          </div>
+          <div class="cbf-sum-col center">
+            <div class="cbf-sum-label">Status &amp; Mode</div>
+            <div class="cbf-sum-val cyan" id="${prefix}-sum-mode">${curStatus} (${curChannel})</div>
+          </div>
+          <div class="cbf-sum-col right">
+            <div class="cbf-sum-label">Payment Amount</div>
+            <div class="cbf-sum-val gold" id="${prefix}-sum-amt">${formatInr(Number(curAmount) || 0)}</div>
+          </div>
+        </div>
+
+        <div class="cbf-actions-row">
+          <button type="submit" class="cbf-submit-btn" style="flex:1;">
+            <span>&#9989;</span>
+            <span>${existing.id ? 'Update Payment' : 'Save Payment'}</span>
+          </button>
+          ${existing.id ? `<button type="button" class="btn-download-blue" style="min-height:48px; flex:0.45;" onclick="downloadSinglePaymentVoucherDoc('${existing.id}')">&#11015; Download Voucher PDF</button>` : ''}
+        </div>
+      </form>
+    </div>
+  `;
+}
+
+function downloadSinglePaymentVoucherDoc(paymentId) {
+  const p = state.payments.find(x => x.id === paymentId);
+  if (!p) return;
+  const rows = [
+    { label: 'Recipient Name', value: p.paidTo || 'N/A' },
+    { label: 'Phone Number', value: p.recipientPhone || 'N/A' },
+    { label: 'Payment Type', value: p.paymentCategory || 'EMI Payment' },
+    { label: 'Payment Notes', value: p.paymentNotes || 'None' },
+    { label: 'Payment Amount', value: formatRsDecimal(p.amount || 0) },
+    { label: 'Payment Mode', value: p.paymentChannel || 'UPI' },
+    { label: 'Payment Status', value: p.paymentStatus || 'Paid' },
+    { label: 'Payment Date', value: p.paymentDate || todayDdMmYyyy() },
+    { label: 'Transaction / Reference No.', value: p.referenceNumber || 'N/A' }
+  ];
+  const sheetHtml = buildGenericAndroidSheetHtml('PAYMENT VOUCHER', `${p.paymentCategory} — ${formatInr(p.amount || 0)}`, 'Business Payment & Expense Voucher', rows, p.paidTo || state.settings.agencyName || 'FleetCRM');
+  triggerStandaloneDocDownload(`Payment_Voucher_${p.id}.pdf`, `Payment - ${p.paymentCategory}`, sheetHtml);
+  openPreviewSheetModal(`Payment Voucher — ${p.paymentCategory}`, sheetHtml, `Payment_Voucher_${p.id}.pdf`);
+}
+
+function downloadPaymentsStatementDoc() {
+  const list = state.payments || [];
+  const totalAmount = list.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const totalPaid = list.filter(p => p.paymentStatus === 'Paid').reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const totalPending = list.filter(p => p.paymentStatus !== 'Paid').reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const rows = [
+    { label: 'Total Payment Entries', value: String(list.length) },
+    { label: 'Total Payments Amount', value: formatRsDecimal(totalAmount) },
+    { label: 'Total Paid', value: formatRsDecimal(totalPaid) },
+    { label: 'Total Pending', value: formatRsDecimal(totalPending) },
+    ...PAYMENT_CATEGORIES.map(cat => {
+      const catAmt = list.filter(p => p.paymentCategory === cat).reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      return { label: `${cat} Total`, value: formatRsDecimal(catAmt) };
+    })
+  ];
+  const sheetHtml = buildGenericAndroidSheetHtml('PAYMENTS STATEMENT', todayDdMmYyyy(), 'Summary of EMI, Salaries, Rent, Maintenance, Advance & Food Payments', rows, state.settings.agencyName || 'FleetCRM');
+  triggerStandaloneDocDownload(`Payments_Statement_${todayDdMmYyyy()}.pdf`, 'Payments Statement', sheetHtml);
+  openPreviewSheetModal('Payments Statement', sheetHtml, `Payments_Statement_${todayDdMmYyyy()}.pdf`);
+}
+
+function renderPaymentsSection() {
+  const list = state.payments || [];
+  const editingObj = list.find(p => p.id === state.editingPaymentId) || {};
+  const header = renderModuleHeader('Payments', 'Add Payment', 'openPaymentEditor(null)');
+  const inlinePaymentForm = state.isFormOpen ? buildPaymentFormHtml(editingObj, 'pay') : '';
+
+  const totalAmount = list.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const paidList = list.filter(p => p.paymentStatus === 'Paid');
+  const pendingList = list.filter(p => p.paymentStatus !== 'Paid');
+  const totalPaid = paidList.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const totalPending = pendingList.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+
+  const filterKey = state.selectedPaymentFilter || 'ALL';
+  const filtered = list.filter(p => {
+    if (filterKey === 'ALL') return true;
+    if (filterKey === 'Paid') return p.paymentStatus === 'Paid';
+    if (filterKey === 'Pending') return p.paymentStatus !== 'Paid';
+    return p.paymentCategory === filterKey;
+  });
+
+  const filterChips = [
+    { key: 'ALL', label: `All (${list.length})` },
+    { key: 'Paid', label: `Paid (${paidList.length})` },
+    { key: 'Pending', label: `Pending (${pendingList.length})` },
+    ...PAYMENT_CATEGORIES.filter(c => c !== 'Other').map(c => ({ key: c, label: c }))
+  ];
+
+  const categorySummaryHtml = PAYMENT_CATEGORIES.filter(c => c !== 'Other').map(cat => {
+    const catItems = list.filter(p => p.paymentCategory === cat);
+    const catAmt = catItems.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    return `
+      <div style="flex:1; min-width:130px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); border-radius:10px; padding:10px 12px;">
+        <div style="font-size:11px; color:#94A3B8; font-weight:700;">${cat} (${catItems.length})</div>
+        <div style="font-size:15px; color:#F8FAFC; font-weight:800; margin-top:2px;">${formatInr(catAmt)}</div>
+      </div>
+    `;
+  }).join('');
+
+  const summaryBlock = `
+    <div class="cab-booking-dark-card" style="margin-bottom:16px;">
+      <div class="cbf-header-row" style="margin-bottom:12px;">
+        <div>
+          <div class="cbf-title-line">
+            <span class="cbf-taxi-badge">&#128179;</span>
+            <span>Payments Summary</span>
+          </div>
+          <div class="cbf-subtitle">Track EMI Payments, Salaries, Rent, Maintenance, Advance, and Food &amp; Beverages with notes.</div>
+        </div>
+        <div class="cbf-header-btns">
+          <button type="button" class="cbf-back-btn" onclick="downloadPaymentsStatementDoc()">&#11015; Download Statement PDF</button>
+        </div>
+      </div>
+      <div class="cbf-summary-box">
+        <div class="cbf-sum-col">
+          <div class="cbf-sum-label">Total Payments</div>
+          <div class="cbf-sum-val">${formatInr(totalAmount)}</div>
+        </div>
+        <div class="cbf-sum-col center">
+          <div class="cbf-sum-label">Paid</div>
+          <div class="cbf-sum-val" style="color:#4ADE80;">${formatInr(totalPaid)}</div>
+        </div>
+        <div class="cbf-sum-col center">
+          <div class="cbf-sum-label">Pending</div>
+          <div class="cbf-sum-val" style="color:#FB923C;">${formatInr(totalPending)}</div>
+        </div>
+        <div class="cbf-sum-col right">
+          <div class="cbf-sum-label">Entries</div>
+          <div class="cbf-sum-val cyan">${list.length}</div>
+        </div>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:12px;">
+        ${categorySummaryHtml}
+      </div>
+    </div>
+    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+      ${filterChips.map(fc => `
+        <button type="button"
+          class="${filterKey === fc.key ? 'btn-blue-filled' : 'btn-outlined'}"
+          style="padding:7px 14px; font-size:12px;"
+          onclick="setPaymentFilter('${fc.key}')">
+          ${fc.label}
+        </button>
+      `).join('')}
+    </div>
+  `;
+
+  if (filtered.length === 0) {
+    return header + inlinePaymentForm + summaryBlock + `
+      <div class="crm-white-card" style="text-align:center; padding:20px;">
+        No payment records yet. Click <strong>+ Add Payment</strong> to log EMI Payment, Salaries, Rent, Maintenance, Advance, or Food &amp; Beverages.
+      </div>
+    `;
+  }
+
+  const cardsHtml = filtered.map(p => {
+    const isPaid = p.paymentStatus === 'Paid';
+    return `
+      <div class="crm-white-card">
+        <div class="card-header-line">
+          <div class="card-title-group">
+            <div class="blue-icon-tile" style="background:${isPaid ? '#059669' : '#D97706'};">&#128179;</div>
+            <div>
+              <div class="card-main-heading">${p.paidTo ? p.paidTo + ' — ' + p.paymentCategory : p.paymentCategory}</div>
+              <div class="card-route-sub">Date: ${p.paymentDate || 'N/A'} • Mode: ${p.paymentChannel || 'UPI'}</div>
+            </div>
+          </div>
+          <span class="status-badge ${isPaid ? 'green' : 'amber'}" style="cursor:pointer;" onclick="toggleStandalonePaymentStatus('${p.id}')">${p.paymentStatus} • ${p.paymentChannel || 'UPI'}</span>
+        </div>
+        <div class="meta-info-list">
+          ${p.paidTo ? `<div class="meta-info-item"><span class="icon">&#128100;</span>Recipient Name: ${p.paidTo}</div>` : ''}
+          ${p.recipientPhone ? `<div class="meta-info-item"><span class="icon">&#128222;</span>Phone Number: ${p.recipientPhone}</div>` : ''}
+          <div class="meta-info-item"><span class="icon">&#9998;</span>Payment Notes: ${p.paymentNotes || 'No notes added'}</div>
+          ${p.referenceNumber ? `<div class="meta-info-item"><span class="icon">&#128279;</span>Transaction / Ref No.: ${p.referenceNumber}</div>` : ''}
+        </div>
+        <div class="icy-summary-box">
+          <div>
+            <div class="icy-total-text" style="color:${isPaid ? 'var(--kpi-green-icon)' : '#D97706'};">${isPaid ? 'Paid' : 'Pending'}: ${formatInr(p.amount)}</div>
+            <div class="icy-breakdown-text">Category: ${p.paymentCategory} • Mode: ${p.paymentChannel || 'UPI'}</div>
+          </div>
+          <div class="card-actions-row" style="margin-top:0;">
+            <button class="btn-blue-filled" onclick="toggleStandalonePaymentStatus('${p.id}')">${isPaid ? '&#8634; Mark Pending' : '&#9989; Mark Paid'}</button>
+            <button class="btn-outlined" onclick="openPaymentEditor('${p.id}')">&#9998; Edit</button>
+            <button class="btn-outlined" onclick="downloadSinglePaymentVoucherDoc('${p.id}')">&#11015; Voucher PDF</button>
+            <button class="btn-outlined danger" onclick="deleteStandalonePayment('${p.id}')">&#128465; Delete</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  return header + inlinePaymentForm + summaryBlock + cardsHtml;
 }
 
 function buildCustomerFormHtml(existing = {}, prefix = 'cu') {

@@ -14,6 +14,7 @@ import com.example.data.Booking
 import com.example.data.Customer
 import com.example.data.Driver
 import com.example.data.Lead
+import com.example.data.PaymentRecord
 import com.example.data.Vehicle
 import com.google.firebase.Timestamp
 import java.util.Date
@@ -140,6 +141,23 @@ data class CustomerEntity(
   val totalBookings: Long,
   val totalBilled: Long,
   val pendingBalance: Long,
+  val createdAtMillis: Long,
+  val updatedAtMillis: Long,
+)
+
+@Entity(tableName = "payments")
+data class PaymentEntity(
+  @PrimaryKey val id: String,
+  val userId: String,
+  val paymentCategory: String,
+  val paymentNotes: String,
+  val amount: Long,
+  val paidTo: String,
+  val recipientPhone: String = "",
+  val paymentChannel: String,
+  val paymentStatus: String,
+  val paymentDate: String,
+  val referenceNumber: String,
   val createdAtMillis: Long,
   val updatedAtMillis: Long,
 )
@@ -389,6 +407,39 @@ fun Customer.toEntity(idOverride: String, userId: String, createdAtMillis: Long,
     updatedAtMillis = updatedAtMillis,
   )
 
+fun PaymentEntity.toDomain(): PaymentRecord = PaymentRecord(
+  id = id,
+  userId = userId,
+  paymentCategory = paymentCategory,
+  paymentNotes = paymentNotes,
+  amount = amount,
+  paidTo = paidTo,
+  recipientPhone = recipientPhone,
+  paymentChannel = paymentChannel,
+  paymentStatus = paymentStatus,
+  paymentDate = paymentDate,
+  referenceNumber = referenceNumber,
+  createdAt = Timestamp(Date(createdAtMillis)),
+  updatedAt = Timestamp(Date(updatedAtMillis)),
+)
+
+fun PaymentRecord.toEntity(idOverride: String, userId: String, createdAtMillis: Long, updatedAtMillis: Long): PaymentEntity =
+  PaymentEntity(
+    id = idOverride,
+    userId = userId,
+    paymentCategory = paymentCategory.ifBlank { "EMI Payment" },
+    paymentNotes = paymentNotes.trim(),
+    amount = amount.coerceAtLeast(0L),
+    paidTo = paidTo.trim(),
+    recipientPhone = recipientPhone.trim(),
+    paymentChannel = paymentChannel.ifBlank { "UPI" },
+    paymentStatus = paymentStatus.ifBlank { "Paid" },
+    paymentDate = paymentDate.trim(),
+    referenceNumber = referenceNumber.trim(),
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis,
+  )
+
 @Dao
 interface CrmDao {
   @Query("SELECT * FROM bookings WHERE userId = :userId ORDER BY createdAtMillis DESC")
@@ -438,6 +489,15 @@ interface CrmDao {
 
   @Query("DELETE FROM customers WHERE userId = :userId AND id = :customerId")
   suspend fun deleteCustomer(userId: String, customerId: String)
+
+  @Query("SELECT * FROM payments WHERE userId = :userId ORDER BY createdAtMillis DESC")
+  fun observePayments(userId: String): Flow<List<PaymentEntity>>
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun upsertPayment(entity: PaymentEntity)
+
+  @Query("DELETE FROM payments WHERE userId = :userId AND id = :paymentId")
+  suspend fun deletePayment(userId: String, paymentId: String)
 }
 
 @Database(
@@ -447,8 +507,9 @@ interface CrmDao {
     VehicleEntity::class,
     LeadEntity::class,
     CustomerEntity::class,
+    PaymentEntity::class,
   ],
-  version = 2,
+  version = 4,
   exportSchema = false
 )
 abstract class CrmDatabase : RoomDatabase() {

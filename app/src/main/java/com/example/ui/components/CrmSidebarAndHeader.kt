@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.ReceiptLong
@@ -94,6 +95,7 @@ fun CrmDarkSidebar(
       badgeCount = driverCount
     ),
     SidebarNavItem(CrmSection.TRIP_EXPENSES, Icons.Default.SwapVert, Color(0xFFFB7185)),
+    SidebarNavItem(CrmSection.PAYMENTS, Icons.Default.Payments, Color(0xFF34D399)),
     SidebarNavItem(CrmSection.CUSTOMERS_ACCOUNTS, Icons.Default.Groups, Color(0xFF38BDF8)),
     SidebarNavItem(CrmSection.USER_ROLES, Icons.Default.ManageAccounts, Color(0xFFC4B5FD)),
     SidebarNavItem(CrmSection.REPORTS_EXPORT, Icons.Default.BarChart, Color(0xFF4ADE80)),
