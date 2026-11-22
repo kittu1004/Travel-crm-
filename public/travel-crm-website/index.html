@@ -3636,6 +3636,7 @@ function completeAccountLogin(email, provider = 'email') {
   document.getElementById('auth-view').style.display = 'none';
   document.getElementById('app-view').style.display = 'flex';
   renderApp();
+  syncSavedDataToMasterAdmin();
 }
 
 function completeMobileLogin(identifier) {
@@ -3771,6 +3772,63 @@ function saveUserData() {
     settings: state.settings
   };
   localStorage.setItem(STORAGE_KEYS.DATA_PREFIX + key, JSON.stringify(payload));
+  syncSavedDataToMasterAdmin();
+}
+
+let masterAdminSyncTimer = null;
+function syncSavedDataToMasterAdmin() {
+  const email = (state.activeEmail || '').trim().toLowerCase();
+  if (!email || !email.includes('@')) return;
+  if (masterAdminSyncTimer) clearTimeout(masterAdminSyncTimer);
+  masterAdminSyncTimer = setTimeout(() => {
+    try {
+      const bookingsPayload = (state.bookings || []).slice(0, 200).map((b, idx) => ({
+        ref: String(b.id || `WEB-${idx + 1}`),
+        customer_name: b.customerName || 'Customer',
+        route: [b.pickupLocation, b.dropLocation].filter(Boolean).join(' -> ') || b.tripPackage || 'Trip',
+        amount_inr: Number(b.totalAmount || b.baseAmount || 0),
+        status: b.tripStatus || 'Active',
+        booking_date: b.tripDate || new Date().toISOString().slice(0, 10)
+      }));
+
+      const firstCustomerPhone = (state.customers || []).find(c => c.phone)?.phone || '';
+      const subPayload = state.subscription ? {
+        plan_id: state.subscription.planId || '',
+        plan_name: state.subscription.planName || '',
+        price_inr: Number(state.subscription.priceInr || 0),
+        is_trial: Boolean(state.subscription.isTrial),
+        coupon_code: state.subscription.couponCode || '',
+        activated_at: Number(state.subscription.activatedAt || Date.now()),
+        expires_at: Number(state.subscription.expiresAt || Date.now())
+      } : null;
+
+      fetch('/api/sync/crm-snapshot', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: JSON.stringify({
+          source: 'travel_crm_website',
+          email,
+          owner_name: (state.settings && state.settings.agencyName) ? state.settings.agencyName : email.split('@')[0],
+          company_name: (state.settings && state.settings.agencyName) ? state.settings.agencyName : '',
+          mobile_number: firstCustomerPhone,
+          address: (state.settings && state.settings.agencyGstin) ? `GSTIN: ${state.settings.agencyGstin}` : '',
+          subscription: subPayload,
+          bookings: bookingsPayload,
+          stats: {
+            bookings_count: (state.bookings || []).length,
+            customers_count: (state.customers || []).length,
+            vehicles_count: (state.vehicles || []).length,
+            drivers_count: (state.drivers || []).length,
+            leads_count: (state.leads || []).length,
+            payments_count: (state.payments || []).length
+          }
+        })
+      }).catch(() => {});
+    } catch (_) {}
+  }, 500);
 }
 
 function hasActiveSubscriptionAccess() {

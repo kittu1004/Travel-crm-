@@ -244,6 +244,244 @@ export async function handleApiRequest(req, res, urlObj) {
   }
 
   // =========================================================================
+  // 2B. CRM WEBSITE & ANDROID APP LIVE DATA SYNC (/api/sync/crm-snapshot)
+  //     Write-only, strictly scoped to the syncing account's own company_id.
+  // =========================================================================
+  if (pathname === '/api/sync/crm-snapshot' && method === 'POST') {
+    let body;
+    try { body = await readJsonBody(req); } catch (e) { return sendJson(res, 400, { error: e.message }); }
+
+    const source = body.source === 'travel_crm_android' ? 'Travel CRM Android App' : 'Travel CRM Website';
+    const email = sanitizeStr(body.email, 150).toLowerCase();
+    if (!isValidEmail(email)) {
+      return sendJson(res, 400, { error: 'Valid account email is required for CRM sync.' });
+    }
+
+    const defaultName = email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) || 'Travel Agency';
+    const companyName = sanitizeStr(body.company_name, 140) || `${defaultName} Travels`;
+    const ownerName = sanitizeStr(body.owner_name, 120) || defaultName;
+    const rawMobile = sanitizeStr(body.mobile_number, 25);
+    const mobileNumber = isValidPhone(rawMobile) ? rawMobile : 'Not Provided';
+    const address = sanitizeStr(body.address, 250);
+
+    const sub = body.subscription && typeof body.subscription === 'object' ? body.subscription : null;
+    const nowMs = Date.now();
+    const toDateStr = (ms) => {
+      const n = Number(ms);
+      const d = Number.isFinite(n) && n > 0 ? new Date(n) : new Date();
+      return d.toISOString().slice(0, 10);
+    };
+
+    let planName = 'Free Trial';
+    let billingCycle = 'Pending';
+    let subAmount = 0;
+    let startDate = new Date().toISOString().slice(0, 10);
+    let expiryDate = startDate;
+    let accountStatus = 'Trial';
+    let subStatus = 'Trial';
+    let couponCode = '';
+
+    if (sub && sub.plan_id) {
+      const rawPlanId = sanitizeStr(sub.plan_id, 40).toUpperCase();
+      const rawPlanName = sanitizeStr(sub.plan_name, 80);
+      const isTrial = Boolean(sub.is_trial) || rawPlanId.includes('TRIAL');
+      const priceInr = Math.max(0, Math.min(1000000, Math.round(Number(sub.price_inr) || 0)));
+      const activatedAt = Number(sub.activated_at) || nowMs;
+      const expiresAt = Number(sub.expires_at) || activatedAt;
+      const isExpired = expiresAt <= nowMs;
+
+      startDate = toDateStr(activatedAt);
+      expiryDate = toDateStr(expiresAt);
+      couponCode = sanitizeStr(sub.coupon_code, 40);
+      subAmount = priceInr;
+
+      if (isTrial) {
+        planName = 'Free Trial';
+        billingCycle = '1-Day Trial';
+        subStatus = isExpired ? 'Expired' : 'Trial';
+        accountStatus = isExpired ? 'Expired' : 'Trial';
+      } else {
+        if (rawPlanId.includes('YEAR') || priceInr >= 999) {
+          planName = rawPlanName || 'Premium Plan';
+          billingCycle = 'Yearly';
+        } else if (rawPlanId.includes('SIX') || priceInr >= 599) {
+          planName = rawPlanName || 'Standard Plan';
+          billingCycle = '6 Months';
+        } else {
+          planName = rawPlanName || 'Starter Plan';
+          billingCycle = 'Monthly';
+        }
+        subStatus = isExpired ? 'Expired' : 'Active';
+        accountStatus = isExpired ? 'Expired' : 'Active';
+      }
+    }
+
+    const incomingBookings = Array.isArray(body.bookings) ? body.bookings.slice(0, 200) : [];
+    const reportedBookingsCount = Math.max(
+      incomingBookings.length,
+      Math.max(0, Math.min(1000000, Math.round(Number(body.stats?.bookings_count) || 0)))
+    );
+
+    let company = db.prepare('SELECT * FROM companies WHERE lower(email_address) = ?').get(email);
+    let isNewCompany = false;
+
+    if (!company) {
+      isNewCompany = true;
+      const companyCode = nextCode('companies', 'company_code', 'CMP', 1000);
+      const info = db.prepare(`
+        INSERT INTO companies (
+          company_code, company_name, owner_name, mobile_number, email_address, address,
+          subscription_plan, subscription_start_date, subscription_expiry_date, account_status, bookings_count
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        companyCode, companyName, ownerName, mobileNumber, email, address,
+        planName, startDate, expiryDate, accountStatus, reportedBookingsCount
+      );
+      company = db.prepare('SELECT * FROM companies WHERE id = ?').get(Number(info.lastInsertRowid));
+
+      db.prepare(`
+        INSERT INTO notifications (company_id, title, message, category, channel, status)
+        VALUES (?, ?, ?, 'Registration', 'In-App', 'Sent')
+      `).run(
+        company.id,
+        `New company registered: ${companyName}`,
+        `${ownerName} (${email}) synced from ${source} on ${planName}.`
+      );
+
+      writeAuditLog(db, {
+        actorType: 'tenant_sync', actorId: String(company.id), actorEmail: email, companyId: company.id,
+        action: 'CRM_COMPANY_SYNCED', resourceType: 'companies', resourceId: company.company_code,
+        details: `Registered ${companyName} via ${source}`, ip
+      });
+      writeLoginHistory(db, {
+        actorType: 'tenant_user', actorId: company.id, email, status: 'Success',
+        failureReason: '', ip, userAgent: `${source} ${ua}`.trim().slice(0, 220)
+      });
+    } else {
+      const nextName = sanitizeStr(body.company_name, 140) || company.company_name;
+      const nextOwner = sanitizeStr(body.owner_name, 120) || company.owner_name;
+      const nextMobile = isValidPhone(rawMobile) ? rawMobile : company.mobile_number;
+      const nextAddr = address || company.address;
+      const nextPlan = sub ? planName : company.subscription_plan;
+      const nextStart = sub ? startDate : company.subscription_start_date;
+      const nextExpiry = sub ? expiryDate : company.subscription_expiry_date;
+      const nextStatus = sub ? accountStatus : company.account_status;
+
+      db.prepare(`
+        UPDATE companies
+        SET company_name = ?, owner_name = ?, mobile_number = ?, address = ?,
+            subscription_plan = ?, subscription_start_date = ?, subscription_expiry_date = ?,
+            account_status = ?, bookings_count = ?, updated_at = datetime('now')
+        WHERE id = ?
+      `).run(nextName, nextOwner, nextMobile, nextAddr, nextPlan, nextStart, nextExpiry, nextStatus, reportedBookingsCount, company.id);
+    }
+
+    // Upsert company owner in users table scoped to company.id
+    const existingUser = db.prepare('SELECT id FROM users WHERE lower(email) = ?').get(email);
+    if (!existingUser) {
+      const nonGuessableHash = hashPassword(`${email}:${Date.now()}:${Math.random()}`);
+      db.prepare(`
+        INSERT INTO users (company_id, name, email, mobile_number, password_hash, role, status, last_login_at)
+        VALUES (?, ?, ?, ?, ?, 'Company Owner', 'Active', datetime('now'))
+      `).run(company.id, ownerName, email, mobileNumber, nonGuessableHash);
+    } else {
+      db.prepare(`
+        UPDATE users SET name = ?, mobile_number = ?, last_login_at = datetime('now'), updated_at = datetime('now')
+        WHERE id = ? AND company_id = ?
+      `).run(ownerName, mobileNumber, existingUser.id, company.id);
+    }
+
+    // Upsert subscription + deduplicated payment/invoice if paid plan activated
+    if (sub && sub.plan_id) {
+      const planRow = db.prepare('SELECT id FROM subscription_plans WHERE lower(name) = lower(?)').get(planName);
+      const existingSub = db.prepare('SELECT * FROM subscriptions WHERE company_id = ? ORDER BY id DESC LIMIT 1').get(company.id);
+      let subId;
+      const subChanged = !existingSub || existingSub.plan_name !== planName || existingSub.expiry_date !== expiryDate || existingSub.status !== subStatus;
+
+      if (!existingSub) {
+        const subInfo = db.prepare(`
+          INSERT INTO subscriptions (company_id, plan_id, plan_name, billing_cycle, amount_inr, start_date, expiry_date, status, auto_renew, coupon_code)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(company.id, planRow?.id || null, planName, billingCycle, subAmount, startDate, expiryDate, subStatus, subStatus === 'Active' ? 1 : 0, couponCode);
+        subId = Number(subInfo.lastInsertRowid);
+      } else {
+        subId = existingSub.id;
+        db.prepare(`
+          UPDATE subscriptions
+          SET plan_id = ?, plan_name = ?, billing_cycle = ?, amount_inr = ?, start_date = ?, expiry_date = ?, status = ?, coupon_code = ?, updated_at = datetime('now')
+          WHERE id = ? AND company_id = ?
+        `).run(planRow?.id || null, planName, billingCycle, subAmount, startDate, expiryDate, subStatus, couponCode, subId, company.id);
+      }
+
+      if (subChanged && !isNewCompany) {
+        db.prepare(`
+          INSERT INTO notifications (company_id, title, message, category, channel, status)
+          VALUES (?, ?, ?, 'Billing', 'In-App', 'Sent')
+        `).run(
+          company.id,
+          `Subscription updated: ${companyName}`,
+          `Activated ${planName}${subAmount > 0 ? ` (₹${subAmount})` : ''} via ${source} until ${expiryDate}.`
+        );
+      }
+
+      if (subAmount > 0) {
+        const activatedBucket = Math.floor((Number(sub.activated_at) || nowMs) / 1000);
+        const txRef = `SYNC-${company.id}-${sanitizeStr(sub.plan_id, 24)}-${activatedBucket}`;
+        const existingPay = db.prepare('SELECT id FROM payments WHERE transaction_ref = ?').get(txRef);
+        if (!existingPay) {
+          const receiptNo = nextCode('payments', 'receipt_number', 'RCP-2026', 1000);
+          const payInfo = db.prepare(`
+            INSERT INTO payments (receipt_number, company_id, subscription_id, plan_name, amount_inr, payment_method, transaction_ref, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'Successful')
+          `).run(receiptNo, company.id, subId, planName, subAmount, source === 'Travel CRM Android App' ? 'Android App UPI' : 'Website UPI', txRef);
+          const gst = Math.round(subAmount * 0.18);
+          db.prepare(`
+            INSERT INTO invoices (invoice_number, company_id, payment_id, subtotal_inr, gst_inr, total_inr, status, issued_date, due_date)
+            VALUES (?, ?, ?, ?, ?, ?, 'Paid', ?, ?)
+          `).run(nextCode('invoices', 'invoice_number', 'SAAS-INV-2026', 2000), company.id, Number(payInfo.lastInsertRowid), subAmount, gst, subAmount + gst, startDate, startDate);
+        }
+      }
+    }
+
+    // Sync tenant bookings scoped strictly to company.id
+    if (incomingBookings.length > 0) {
+      const checkBooking = db.prepare('SELECT id FROM company_bookings WHERE booking_ref = ?');
+      const insertBooking = db.prepare(`
+        INSERT INTO company_bookings (company_id, booking_ref, customer_name, route, amount_inr, status, booking_date)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `);
+      const updateBooking = db.prepare(`
+        UPDATE company_bookings
+        SET customer_name = ?, route = ?, amount_inr = ?, status = ?, booking_date = ?
+        WHERE booking_ref = ? AND company_id = ?
+      `);
+
+      for (const bk of incomingBookings) {
+        const rawRef = sanitizeStr(bk.ref || bk.id, 60);
+        if (!rawRef) continue;
+        const scopedRef = `C${company.id}-${rawRef}`.slice(0, 80);
+        const customerName = sanitizeStr(bk.customer_name || 'Customer', 120);
+        const route = sanitizeStr(bk.route || 'Trip', 180);
+        const amountInr = Math.max(0, Math.min(10000000, Math.round(Number(bk.amount_inr) || 0)));
+        const status = sanitizeStr(bk.status || 'Active', 40);
+        const bookingDate = sanitizeStr(bk.booking_date || startDate, 20);
+
+        if (checkBooking.get(scopedRef)) {
+          updateBooking.run(customerName, route, amountInr, status, bookingDate, scopedRef, company.id);
+        } else {
+          insertBooking.run(company.id, scopedRef, customerName, route, amountInr, status, bookingDate);
+        }
+      }
+    }
+
+    return sendJson(res, 200, {
+      ok: true,
+      company_code: company.company_code,
+      synced_at: new Date().toISOString()
+    });
+  }
+
+  // =========================================================================
   // 3. PROTECTED MASTER ADMIN API (/api/master-admin/*)
   // =========================================================================
   if (!pathname.startsWith('/api/master-admin/')) {

@@ -69,3 +69,7 @@ Route::prefix('tenant')->group(function () {
         Route::get('records', [\App\Http\Controllers\Tenant\RecordController::class, 'index']);
     });
 });
+
+// 4. Live CRM Snapshot Sync from Travel CRM Website & Android App
+Route::post('sync/crm-snapshot', [\App\Http\Controllers\Sync\CrmSnapshotSyncController::class, 'store'])
+    ->middleware('throttle:30,1');

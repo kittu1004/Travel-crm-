@@ -83,9 +83,11 @@ import com.example.ui.components.KpiCardSpec
 import com.example.ui.components.KpiDetailsDialog
 import com.example.ui.components.NewBookingDialog
 import com.example.ui.components.TripExpenseEntryDialog
+import com.example.data.MasterAdminSyncClient
 import com.example.ui.theme.CanvasBackground
 import com.example.ui.theme.FleetCRMTheme
 import com.example.ui.theme.SidebarNavy
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -247,6 +249,37 @@ fun FleetCrmCommandCenterScreen(
     if (!hasSubscriptionAccess && selectedSection != CrmSection.SUBSCRIPTION) {
       viewModel.selectSection(CrmSection.SUBSCRIPTION)
     }
+  }
+
+  // Automatically sync saved Android Travel CRM account, subscription, settings, and bookings to Master Admin
+  LaunchedEffect(
+    currentUserId,
+    userEmail,
+    agencyName,
+    agencyGstin,
+    subscriptionStatus,
+    bookings,
+    customers.size,
+    vehicles.size,
+    drivers.size,
+    leads.size,
+    payments.size
+  ) {
+    delay(800)
+    MasterAdminSyncClient.syncSnapshot(
+      context = context,
+      userEmail = userEmail,
+      ownerName = agencyName.ifBlank { userEmail.substringBefore("@") },
+      companyName = agencyName,
+      agencyGstin = agencyGstin,
+      subscription = subscriptionStatus,
+      bookings = bookings,
+      customersCount = customers.size,
+      vehiclesCount = vehicles.size,
+      driversCount = drivers.size,
+      leadsCount = leads.size,
+      paymentsCount = payments.size
+    )
   }
 
   val handleSelectSection: (CrmSection) -> Unit = { target ->
