@@ -316,16 +316,29 @@ export async function handleApiRequest(req, res, urlObj) {
       LIMIT 6
     `).all();
 
-    // 6-month cumulative growth curve anchored to real totalCompanies
+    // 6-month cumulative company growth from real saved company records
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const now = new Date();
     const growthSeries = [];
+    const countUpToMonth = db.prepare("SELECT COUNT(*) AS cnt FROM companies WHERE strftime('%Y-%m', created_at) <= ?");
     for (let i = 5; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const ratio = 0.52 + ((5 - i) / 5) * 0.48;
-      const val = i === 0 ? totalCompanies : Math.max(1, Math.round(totalCompanies * ratio));
+      const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const val = countUpToMonth.get(ym).cnt;
       growthSeries.push({ month: monthNames[d.getMonth()], count: val });
     }
+
+    const calcPct = (curr, prev) => (prev > 0 ? Number((((curr - prev) / prev) * 100).toFixed(1)) : (curr > 0 ? 100 : 0));
+
+    const thisMonthCompanies = db.prepare("SELECT COUNT(*) AS cnt FROM companies WHERE strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now')").get().cnt;
+    const prevMonthCompanies = db.prepare("SELECT COUNT(*) AS cnt FROM companies WHERE strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now', '-1 month')").get().cnt;
+    const thisMonthUsers = db.prepare("SELECT COUNT(*) AS cnt FROM users WHERE strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now')").get().cnt;
+    const prevMonthUsers = db.prepare("SELECT COUNT(*) AS cnt FROM users WHERE strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now', '-1 month')").get().cnt;
+    const thisMonthActiveSubs = db.prepare("SELECT COUNT(*) AS cnt FROM subscriptions WHERE status = 'Active' AND strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now')").get().cnt;
+    const prevMonthActiveSubs = db.prepare("SELECT COUNT(*) AS cnt FROM subscriptions WHERE status = 'Active' AND strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now', '-1 month')").get().cnt;
+    const prevMonthRevenue = db.prepare("SELECT COALESCE(SUM(amount_inr - refund_amount), 0) AS total FROM payments WHERE status = 'Successful' AND strftime('%Y-%m', paid_at) = strftime('%Y-%m', 'now', '-1 month')").get().total;
+    const thisMonthBookings = db.prepare("SELECT COUNT(*) AS cnt FROM company_bookings WHERE strftime('%Y-%m', booking_date) = strftime('%Y-%m', 'now')").get().cnt;
+    const prevMonthBookings = db.prepare("SELECT COUNT(*) AS cnt FROM company_bookings WHERE strftime('%Y-%m', booking_date) = strftime('%Y-%m', 'now', '-1 month')").get().cnt;
 
     const dailyRegisteredCompanies = db.prepare(`
       SELECT COUNT(*) AS cnt FROM companies
@@ -345,23 +358,17 @@ export async function handleApiRequest(req, res, urlObj) {
       FROM payments
       WHERE status = 'Successful' AND date(paid_at) = date('now', '-1 day')
     `).get().total;
-    const dailyCompaniesGrowthPct = yesterdayRegisteredCompanies > 0
-      ? Number((((dailyRegisteredCompanies - yesterdayRegisteredCompanies) / yesterdayRegisteredCompanies) * 100).toFixed(1))
-      : (dailyRegisteredCompanies > 0 ? 100 : 0);
-    const dailyRevenueGrowthPct = yesterdayRevenue > 0
-      ? Number((((dailyRevenue - yesterdayRevenue) / yesterdayRevenue) * 100).toFixed(1))
-      : (dailyRevenue > 0 ? 100 : 0);
 
     return sendJson(res, 200, {
       cards: {
-        totalCompanies: { value: totalCompanies, growthPct: 12.4 },
-        dailyRegisteredCompanies: { value: dailyRegisteredCompanies, yesterday: yesterdayRegisteredCompanies, growthPct: dailyCompaniesGrowthPct },
-        totalUsers: { value: totalUsers, growthPct: 15.2 },
-        activeSubscriptions: { value: activeSubs, growthPct: 10.8 },
+        totalCompanies: { value: totalCompanies, growthPct: calcPct(thisMonthCompanies, prevMonthCompanies) },
+        dailyRegisteredCompanies: { value: dailyRegisteredCompanies, yesterday: yesterdayRegisteredCompanies, growthPct: calcPct(dailyRegisteredCompanies, yesterdayRegisteredCompanies) },
+        totalUsers: { value: totalUsers, growthPct: calcPct(thisMonthUsers, prevMonthUsers) },
+        activeSubscriptions: { value: activeSubs, growthPct: calcPct(thisMonthActiveSubs, prevMonthActiveSubs) },
         expiredSubscriptions: { value: expiredSubs, expiringSoon },
-        dailyRevenue: { value: dailyRevenue, yesterday: yesterdayRevenue, growthPct: dailyRevenueGrowthPct },
-        monthlyRevenue: { value: monthlyRevenue || totalRevenue, totalRevenue, growthPct: 18.6 },
-        totalBookings: { value: totalBookings, growthPct: 14.3 }
+        dailyRevenue: { value: dailyRevenue, yesterday: yesterdayRevenue, growthPct: calcPct(dailyRevenue, yesterdayRevenue) },
+        monthlyRevenue: { value: monthlyRevenue, totalRevenue, growthPct: calcPct(monthlyRevenue, prevMonthRevenue) },
+        totalBookings: { value: totalBookings, growthPct: calcPct(thisMonthBookings, prevMonthBookings) }
       },
       subscriptionsOverview: {
         total: totalCompanies,

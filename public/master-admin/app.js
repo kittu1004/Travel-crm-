@@ -747,11 +747,13 @@ async function renderPlansView() {
     <div class="toolbar">
       <div>
         <h2 class="card-title">SaaS Subscription Tiers</h2>
-        <div class="card-sub">Synced with Travel CRM Website &amp; Android App (₹99 Monthly / ₹599 6-Months / ₹999 Yearly + Demo1day Free Trial)</div>
+        <div class="card-sub">Create and manage your Travel CRM subscription plans</div>
       </div>
       <button type="button" class="btn-primary" data-action="open-create-plan">+ Create Custom Plan</button>
     </div>
-    <div class="plans-grid">${cards}</div>
+    ${cards
+      ? `<div class="plans-grid">${cards}</div>`
+      : `<div class="card loading-box">No subscription plans saved yet. Click <strong>+ Create Custom Plan</strong> to add your first plan.</div>`}
   `;
 }
 

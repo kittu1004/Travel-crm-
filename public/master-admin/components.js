@@ -70,13 +70,14 @@ export function renderPagination({ page, totalPages, total, pageSize, target }) 
 }
 
 export function renderCompanyGrowthChart(series) {
-  const maxVal = Math.max(10, ...series.map(s => Number(s.count) || 0));
+  const maxVal = Math.max(1, ...series.map(s => Number(s.count) || 0));
   const bars = series.map(s => {
-    const pct = Math.max(10, Math.round((Number(s.count) / maxVal) * 84));
+    const count = Number(s.count) || 0;
+    const pct = count === 0 ? 0 : Math.max(8, Math.round((count / maxVal) * 84));
     return `
       <div class="bar-col">
-        <div class="bar-val">${esc(s.count)}</div>
-        <div class="bar-fill" style="height:${pct}%;"></div>
+        <div class="bar-val">${esc(count)}</div>
+        <div class="bar-fill" style="height:${pct}%;${count === 0 ? 'min-height:2px;opacity:0.25;' : ''}"></div>
       </div>
     `;
   }).join('');
