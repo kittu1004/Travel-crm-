@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.auth.SubscriptionStatus
 import com.example.data.Booking
 import com.example.data.CrmSection
 import com.example.data.Customer
@@ -216,6 +217,11 @@ fun CrmModuleDispatcher(
   onTogglePaymentRecord: (PaymentRecord) -> Unit = {},
   onDeletePaymentRecord: (String) -> Unit = {},
   onDownloadInvoicePdf: (Booking) -> Unit = {},
+  subscriptionStatus: SubscriptionStatus? = null,
+  hasSubscriptionAccess: Boolean = true,
+  subscriptionGateError: String? = null,
+  onRedeemTrialCoupon: (String) -> String? = { null },
+  onActivateSubscriptionPlan: (String) -> Unit = {},
 ) {
   when (section) {
     CrmSection.LEADS -> {
@@ -2513,6 +2519,19 @@ fun CrmModuleDispatcher(
           }
         }
       }
+    }
+
+    CrmSection.SUBSCRIPTION -> {
+      SubscriptionModuleContent(
+        subscriptionStatus = subscriptionStatus,
+        hasActiveAccess = hasSubscriptionAccess,
+        gateErrorMessage = subscriptionGateError,
+        userLabel = userEmail,
+        onBackToDashboard = onBackToDashboard,
+        onRedeemTrialCoupon = onRedeemTrialCoupon,
+        onActivatePlan = onActivateSubscriptionPlan,
+        onSignOut = onSignOut
+      )
     }
 
     CrmSection.DASHBOARD -> Unit

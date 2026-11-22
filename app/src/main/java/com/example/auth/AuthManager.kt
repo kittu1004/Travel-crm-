@@ -1,6 +1,8 @@
 package com.example.auth
 
+import android.app.Activity
 import android.content.Context
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -19,19 +21,19 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -40,8 +42,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -52,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +77,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
 import com.example.ui.theme.CanvasBackground
 import com.example.ui.theme.CardBorder
@@ -80,68 +90,185 @@ import com.example.ui.theme.KpiGreenBg
 import com.example.ui.theme.KpiGreenIcon
 import com.example.ui.theme.KpiRedBg
 import com.example.ui.theme.KpiRedIcon
-import com.example.ui.theme.NewBookingGreen
 import com.example.ui.theme.SidebarActiveBlue
 import com.example.ui.theme.TextPrimaryDark
 import com.example.ui.theme.TextSecondarySlate
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import com.google.firebase.Firebase
+import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 
+/**
+ * 1. Silent Auto-Sign-In on Startup using GetGoogleIdOption (one credential option per request).
+ */
+fun attemptAutoSignIn(
+  context: Context,
+  credentialManager: CredentialManager,
+  onAuthSuccess: () -> Unit,
+  onUnauthenticated: () -> Unit,
+  scope: CoroutineScope,
+) {
+  if (Firebase.auth.currentUser != null) {
+    onAuthSuccess()
+    return
+  }
+  val clientId = try {
+    context.getString(R.string.default_web_client_id)
+  } catch (_: Exception) {
+    onUnauthenticated()
+    return
+  }
+  val googleIdOption = GetGoogleIdOption.Builder()
+    .setFilterByAuthorizedAccounts(true)
+    .setServerClientId(clientId)
+    .setAutoSelectEnabled(true)
+    .build()
+  val request = GetCredentialRequest.Builder()
+    .addCredentialOption(googleIdOption)
+    .build()
+  scope.launch {
+    try {
+      val cred = credentialManager.getCredential(context, request).credential
+      if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+        val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+        Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+        onAuthSuccess()
+      } else {
+        onUnauthenticated()
+      }
+    } catch (_: Exception) {
+      onUnauthenticated()
+    }
+  }
+}
+
+/**
+ * 2. Interactive Google Sign-In using GetSignInWithGoogleOption (one credential option per request).
+ */
+fun onGoogleSignInClicked(
+  context: Context,
+  credentialManager: CredentialManager,
+  onAuthSuccess: () -> Unit,
+  onAuthError: (String) -> Unit,
+  scope: CoroutineScope,
+  onAuthCancelled: () -> Unit = {},
+) {
+  val clientId = try {
+    context.getString(R.string.default_web_client_id)
+  } catch (_: Exception) {
+    onAuthError("Google Sign-In configuration missing: default_web_client_id not found.")
+    return
+  }
+  val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+  val request = GetCredentialRequest.Builder()
+    .addCredentialOption(signInOption)
+    .build()
+  scope.launch {
+    try {
+      val activityContext = context as? Activity ?: context
+      val cred = credentialManager.getCredential(activityContext, request).credential
+      if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+        val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+        Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+        onAuthSuccess()
+      } else {
+        onAuthError("Unexpected credential type returned by Google Sign-In.")
+      }
+    } catch (e: GetCredentialCancellationException) {
+      Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
+      onAuthCancelled()
+    } catch (e: Exception) {
+      Log.e("Auth", "Google Sign-In failed", e)
+      onAuthError(e.localizedMessage ?: "Google Sign-In failed. Please try again.")
+    }
+  }
+}
+
+/**
+ * 3. Unified Sign-Out Flow clearing Credential Manager state, Firebase Auth, and Email session.
+ */
 fun signOut(
   context: Context,
+  scope: CoroutineScope = CoroutineScope(Dispatchers.Main),
   onSignOutComplete: () -> Unit = {},
 ) {
-  MobileAuthStore.logout(context)
-  onSignOutComplete()
+  val credentialManager = CredentialManager.create(context)
+  scope.launch {
+    withContext(NonCancellable) {
+      try {
+        credentialManager.clearCredentialState(ClearCredentialStateRequest())
+      } catch (e: Exception) {
+        Log.w("Auth", "Failed to clear credential state: ${e.message}")
+      } finally {
+        Firebase.auth.signOut()
+        EmailAuthStore.logout(context)
+        MobileAuthStore.logout(context)
+        onSignOutComplete()
+      }
+    }
+  }
 }
 
 @Composable
 fun AuthScreen(
-  onAuthSuccess: () -> Unit = {}
+  onAuthSuccess: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val focusManager = LocalFocusManager.current
+  val scope = rememberCoroutineScope()
+  val credentialManager = remember(context) { CredentialManager.create(context) }
 
-  val hasAccount = remember { MobileAuthStore.hasRegisteredAccount(context) }
+  val hasAccount = remember { EmailAuthStore.hasRegisteredAccount(context) }
   // 0 = Login, 1 = Register
   var selectedTab by remember { mutableIntStateOf(if (hasAccount) 0 else 1) }
 
-  var mobileNumber by remember { mutableStateOf(MobileAuthStore.getLastMobile(context)) }
+  var emailAddress by remember { mutableStateOf(EmailAuthStore.getLastEmail(context)) }
   var password by remember { mutableStateOf("") }
   var confirmPassword by remember { mutableStateOf("") }
   var showPassword by remember { mutableStateOf(false) }
   var showConfirmPassword by remember { mutableStateOf(false) }
 
-  var isLoading by remember { mutableStateOf(false) }
+  var isEmailLoading by remember { mutableStateOf(false) }
+  var isGoogleLoading by remember { mutableStateOf(false) }
   var errorMessage by remember { mutableStateOf<String?>(null) }
   var infoMessage by remember { mutableStateOf<String?>(null) }
   var showForgotPasswordDialog by remember { mutableStateOf(false) }
-  var showWebsiteDownloadCenter by remember { mutableStateOf(false) }
 
-  fun completeMobileAuth(verifiedMobile: String) {
-    MobileAuthStore.markSessionLoggedIn(context, verifiedMobile)
-    isLoading = false
-    onAuthSuccess()
-  }
+  val isBusy = isEmailLoading || isGoogleLoading
 
-  fun submitMobileForm() {
+  fun submitEmailForm() {
     focusManager.clearFocus()
     errorMessage = null
     infoMessage = null
-    isLoading = true
+    isEmailLoading = true
 
     if (selectedTab == 0) {
-      val result = MobileAuthStore.verifyCredentials(context, mobileNumber, password)
-      result.onSuccess { verifiedMobile ->
-        completeMobileAuth(verifiedMobile)
+      val result = EmailAuthStore.verifyCredentials(context, emailAddress, password)
+      result.onSuccess { verifiedEmail ->
+        EmailAuthStore.markSessionLoggedIn(context, verifiedEmail)
+        isEmailLoading = false
+        onAuthSuccess()
       }.onFailure { err ->
-        isLoading = false
-        errorMessage = err.message ?: "Invalid credentials."
+        isEmailLoading = false
+        errorMessage = err.message ?: "Invalid email or password."
       }
     } else {
-      val result = MobileAuthStore.registerAccount(context, mobileNumber, password, confirmPassword)
-      result.onSuccess { registeredMobile ->
-        completeMobileAuth(registeredMobile)
+      val result = EmailAuthStore.registerAccount(context, emailAddress, password, confirmPassword)
+      result.onSuccess { registeredEmail ->
+        EmailAuthStore.markSessionLoggedIn(context, registeredEmail)
+        isEmailLoading = false
+        onAuthSuccess()
       }.onFailure { err ->
-        isLoading = false
+        isEmailLoading = false
         errorMessage = err.message ?: "Registration failed."
       }
     }
@@ -238,7 +365,90 @@ fun AuthScreen(
           .padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
       ) {
-        // Segmented Pill Switcher: Login / Register
+        // 1. Continue with Google Button (Jetpack Credential Manager + Firebase Auth)
+        OutlinedButton(
+          onClick = {
+            focusManager.clearFocus()
+            errorMessage = null
+            infoMessage = null
+            isGoogleLoading = true
+            onGoogleSignInClicked(
+              context = context,
+              credentialManager = credentialManager,
+              onAuthSuccess = {
+                isGoogleLoading = false
+                onAuthSuccess()
+              },
+              onAuthError = { msg ->
+                isGoogleLoading = false
+                errorMessage = msg
+              },
+              scope = scope,
+              onAuthCancelled = {
+                isGoogleLoading = false
+              }
+            )
+          },
+          enabled = !isBusy,
+          shape = RoundedCornerShape(14.dp),
+          border = BorderStroke(1.5.dp, Color(0xFFCBD5E1)),
+          colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = Color.White,
+            contentColor = TextPrimaryDark
+          ),
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .testTag("google_sign_in_button")
+        ) {
+          if (isGoogleLoading) {
+            CircularProgressIndicator(
+              modifier = Modifier.size(22.dp),
+              color = SidebarActiveBlue,
+              strokeWidth = 2.dp
+            )
+          } else {
+            Box(
+              modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF4285F4)),
+              contentAlignment = Alignment.Center
+            ) {
+              Text(
+                text = "G",
+                color = Color.White,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 15.sp
+              )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+              text = stringResource(R.string.continue_with_google),
+              fontSize = 15.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = TextPrimaryDark
+            )
+          }
+        }
+
+        // Divider between Google Sign-In and Email/Password Login
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          HorizontalDivider(modifier = Modifier.weight(1f), color = CardBorder)
+          Text(
+            text = "or continue with email",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TextSecondarySlate
+          )
+          HorizontalDivider(modifier = Modifier.weight(1f), color = CardBorder)
+        }
+
+        // 2. Segmented Pill Switcher: Login / Register
         Row(
           modifier = Modifier
             .fillMaxWidth()
@@ -256,7 +466,7 @@ fun AuthScreen(
                 .weight(1f)
                 .height(44.dp)
                 .clip(RoundedCornerShape(9.dp))
-                .clickable(enabled = !isLoading) {
+                .clickable(enabled = !isBusy) {
                   selectedTab = idx
                   errorMessage = null
                   infoMessage = null
@@ -275,34 +485,26 @@ fun AuthScreen(
           }
         }
 
-        // Mobile Number Input
+        // Email Address Input
         OutlinedTextField(
-          value = mobileNumber,
+          value = emailAddress,
           onValueChange = { raw ->
-            val digitsOnly = raw.filter { it.isDigit() }.take(10)
-            mobileNumber = digitsOnly
+            emailAddress = raw.trim()
             errorMessage = null
           },
-          label = { Text(stringResource(R.string.mobile_number_label)) },
-          placeholder = { Text(stringResource(R.string.mobile_number_placeholder)) },
+          label = { Text(stringResource(R.string.email_address_label)) },
+          placeholder = { Text(stringResource(R.string.email_address_placeholder)) },
           leadingIcon = {
             Icon(
-              imageVector = Icons.Default.Phone,
+              imageVector = Icons.Default.Email,
               contentDescription = null,
               tint = SidebarActiveBlue
             )
           },
-          prefix = {
-            Text(
-              text = "+91 ",
-              fontWeight = FontWeight.Bold,
-              color = TextPrimaryDark
-            )
-          },
           singleLine = true,
-          enabled = !isLoading,
+          enabled = !isBusy,
           keyboardOptions = KeyboardOptions(
-            keyboardType = KeyboardType.Phone,
+            keyboardType = KeyboardType.Email,
             imeAction = ImeAction.Next
           ),
           shape = RoundedCornerShape(12.dp),
@@ -313,7 +515,7 @@ fun AuthScreen(
           ),
           modifier = Modifier
             .fillMaxWidth()
-            .testTag("login_mobile_input")
+            .testTag("login_email_input")
         )
 
         // Password Input
@@ -346,15 +548,15 @@ fun AuthScreen(
           },
           visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
           singleLine = true,
-          enabled = !isLoading,
+          enabled = !isBusy,
           keyboardOptions = KeyboardOptions(
             keyboardType = KeyboardType.Password,
             imeAction = if (selectedTab == 1) ImeAction.Next else ImeAction.Done
           ),
           keyboardActions = KeyboardActions(
             onDone = {
-              if (selectedTab == 0 && !isLoading) {
-                submitMobileForm()
+              if (selectedTab == 0 && !isBusy) {
+                submitEmailForm()
               }
             }
           ),
@@ -400,15 +602,15 @@ fun AuthScreen(
             },
             visualTransformation = if (showConfirmPassword) VisualTransformation.None else PasswordVisualTransformation(),
             singleLine = true,
-            enabled = !isLoading,
+            enabled = !isBusy,
             keyboardOptions = KeyboardOptions(
               keyboardType = KeyboardType.Password,
               imeAction = ImeAction.Done
             ),
             keyboardActions = KeyboardActions(
               onDone = {
-                if (!isLoading) {
-                  submitMobileForm()
+                if (!isBusy) {
+                  submitEmailForm()
                 }
               }
             ),
@@ -429,7 +631,7 @@ fun AuthScreen(
           ) {
             TextButton(
               onClick = { showForgotPasswordDialog = true },
-              enabled = !isLoading,
+              enabled = !isBusy,
               modifier = Modifier.testTag("forgot_password_button")
             ) {
               Text(
@@ -478,21 +680,21 @@ fun AuthScreen(
           }
         }
 
-        // Primary Mobile Login / Register Button (no email/Google prompt)
+        // Primary Email Login / Register Button
         Button(
-          onClick = { submitMobileForm() },
-          enabled = !isLoading,
+          onClick = { submitEmailForm() },
+          enabled = !isBusy,
           modifier = Modifier
             .fillMaxWidth()
             .height(52.dp)
-            .testTag(if (selectedTab == 0) "mobile_login_button" else "mobile_register_button"),
+            .testTag(if (selectedTab == 0) "email_login_button" else "email_register_button"),
           shape = RoundedCornerShape(14.dp),
           colors = ButtonDefaults.buttonColors(
             containerColor = SidebarActiveBlue,
             contentColor = Color.White
           )
         ) {
-          if (isLoading) {
+          if (isEmailLoading) {
             CircularProgressIndicator(
               modifier = Modifier.size(22.dp),
               color = Color.White,
@@ -512,15 +714,15 @@ fun AuthScreen(
 
   if (showForgotPasswordDialog) {
     ResetPasswordDialog(
-      initialMobile = mobileNumber,
+      initialEmail = emailAddress,
       onDismiss = { showForgotPasswordDialog = false },
-      onResetSuccess = { updatedMobile ->
-        mobileNumber = updatedMobile
+      onResetSuccess = { updatedEmail ->
+        emailAddress = updatedEmail
         password = ""
         confirmPassword = ""
         selectedTab = 0
         showForgotPasswordDialog = false
-        infoMessage = "Password updated for +91 $updatedMobile. Please login."
+        infoMessage = "Password updated for $updatedEmail. Please login."
       }
     )
   }
@@ -528,13 +730,13 @@ fun AuthScreen(
 
 @Composable
 private fun ResetPasswordDialog(
-  initialMobile: String,
+  initialEmail: String,
   onDismiss: () -> Unit,
   onResetSuccess: (String) -> Unit,
 ) {
   val context = LocalContext.current
 
-  var resetMobile by remember { mutableStateOf(initialMobile) }
+  var resetEmail by remember { mutableStateOf(initialEmail) }
   var newPassword by remember { mutableStateOf("") }
   var confirmNewPassword by remember { mutableStateOf("") }
   var showPwd by remember { mutableStateOf(false) }
@@ -555,15 +757,14 @@ private fun ResetPasswordDialog(
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
-          value = resetMobile,
+          value = resetEmail,
           onValueChange = { raw ->
-            resetMobile = raw.filter { it.isDigit() }.take(10)
+            resetEmail = raw.trim()
             dialogError = null
           },
-          label = { Text("Registered Mobile Number") },
-          prefix = { Text("+91 ", fontWeight = FontWeight.Bold) },
+          label = { Text("Registered Email Address") },
           singleLine = true,
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
           modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
@@ -572,7 +773,7 @@ private fun ResetPasswordDialog(
             newPassword = it
             dialogError = null
           },
-          label = { Text("New Password") },
+          label = { Text("New Password (min 6 chars)") },
           visualTransformation = if (showPwd) VisualTransformation.None else PasswordVisualTransformation(),
           trailingIcon = {
             IconButton(onClick = { showPwd = !showPwd }) {
@@ -613,7 +814,7 @@ private fun ResetPasswordDialog(
       Button(
         onClick = {
           dialogError = null
-          MobileAuthStore.resetPassword(context, resetMobile, newPassword, confirmNewPassword)
+          EmailAuthStore.resetPassword(context, resetEmail, newPassword, confirmNewPassword)
             .onSuccess { onResetSuccess(it) }
             .onFailure { dialogError = it.message }
         },

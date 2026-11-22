@@ -1,0 +1,1445 @@
+// Master Admin Dashboard — Main Frontend Controller
+// Clean separation of API layer (api.js), UI components (components.js), and modal forms (modals.js).
+
+import { apiRequest, clearSessionTokens, setSessionTokens } from './api.js';
+import {
+  downloadPaymentReceiptPdf,
+  esc,
+  exportReportToPrintPdf,
+  exportTableToExcelCsv,
+  formatInr,
+  formatShortDate,
+  renderCompanyGrowthChart,
+  renderPagination,
+  renderPlanBadge,
+  renderStatusBadge,
+  renderSubscriptionsDonut
+} from './components.js';
+import {
+  buildCompanyFormHtml,
+  buildCreateAdminModalHtml,
+  buildCreateTicketModalHtml,
+  buildCreateUserHtml,
+  buildNotificationModalHtml,
+  buildPlanFormHtml,
+  buildRefundModalHtml,
+  buildRenewSubscriptionHtml,
+  buildUpdateTicketModalHtml,
+  buildUpgradeSubscriptionHtml
+} from './modals.js';
+
+const MENU_ITEMS = [
+  { id: 'dashboard', label: 'Dashboard', icon: '&#127968;' },
+  { id: 'companies', label: 'Companies', icon: '&#127970;' },
+  { id: 'subscriptions', label: 'Subscriptions', icon: '&#128197;' },
+  { id: 'users', label: 'Users', icon: '&#128101;' },
+  { id: 'plans', label: 'Plans & Pricing', icon: '&#128179;' },
+  { id: 'payments', label: 'Payments', icon: '&#128176;' },
+  { id: 'reports', label: 'Reports', icon: '&#128202;' },
+  { id: 'notifications', label: 'Notifications', icon: '&#128276;' },
+  { id: 'tickets', label: 'Support Tickets', icon: '&#127915;' },
+  {
+    id: 'settings',
+    label: 'Settings',
+    icon: '&#9881;',
+    children: [
+      { id: 'settings_platform', label: 'Platform Settings' },
+      { id: 'settings_email_sms', label: 'Email & SMS' },
+      { id: 'settings_pdf_invoice', label: 'PDF & Invoice' },
+      { id: 'settings_backup', label: 'Backup & Maintenance' }
+    ]
+  }
+];
+
+const PAGE_META = {
+  dashboard: ['Master Admin Dashboard', 'Manage companies, subscriptions, users and the entire Travel CRM platform'],
+  companies: ['Companies Management', 'Register, search, edit, and manage travel company tenant accounts'],
+  subscriptions: ['Subscriptions Management', 'Upgrade, renew, cancel plans and trigger expiry alerts'],
+  users: ['Platform Users', 'Manage tenant users isolated by company_id across all travel companies'],
+  plans: ['Plans & Pricing', 'Configure Starter, Standard, Premium, and Free Trial plans'],
+  payments: ['Payments Management', 'Revenue analytics, payment history, refunds, and downloadable receipts'],
+  reports: ['Reports & Analytics', 'Filterable SaaS reports with one-click PDF and Excel (CSV) export'],
+  notifications: ['Notifications Center', 'Dispatch announcements, billing updates, and subscription expiry reminders'],
+  tickets: ['Support Tickets', 'Track and resolve support inquiries from registered travel companies'],
+  settings_platform: ['Platform Settings', 'Core SaaS identity, trial coupon, and currency preferences'],
+  settings_email_sms: ['Email & SMS Settings', 'SMTP relay, SMS provider, and automated expiry alert windows'],
+  settings_pdf_invoice: ['PDF & Invoice Settings', 'Invoice numbering prefix, GST rate, and receipt footer'],
+  settings_backup: ['Backup, Maintenance & Security Logs', 'JSON backups, RBAC admins, audit logs, and login history']
+};
+
+const state = {
+  needsInitialSetup: false,
+  admin: null,
+  activeView: 'dashboard',
+  settingsExpanded: true,
+  cache: {
+    plans: [],
+    companies: [],
+    subscriptions: [],
+    payments: [],
+    tickets: [],
+    companiesList: [],
+    lastReport: null
+  },
+  filters: {
+    companies: { search: '', status: 'ALL', plan: 'ALL', page: 1 },
+    subscriptions: { search: '', status: 'ALL', page: 1 },
+    users: { search: '', companyId: 'ALL', page: 1 },
+    payments: { search: '', status: 'ALL', page: 1 },
+    reports: { type: 'company_registrations', from: '', to: '' },
+    notifications: { search: '', page: 1 },
+    tickets: { search: '', status: 'ALL', page: 1 },
+    audit: { search: '', page: 1 }
+  }
+};
+
+const els = {
+  authShell: document.getElementById('auth-shell'),
+  appShell: document.getElementById('app-shell'),
+  authModeBadge: document.getElementById('auth-mode-badge'),
+  authHeading: document.getElementById('auth-heading'),
+  authSubtitle: document.getElementById('auth-subtitle'),
+  authError: document.getElementById('auth-error'),
+  authInfo: document.getElementById('auth-info'),
+  authForm: document.getElementById('master-auth-form'),
+  setupNameGroup: document.getElementById('setup-name-group'),
+  setupConfirmGroup: document.getElementById('setup-confirm-group'),
+  authName: document.getElementById('auth-name'),
+  authEmail: document.getElementById('auth-email'),
+  authPassword: document.getElementById('auth-password'),
+  authConfirm: document.getElementById('auth-confirm-password'),
+  authSubmitBtn: document.getElementById('auth-submit-btn'),
+  sidebar: document.getElementById('sidebar'),
+  sidebarOverlay: document.getElementById('sidebar-overlay'),
+  sidebarNav: document.getElementById('sidebar-nav'),
+  pageTitle: document.getElementById('page-title'),
+  pageSubtitle: document.getElementById('page-subtitle'),
+  topbarAvatar: document.getElementById('topbar-avatar'),
+  topbarAdminName: document.getElementById('topbar-admin-name'),
+  topbarAdminEmail: document.getElementById('topbar-admin-email'),
+  globalError: document.getElementById('global-error'),
+  moduleRoot: document.getElementById('module-root'),
+  modalBackdrop: document.getElementById('modal-backdrop'),
+  modalTitle: document.getElementById('modal-title'),
+  modalBody: document.getElementById('modal-body'),
+  toastContainer: document.getElementById('toast-container')
+};
+
+function showToast(message, type = 'success') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = message;
+  els.toastContainer.appendChild(el);
+  setTimeout(() => el.remove(), 3400);
+}
+
+function showGlobalError(msg) {
+  if (!msg) {
+    els.globalError.style.display = 'none';
+    els.globalError.textContent = '';
+    return;
+  }
+  els.globalError.textContent = msg;
+  els.globalError.style.display = 'block';
+}
+
+function openModal(title, html) {
+  els.modalTitle.textContent = title;
+  els.modalBody.innerHTML = html;
+  els.modalBackdrop.style.display = 'flex';
+}
+
+function closeModal() {
+  els.modalBackdrop.style.display = 'none';
+  els.modalBody.innerHTML = '';
+}
+
+function setMobileSidebar(open) {
+  els.sidebar.classList.toggle('open', open);
+  els.sidebarOverlay.classList.toggle('open', open);
+}
+
+// ===========================================================================
+// AUTHENTICATION BOOTSTRAP & LOGIN
+// ===========================================================================
+async function initAuthScreen() {
+  els.authError.style.display = 'none';
+  els.authInfo.style.display = 'none';
+  try {
+    const status = await apiRequest('/api/master-admin/auth/status');
+    state.needsInitialSetup = Boolean(status.needsInitialSetup);
+    if (state.needsInitialSetup) {
+      els.authModeBadge.textContent = 'FIRST-RUN SUPER ADMIN SETUP';
+      els.authHeading.textContent = 'Claim Master Admin Account';
+      els.authSubtitle.textContent = 'Create the initial Super Admin account for your Travel CRM SaaS platform. Password is securely hashed with scrypt.';
+      els.setupNameGroup.style.display = 'block';
+      els.setupConfirmGroup.style.display = 'block';
+      els.authName.required = true;
+      els.authConfirm.required = true;
+      els.authSubmitBtn.textContent = 'Create Super Admin & Open Dashboard';
+      els.authInfo.textContent = 'One-time setup: once created, public registration closes automatically.';
+      els.authInfo.style.display = 'block';
+    } else {
+      els.authModeBadge.textContent = 'SECURE SUPER ADMIN PORTAL';
+      els.authHeading.textContent = 'Master Admin Sign In';
+      els.authSubtitle.textContent = 'Sign in with your Master Admin credentials to manage the Travel CRM SaaS platform.';
+      els.setupNameGroup.style.display = 'none';
+      els.setupConfirmGroup.style.display = 'none';
+      els.authName.required = false;
+      els.authConfirm.required = false;
+      els.authSubmitBtn.textContent = 'Sign In to Master Admin';
+    }
+  } catch (err) {
+    els.authError.textContent = err.message || 'Unable to reach Master Admin API server.';
+    els.authError.style.display = 'block';
+  }
+}
+
+els.authForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  els.authError.style.display = 'none';
+  const email = els.authEmail.value.trim();
+  const password = els.authPassword.value;
+
+  if (!email || !password) {
+    els.authError.textContent = 'Email and password are required.';
+    els.authError.style.display = 'block';
+    return;
+  }
+
+  els.authSubmitBtn.disabled = true;
+  try {
+    let result;
+    if (state.needsInitialSetup) {
+      const name = els.authName.value.trim() || 'Super Admin';
+      const confirmPassword = els.authConfirm.value;
+      if (password.length < 8) throw new Error('Password must be at least 8 characters.');
+      if (password !== confirmPassword) throw new Error('Passwords do not match.');
+      result = await apiRequest('/api/master-admin/auth/bootstrap', {
+        method: 'POST',
+        body: { name, email, password, confirmPassword }
+      });
+    } else {
+      result = await apiRequest('/api/master-admin/auth/login', {
+        method: 'POST',
+        body: { email, password }
+      });
+    }
+
+    setSessionTokens(result.token, result.csrfToken);
+    state.admin = result.admin;
+    els.authPassword.value = '';
+    els.authConfirm.value = '';
+    enterAppShell();
+    showToast(`Welcome, ${result.admin.name}!`, 'success');
+  } catch (err) {
+    els.authError.textContent = err.message || 'Authentication failed.';
+    els.authError.style.display = 'block';
+  } finally {
+    els.authSubmitBtn.disabled = false;
+  }
+});
+
+function enterAppShell() {
+  els.authShell.style.display = 'none';
+  els.appShell.style.display = 'flex';
+  els.topbarAdminName.textContent = state.admin?.name || 'Super Admin';
+  els.topbarAdminEmail.textContent = state.admin?.email || '';
+  els.topbarAvatar.textContent = (state.admin?.name || 'S').charAt(0).toUpperCase();
+  renderSidebar();
+  navigateTo('dashboard');
+}
+
+async function handleLogout() {
+  try {
+    await apiRequest('/api/master-admin/auth/logout', { method: 'POST', body: {} });
+  } catch (_) {}
+  clearSessionTokens();
+  state.admin = null;
+  els.appShell.style.display = 'none';
+  els.authShell.style.display = 'flex';
+  await initAuthScreen();
+}
+
+// ===========================================================================
+// SIDEBAR & NAVIGATION
+// ===========================================================================
+function renderSidebar() {
+  const html = MENU_ITEMS.map(item => {
+    if (item.children) {
+      const isChildActive = item.children.some(c => c.id === state.activeView);
+      const subHtml = state.settingsExpanded
+        ? `<div class="nav-submenu">${item.children.map(sub => `
+            <button type="button" class="nav-subitem ${state.activeView === sub.id ? 'active' : ''}" data-nav="${esc(sub.id)}">
+              <span>&#9675;</span><span>${esc(sub.label)}</span>
+            </button>
+          `).join('')}</div>`
+        : '';
+      return `
+        <div>
+          <button type="button" class="nav-item ${isChildActive ? 'active' : ''}" data-toggle-settings="true">
+            <span class="nav-icon">${item.icon}</span>
+            <span>${esc(item.label)}</span>
+            <span class="nav-caret">${state.settingsExpanded ? '&#9652;' : '&#9662;'}</span>
+          </button>
+          ${subHtml}
+        </div>
+      `;
+    }
+    return `
+      <button type="button" class="nav-item ${state.activeView === item.id ? 'active' : ''}" data-nav="${esc(item.id)}">
+        <span class="nav-icon">${item.icon}</span>
+        <span>${esc(item.label)}</span>
+      </button>
+    `;
+  }).join('');
+  els.sidebarNav.innerHTML = html;
+}
+
+async function navigateTo(viewId) {
+  state.activeView = viewId;
+  if (viewId.startsWith('settings_')) state.settingsExpanded = true;
+  const [title, subtitle] = PAGE_META[viewId] || PAGE_META.dashboard;
+  els.pageTitle.textContent = title;
+  els.pageSubtitle.textContent = subtitle;
+  renderSidebar();
+  setMobileSidebar(false);
+  showGlobalError('');
+  await loadActiveModule();
+}
+
+async function loadActiveModule() {
+  els.moduleRoot.innerHTML = '<div class="card loading-box">Loading data from secure API...</div>';
+  try {
+    switch (state.activeView) {
+      case 'dashboard': await renderDashboardView(); break;
+      case 'companies': await renderCompaniesView(); break;
+      case 'subscriptions': await renderSubscriptionsView(); break;
+      case 'users': await renderUsersView(); break;
+      case 'plans': await renderPlansView(); break;
+      case 'payments': await renderPaymentsView(); break;
+      case 'reports': await renderReportsView(); break;
+      case 'notifications': await renderNotificationsView(); break;
+      case 'tickets': await renderTicketsView(); break;
+      case 'settings_platform':
+      case 'settings_email_sms':
+      case 'settings_pdf_invoice':
+      case 'settings_backup':
+        await renderSettingsView(state.activeView);
+        break;
+      default:
+        await renderDashboardView();
+    }
+  } catch (err) {
+    if (err.status === 401) {
+      showToast('Session expired. Please sign in again.', 'error');
+      await handleLogout();
+      return;
+    }
+    showGlobalError(err.message || 'Failed to load view.');
+    els.moduleRoot.innerHTML = `<div class="card loading-box">Unable to load module. <button type="button" class="btn-secondary btn-xs" data-action="reload-view">Retry</button></div>`;
+  }
+}
+
+// ===========================================================================
+// 1. DASHBOARD VIEW
+// ===========================================================================
+async function renderDashboardView() {
+  const data = await apiRequest('/api/master-admin/dashboard');
+  const c = data.cards;
+
+  const recentCompanyRows = data.recentCompanies.map((item, idx) => `
+    <tr>
+      <td>${idx + 1}</td>
+      <td><strong>${esc(item.company_name)}</strong><div style="font-size:11.5px; color:#64748B;">${esc(item.company_code)}</div></td>
+      <td>${renderPlanBadge(item.subscription_plan)}</td>
+      <td>&#128101; ${esc(item.users_count)}</td>
+      <td>${renderStatusBadge(item.account_status)}</td>
+      <td>${esc(formatShortDate(item.created_at))}</td>
+    </tr>
+  `).join('');
+
+  const activityIcons = {
+    Registration: { bg: '#DCFCE7', color: '#16A34A', icon: '&#43;' },
+    Billing: { bg: '#DBEAFE', color: '#2563EB', icon: '&#128179;' },
+    Users: { bg: '#EDE9FE', color: '#7C3AED', icon: '&#128101;' },
+    'Expiry Alert': { bg: '#FFE4E6', color: '#E11D48', icon: '&#9888;' },
+    System: { bg: '#E0F2FE', color: '#0284C7', icon: '&#9881;' }
+  };
+
+  const activitiesHtml = data.recentActivities.map(act => {
+    const sty = activityIcons[act.category] || activityIcons.System;
+    return `
+      <div class="activity-item">
+        <div class="activity-badge" style="background:${sty.bg}; color:${sty.color};">${sty.icon}</div>
+        <div>
+          <div class="activity-title">${esc(act.title)}</div>
+          <div class="activity-time">${esc(formatShortDate(act.created_at))} &bull; ${esc(act.category)}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  els.moduleRoot.innerHTML = `
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-icon-circle purple">&#127970;</div>
+        <div>
+          <div class="kpi-label">Total Registered Companies</div>
+          <div class="kpi-value">${esc(c.totalCompanies.value)}</div>
+          <div class="kpi-growth up">&#8593; +${esc(c.totalCompanies.growthPct)}% this month</div>
+        </div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-icon-circle blue">&#128101;</div>
+        <div>
+          <div class="kpi-label">Total Users</div>
+          <div class="kpi-value">${esc(c.totalUsers.value)}</div>
+          <div class="kpi-growth up">&#8593; +${esc(c.totalUsers.growthPct)}% this month</div>
+        </div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-icon-circle green">&#8377;</div>
+        <div>
+          <div class="kpi-label">Active Subscriptions</div>
+          <div class="kpi-value">${esc(c.activeSubscriptions.value)}</div>
+          <div class="kpi-growth up">&#8593; +${esc(c.activeSubscriptions.growthPct)}% this month</div>
+        </div>
+      </div>
+
+      <div class="kpi-card alert-tint">
+        <div class="kpi-icon-circle rose">&#128197;</div>
+        <div>
+          <div class="kpi-label">Expired Subscriptions</div>
+          <div class="kpi-value">${esc(c.expiredSubscriptions.value)}</div>
+          <div class="kpi-growth warn">${esc(c.expiredSubscriptions.expiringSoon)} expiring in next 7 days</div>
+        </div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-icon-circle amber">&#128176;</div>
+        <div>
+          <div class="kpi-label">Monthly Revenue</div>
+          <div class="kpi-value">${esc(formatInr(c.monthlyRevenue.value))}</div>
+          <div class="kpi-growth up">&#8593; +${esc(c.monthlyRevenue.growthPct)}% this month</div>
+        </div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-icon-circle cyan">&#9992;</div>
+        <div>
+          <div class="kpi-label">Total Bookings (Platform-Wide)</div>
+          <div class="kpi-value">${esc(Number(c.totalBookings.value).toLocaleString('en-IN'))}</div>
+          <div class="kpi-growth up">&#8593; +${esc(c.totalBookings.growthPct)}% this month</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="dashboard-row">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Company Growth</h2>
+            <div class="card-sub">6-month SaaS tenant growth trajectory</div>
+          </div>
+          <span class="pill blue">Scalable to 500+ Tenants</span>
+        </div>
+        ${renderCompanyGrowthChart(data.companyGrowth)}
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Subscriptions Overview</h2>
+            <div class="card-sub">Active, expired &amp; trial distribution</div>
+          </div>
+        </div>
+        ${renderSubscriptionsDonut(data.subscriptionsOverview)}
+      </div>
+    </section>
+
+    <section class="dashboard-row">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Recent Companies</h2>
+          <button type="button" class="link-btn" data-nav="companies">View All &rarr;</button>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr><th>#</th><th>Company Name</th><th>Plan</th><th>Users</th><th>Status</th><th>Joined On</th></tr>
+            </thead>
+            <tbody>${recentCompanyRows || '<tr><td colspan="6">No companies yet.</td></tr>'}</tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Recent Activities</h2>
+          <button type="button" class="link-btn" data-nav="notifications">View All &rarr;</button>
+        </div>
+        <div class="activity-list">${activitiesHtml || '<div class="card-sub">No recent activities.</div>'}</div>
+      </div>
+    </section>
+  `;
+}
+
+// ===========================================================================
+// 2. COMPANIES VIEW (ALL 10 REQUIRED FIELDS)
+// ===========================================================================
+async function renderCompaniesView() {
+  const f = state.filters.companies;
+  const [data, plansRes] = await Promise.all([
+    apiRequest('/api/master-admin/companies', { query: { page: f.page, pageSize: 8, search: f.search, status: f.status, plan: f.plan } }),
+    state.cache.plans.length ? Promise.resolve({ items: state.cache.plans }) : apiRequest('/api/master-admin/plans')
+  ]);
+  state.cache.companies = data.items;
+  state.cache.plans = plansRes.items || [];
+
+  const rows = data.items.map(c => `
+    <tr>
+      <td><strong>${esc(c.company_code)}</strong></td>
+      <td>
+        <strong>${esc(c.company_name)}</strong>
+        <div style="font-size:12px; color:#64748B;">${esc(c.address || '—')}</div>
+      </td>
+      <td>${esc(c.owner_name)}</td>
+      <td>
+        <div>${esc(c.mobile_number)}</div>
+        <div style="font-size:12px; color:#64748B;">${esc(c.email_address)}</div>
+      </td>
+      <td>${renderPlanBadge(c.subscription_plan)}</td>
+      <td>${esc(formatShortDate(c.subscription_start_date))}</td>
+      <td>${esc(formatShortDate(c.subscription_expiry_date))}</td>
+      <td>${renderStatusBadge(c.account_status)}</td>
+      <td>
+        <div class="action-group">
+          <button type="button" class="btn-secondary btn-xs" data-action="edit-company" data-id="${esc(c.id)}">Edit</button>
+          <button type="button" class="btn-danger btn-xs" data-action="delete-company" data-id="${esc(c.id)}">Delete</button>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+
+  els.moduleRoot.innerHTML = `
+    <div class="card">
+      <div class="toolbar">
+        <div class="toolbar-filters">
+          <input type="search" class="search-input" id="companies-search" placeholder="Search ID, company, owner, mobile or email..." value="${esc(f.search)}" />
+          <select class="filter-select" id="companies-status-filter">
+            <option value="ALL" ${f.status === 'ALL' ? 'selected' : ''}>All Statuses</option>
+            <option value="Active" ${f.status === 'Active' ? 'selected' : ''}>Active</option>
+            <option value="Trial" ${f.status === 'Trial' ? 'selected' : ''}>Trial</option>
+            <option value="Expired" ${f.status === 'Expired' ? 'selected' : ''}>Expired</option>
+            <option value="Suspended" ${f.status === 'Suspended' ? 'selected' : ''}>Suspended</option>
+          </select>
+          <select class="filter-select" id="companies-plan-filter">
+            <option value="ALL" ${f.plan === 'ALL' ? 'selected' : ''}>All Plans</option>
+            <option value="Free Trial" ${f.plan === 'Free Trial' ? 'selected' : ''}>Free Trial</option>
+            <option value="Starter Plan" ${f.plan === 'Starter Plan' ? 'selected' : ''}>Starter Plan</option>
+            <option value="Standard Plan" ${f.plan === 'Standard Plan' ? 'selected' : ''}>Standard Plan</option>
+            <option value="Premium Plan" ${f.plan === 'Premium Plan' ? 'selected' : ''}>Premium Plan</option>
+          </select>
+        </div>
+        <button type="button" class="btn-primary" data-action="open-create-company">+ Add Company</button>
+      </div>
+
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Company ID</th>
+              <th>Company &amp; Address</th>
+              <th>Owner Name</th>
+              <th>Mobile &amp; Email</th>
+              <th>Subscription Plan</th>
+              <th>Start Date</th>
+              <th>Expiry Date</th>
+              <th>Account Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>${rows || '<tr><td colspan="9">No companies match your filters.</td></tr>'}</tbody>
+        </table>
+      </div>
+      ${renderPagination({ page: data.page, totalPages: data.totalPages, total: data.total, pageSize: data.pageSize, target: 'companies' })}
+    </div>
+  `;
+}
+
+// ===========================================================================
+// 3. SUBSCRIPTIONS MANAGEMENT VIEW
+// ===========================================================================
+async function renderSubscriptionsView() {
+  const f = state.filters.subscriptions;
+  const [data, plansRes] = await Promise.all([
+    apiRequest('/api/master-admin/subscriptions', { query: { page: f.page, pageSize: 8, search: f.search, status: f.status } }),
+    state.cache.plans.length ? Promise.resolve({ items: state.cache.plans }) : apiRequest('/api/master-admin/plans')
+  ]);
+  state.cache.subscriptions = data.items;
+  state.cache.plans = plansRes.items || [];
+
+  const rows = data.items.map(s => `
+    <tr>
+      <td><strong>${esc(s.company_name)}</strong><div style="font-size:12px; color:#64748B;">${esc(s.company_code)} &bull; ${esc(s.email_address)}</div></td>
+      <td>${renderPlanBadge(s.plan_name)}</td>
+      <td>${esc(s.billing_cycle)}${s.coupon_code ? ` <span class="pill slate">${esc(s.coupon_code)}</span>` : ''}</td>
+      <td><strong>${esc(formatInr(s.amount_inr))}</strong></td>
+      <td>${esc(formatShortDate(s.start_date))}</td>
+      <td>${esc(formatShortDate(s.expiry_date))}</td>
+      <td>${renderStatusBadge(s.status)}</td>
+      <td>
+        <div class="action-group">
+          <button type="button" class="btn-primary btn-xs" data-action="open-upgrade-sub" data-id="${esc(s.id)}">Upgrade</button>
+          <button type="button" class="btn-success btn-xs" data-action="open-renew-sub" data-id="${esc(s.id)}">Renew</button>
+          <button type="button" class="btn-secondary btn-xs" data-action="notify-expiry-sub" data-id="${esc(s.id)}">Expiry Alert</button>
+          ${s.status !== 'Cancelled' ? `<button type="button" class="btn-danger btn-xs" data-action="cancel-sub" data-id="${esc(s.id)}">Cancel</button>` : ''}
+        </div>
+      </td>
+    </tr>
+  `).join('');
+
+  els.moduleRoot.innerHTML = `
+    <div class="card">
+      <div class="toolbar">
+        <div class="toolbar-filters">
+          <input type="search" class="search-input" id="subs-search" placeholder="Search company or plan..." value="${esc(f.search)}" />
+          <select class="filter-select" id="subs-status-filter">
+            <option value="ALL" ${f.status === 'ALL' ? 'selected' : ''}>All Subscriptions</option>
+            <option value="Active" ${f.status === 'Active' ? 'selected' : ''}>Active</option>
+            <option value="Trial" ${f.status === 'Trial' ? 'selected' : ''}>Free Trial</option>
+            <option value="EXPIRING_SOON" ${f.status === 'EXPIRING_SOON' ? 'selected' : ''}>Expiring in 7 Days</option>
+            <option value="Expired" ${f.status === 'Expired' ? 'selected' : ''}>Expired</option>
+            <option value="Cancelled" ${f.status === 'Cancelled' ? 'selected' : ''}>Cancelled</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Company</th>
+              <th>Plan</th>
+              <th>Billing Cycle</th>
+              <th>Amount</th>
+              <th>Start Date</th>
+              <th>Expiry Date</th>
+              <th>Status</th>
+              <th>Subscription Controls</th>
+            </tr>
+          </thead>
+          <tbody>${rows || '<tr><td colspan="8">No subscriptions found.</td></tr>'}</tbody>
+        </table>
+      </div>
+      ${renderPagination({ page: data.page, totalPages: data.totalPages, total: data.total, pageSize: data.pageSize, target: 'subscriptions' })}
+    </div>
+  `;
+}
+
+// ===========================================================================
+// 4. USERS VIEW
+// ===========================================================================
+async function renderUsersView() {
+  const f = state.filters.users;
+  const data = await apiRequest('/api/master-admin/users', { query: { page: f.page, pageSize: 8, search: f.search, companyId: f.companyId } });
+  state.cache.companiesList = data.companiesList || [];
+
+  const companyOptions = `<option value="ALL">All Companies</option>` +
+    state.cache.companiesList.map(c => `<option value="${esc(c.id)}" ${String(f.companyId) === String(c.id) ? 'selected' : ''}>${esc(c.company_name)}</option>`).join('');
+
+  const rows = data.items.map(u => `
+    <tr>
+      <td><strong>${esc(u.name)}</strong><div style="font-size:12px; color:#64748B;">${esc(u.email)}</div></td>
+      <td><strong>${esc(u.company_name)}</strong><div style="font-size:12px; color:#64748B;">${esc(u.company_code)}</div></td>
+      <td>${esc(u.mobile_number)}</td>
+      <td><span class="pill blue">${esc(u.role)}</span></td>
+      <td>${renderStatusBadge(u.status)}</td>
+      <td>${esc(formatShortDate(u.created_at))}</td>
+      <td>
+        <div class="action-group">
+          <button type="button" class="btn-secondary btn-xs" data-action="toggle-user-status" data-id="${esc(u.id)}" data-next-status="${u.status === 'Active' ? 'Inactive' : 'Active'}">
+            ${u.status === 'Active' ? 'Deactivate' : 'Activate'}
+          </button>
+          <button type="button" class="btn-danger btn-xs" data-action="delete-user" data-id="${esc(u.id)}">Delete</button>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+
+  els.moduleRoot.innerHTML = `
+    <div class="card">
+      <div class="toolbar">
+        <div class="toolbar-filters">
+          <input type="search" class="search-input" id="users-search" placeholder="Search user name, email, phone or company..." value="${esc(f.search)}" />
+          <select class="filter-select" id="users-company-filter">${companyOptions}</select>
+        </div>
+        <button type="button" class="btn-primary" data-action="open-create-user">+ Add Tenant User</button>
+      </div>
+
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr><th>User</th><th>Company (Tenant Scope)</th><th>Mobile</th><th>Role</th><th>Status</th><th>Joined</th><th>Action</th></tr>
+          </thead>
+          <tbody>${rows || '<tr><td colspan="7">No users matched your filter.</td></tr>'}</tbody>
+        </table>
+      </div>
+      ${renderPagination({ page: data.page, totalPages: data.totalPages, total: data.total, pageSize: data.pageSize, target: 'users' })}
+    </div>
+  `;
+}
+
+// ===========================================================================
+// 5. PLANS & PRICING VIEW
+// ===========================================================================
+async function renderPlansView() {
+  const data = await apiRequest('/api/master-admin/plans');
+  state.cache.plans = data.items || [];
+
+  const cards = state.cache.plans.map(p => `
+    <div class="plan-card ${p.name.includes('Standard') ? 'highlight' : ''}">
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          ${renderPlanBadge(p.name)}
+          <span class="pill ${p.is_active ? 'green' : 'slate'}">${p.is_active ? 'Active' : 'Archived'}</span>
+        </div>
+        <div class="plan-price">${p.price_monthly > 0 ? esc(formatInr(p.price_monthly)) + '<span style="font-size:13px; color:#64748B;">/mo</span>' : 'Free'}</div>
+        <div style="font-size:12.5px; color:#64748B;">
+          6 Months: <strong>${esc(formatInr(p.price_six_months))}</strong> &bull; Yearly: <strong>${esc(formatInr(p.price_yearly))}</strong>
+        </div>
+        <div style="margin-top:8px; font-size:12.5px; font-weight:700; color:#334155;">
+          Up to ${esc(p.max_users)} Users &bull; ${esc(p.max_vehicles)} Vehicles
+        </div>
+        <ul class="plan-features">
+          ${(p.features || []).map(ft => `<li>&#10003; ${esc(ft)}</li>`).join('')}
+        </ul>
+      </div>
+      <button type="button" class="btn-secondary full-width" data-action="edit-plan" data-id="${esc(p.id)}">Edit Plan Pricing</button>
+    </div>
+  `).join('');
+
+  els.moduleRoot.innerHTML = `
+    <div class="toolbar">
+      <div>
+        <h2 class="card-title">SaaS Subscription Tiers</h2>
+        <div class="card-sub">Synced with Travel CRM Website &amp; Android App (₹99 Monthly / ₹599 6-Months / ₹999 Yearly + Demo1day Free Trial)</div>
+      </div>
+      <button type="button" class="btn-primary" data-action="open-create-plan">+ Create Custom Plan</button>
+    </div>
+    <div class="plans-grid">${cards}</div>
+  `;
+}
+
+// ===========================================================================
+// 6. PAYMENTS MANAGEMENT VIEW
+// ===========================================================================
+async function renderPaymentsView() {
+  const f = state.filters.payments;
+  const data = await apiRequest('/api/master-admin/payments', { query: { page: f.page, pageSize: 8, search: f.search, status: f.status } });
+  state.cache.payments = data.items || [];
+  const s = data.summary;
+
+  const rows = state.cache.payments.map(p => `
+    <tr>
+      <td><strong>${esc(p.receipt_number)}</strong><div style="font-size:11.5px; color:#64748B;">Ref: ${esc(p.transaction_ref || '—')}</div></td>
+      <td><strong>${esc(p.company_name)}</strong><div style="font-size:12px; color:#64748B;">${esc(p.company_code)}</div></td>
+      <td>${renderPlanBadge(p.plan_name)}</td>
+      <td>
+        <strong>${esc(formatInr(p.amount_inr))}</strong>
+        ${Number(p.refund_amount) > 0 ? `<div style="font-size:11.5px; color:#E11D48;">Refunded: ${esc(formatInr(p.refund_amount))}</div>` : ''}
+      </td>
+      <td>${esc(p.payment_method)}</td>
+      <td>${esc(formatShortDate(p.paid_at))}</td>
+      <td>${renderStatusBadge(p.status)}</td>
+      <td>
+        <div class="action-group">
+          <button type="button" class="btn-secondary btn-xs" data-action="download-receipt" data-id="${esc(p.id)}">Receipt PDF</button>
+          ${p.status === 'Successful' ? `<button type="button" class="btn-danger btn-xs" data-action="open-refund" data-id="${esc(p.id)}">Refund</button>` : ''}
+        </div>
+      </td>
+    </tr>
+  `).join('');
+
+  els.moduleRoot.innerHTML = `
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-icon-circle green">&#8377;</div>
+        <div><div class="kpi-label">Total Revenue</div><div class="kpi-value">${esc(formatInr(s.totalRevenue))}</div></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon-circle blue">&#128200;</div>
+        <div><div class="kpi-label">Monthly Revenue</div><div class="kpi-value">${esc(formatInr(s.monthlyRevenue))}</div></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon-circle cyan">&#10004;</div>
+        <div><div class="kpi-label">Successful Payments</div><div class="kpi-value">${esc(s.successfulCount)}</div></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon-circle rose">&#10006;</div>
+        <div><div class="kpi-label">Failed Payments</div><div class="kpi-value">${esc(s.failedCount)}</div></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon-circle amber">&#9203;</div>
+        <div><div class="kpi-label">Pending Payments</div><div class="kpi-value">${esc(s.pendingCount)}</div></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon-circle purple">&#8634;</div>
+        <div><div class="kpi-label">Total Refunded</div><div class="kpi-value">${esc(formatInr(s.refundedTotal))}</div></div>
+      </div>
+    </section>
+
+    <div class="card">
+      <div class="toolbar">
+        <div class="toolbar-filters">
+          <input type="search" class="search-input" id="payments-search" placeholder="Search receipt #, ref, company or plan..." value="${esc(f.search)}" />
+          <select class="filter-select" id="payments-status-filter">
+            <option value="ALL" ${f.status === 'ALL' ? 'selected' : ''}>All Payment Statuses</option>
+            <option value="Successful" ${f.status === 'Successful' ? 'selected' : ''}>Successful</option>
+            <option value="Pending" ${f.status === 'Pending' ? 'selected' : ''}>Pending</option>
+            <option value="Failed" ${f.status === 'Failed' ? 'selected' : ''}>Failed</option>
+            <option value="Refunded" ${f.status === 'Refunded' ? 'selected' : ''}>Refunded</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr><th>Receipt &amp; Ref</th><th>Company</th><th>Plan</th><th>Amount</th><th>Method</th><th>Date</th><th>Status</th><th>Actions</th></tr>
+          </thead>
+          <tbody>${rows || '<tr><td colspan="8">No payment transactions found.</td></tr>'}</tbody>
+        </table>
+      </div>
+      ${renderPagination({ page: data.page, totalPages: data.totalPages, total: data.total, pageSize: data.pageSize, target: 'payments' })}
+    </div>
+  `;
+}
+
+// ===========================================================================
+// 7. REPORTS VIEW (6 REPORTS + DATE FILTERS + PDF/EXCEL EXPORT)
+// ===========================================================================
+const REPORT_TABS = [
+  { id: 'company_registrations', label: 'Company Registrations' },
+  { id: 'active_companies', label: 'Active Companies' },
+  { id: 'monthly_revenue', label: 'Monthly Revenue' },
+  { id: 'subscription_renewals', label: 'Subscription Renewals' },
+  { id: 'user_growth', label: 'User Growth' },
+  { id: 'booking_statistics', label: 'Booking Statistics' }
+];
+
+async function renderReportsView() {
+  const f = state.filters.reports;
+  const data = await apiRequest('/api/master-admin/reports', { query: { type: f.type, from: f.from, to: f.to } });
+  state.cache.lastReport = data;
+
+  const tabsHtml = REPORT_TABS.map(t => `
+    <button type="button" class="report-tab-btn ${f.type === t.id ? 'active' : ''}" data-report-type="${esc(t.id)}">${esc(t.label)}</button>
+  `).join('');
+
+  const headHtml = data.columns.map(col => `<th>${esc(col)}</th>`).join('');
+  const bodyHtml = data.rows.map(row => `<tr>${row.map(cell => `<td>${esc(cell)}</td>`).join('')}</tr>`).join('');
+
+  els.moduleRoot.innerHTML = `
+    <div class="card">
+      <div class="report-tabs">${tabsHtml}</div>
+      <div class="toolbar">
+        <div class="toolbar-filters">
+          <label style="font-size:12.5px; font-weight:700;">From <input type="date" id="report-from" class="date-input" value="${esc(f.from)}" /></label>
+          <label style="font-size:12.5px; font-weight:700;">To <input type="date" id="report-to" class="date-input" value="${esc(f.to)}" /></label>
+          <button type="button" class="btn-secondary" data-action="apply-report-dates">Apply Date Filter</button>
+          <button type="button" class="btn-ghost-sm" data-action="clear-report-dates">Reset</button>
+        </div>
+        <div class="action-group">
+          <button type="button" class="btn-success" data-action="export-report-excel">&#128196; Export Excel (CSV)</button>
+          <button type="button" class="btn-primary" data-action="export-report-pdf">&#128424; Export PDF</button>
+        </div>
+      </div>
+
+      <div class="card-header" style="margin-bottom:10px;">
+        <h3 class="card-title">${esc(data.title)}</h3>
+        <span class="pill blue">${esc(data.rows.length)} Records</span>
+      </div>
+
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr>${headHtml}</tr></thead>
+          <tbody>${bodyHtml || `<tr><td colspan="${data.columns.length}">No records match selected date range.</td></tr>`}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+// ===========================================================================
+// 8. NOTIFICATIONS VIEW
+// ===========================================================================
+async function renderNotificationsView() {
+  const f = state.filters.notifications;
+  const data = await apiRequest('/api/master-admin/notifications', { query: { page: f.page, pageSize: 8, search: f.search } });
+  state.cache.companiesList = data.companiesList || [];
+
+  const rows = data.items.map(n => `
+    <tr>
+      <td><strong>${esc(n.title)}</strong><div style="font-size:12.5px; color:#64748B;">${esc(n.message)}</div></td>
+      <td>${esc(n.company_name || 'All Companies (Broadcast)')}</td>
+      <td><span class="pill blue">${esc(n.category)}</span></td>
+      <td>${esc(n.channel)}</td>
+      <td>${renderStatusBadge(n.status)}</td>
+      <td>${esc(formatShortDate(n.created_at))}</td>
+      <td>
+        <button type="button" class="btn-danger btn-xs" data-action="delete-notif" data-id="${esc(n.id)}">Delete</button>
+      </td>
+    </tr>
+  `).join('');
+
+  els.moduleRoot.innerHTML = `
+    <div class="card">
+      <div class="toolbar">
+        <div class="toolbar-filters">
+          <input type="search" class="search-input" id="notif-search" placeholder="Search notification title, message or category..." value="${esc(f.search)}" />
+        </div>
+        <button type="button" class="btn-primary" data-action="open-create-notif">+ Send Notification</button>
+      </div>
+
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr><th>Notification</th><th>Recipient</th><th>Category</th><th>Channel</th><th>Status</th><th>Sent On</th><th>Action</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="7">No notifications logged yet.</td></tr>'}</tbody>
+        </table>
+      </div>
+      ${renderPagination({ page: data.page, totalPages: data.totalPages, total: data.total, pageSize: data.pageSize, target: 'notifications' })}
+    </div>
+  `;
+}
+
+// ===========================================================================
+// 9. SUPPORT TICKETS VIEW
+// ===========================================================================
+async function renderTicketsView() {
+  const f = state.filters.tickets;
+  const data = await apiRequest('/api/master-admin/tickets', { query: { page: f.page, pageSize: 8, search: f.search, status: f.status } });
+  state.cache.tickets = data.items || [];
+  state.cache.companiesList = data.companiesList || [];
+
+  const rows = state.cache.tickets.map(t => `
+    <tr>
+      <td><strong>${esc(t.ticket_number)}</strong></td>
+      <td><strong>${esc(t.company_name)}</strong><div style="font-size:12px; color:#64748B;">${esc(t.requester_email)}</div></td>
+      <td><strong>${esc(t.subject)}</strong><div style="font-size:12px; color:#64748B;">${esc(t.resolution_notes || t.description || '')}</div></td>
+      <td><span class="pill ${t.priority === 'Urgent' || t.priority === 'High' ? 'red' : 'amber'}">${esc(t.priority)}</span></td>
+      <td>${renderStatusBadge(t.status)}</td>
+      <td>${esc(t.assigned_to)}</td>
+      <td><button type="button" class="btn-secondary btn-xs" data-action="open-update-ticket" data-id="${esc(t.id)}">Manage</button></td>
+    </tr>
+  `).join('');
+
+  els.moduleRoot.innerHTML = `
+    <div class="card">
+      <div class="toolbar">
+        <div class="toolbar-filters">
+          <input type="search" class="search-input" id="tickets-search" placeholder="Search ticket #, subject, company or email..." value="${esc(f.search)}" />
+          <select class="filter-select" id="tickets-status-filter">
+            <option value="ALL" ${f.status === 'ALL' ? 'selected' : ''}>All Statuses</option>
+            <option value="Open" ${f.status === 'Open' ? 'selected' : ''}>Open</option>
+            <option value="In Progress" ${f.status === 'In Progress' ? 'selected' : ''}>In Progress</option>
+            <option value="Resolved" ${f.status === 'Resolved' ? 'selected' : ''}>Resolved</option>
+            <option value="Closed" ${f.status === 'Closed' ? 'selected' : ''}>Closed</option>
+          </select>
+        </div>
+        <button type="button" class="btn-primary" data-action="open-create-ticket">+ New Ticket</button>
+      </div>
+
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr><th>Ticket #</th><th>Company &amp; Requester</th><th>Subject &amp; Notes</th><th>Priority</th><th>Status</th><th>Assigned To</th><th>Action</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="7">No support tickets matched.</td></tr>'}</tbody>
+        </table>
+      </div>
+      ${renderPagination({ page: data.page, totalPages: data.totalPages, total: data.total, pageSize: data.pageSize, target: 'tickets' })}
+    </div>
+  `;
+}
+
+// ===========================================================================
+// 10. SETTINGS & SECURITY SUB-VIEWS
+// ===========================================================================
+async function renderSettingsView(subView) {
+  const { settings, admins } = await apiRequest('/api/master-admin/settings');
+
+  if (subView === 'settings_platform') {
+    els.moduleRoot.innerHTML = `
+      <div class="card" style="max-width:740px;">
+        <h2 class="card-title" style="margin-bottom:14px;">Platform Configuration</h2>
+        <form id="settings-form">
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="s-name">Platform Name</label>
+              <input id="s-name" name="platform_name" value="${esc(settings.platform_name || 'Travel CRM SaaS')}" required />
+            </div>
+            <div class="form-field">
+              <label for="s-email">Support Email</label>
+              <input id="s-email" name="support_email" type="email" value="${esc(settings.support_email || '')}" required />
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="s-trial-days">Default Trial Duration (Days)</label>
+              <input id="s-trial-days" name="default_trial_days" type="number" min="1" value="${esc(settings.default_trial_days || '1')}" />
+            </div>
+            <div class="form-field">
+              <label for="s-coupon">Default Free Trial Coupon Code</label>
+              <input id="s-coupon" name="default_trial_coupon" value="${esc(settings.default_trial_coupon || 'Demo1day')}" />
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="s-currency">Currency Symbol</label>
+            <input id="s-currency" name="currency_symbol" value="${esc(settings.currency_symbol || '₹')}" maxlength="6" />
+          </div>
+          <button type="submit" class="btn-primary">Save Platform Settings</button>
+        </form>
+      </div>
+    `;
+    return;
+  }
+
+  if (subView === 'settings_email_sms') {
+    els.moduleRoot.innerHTML = `
+      <div class="card" style="max-width:740px;">
+        <h2 class="card-title" style="margin-bottom:14px;">Email &amp; SMS Gateway Settings</h2>
+        <form id="settings-form">
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="s-smtp-host">SMTP Host</label>
+              <input id="s-smtp-host" name="smtp_host" value="${esc(settings.smtp_host || '')}" />
+            </div>
+            <div class="form-field">
+              <label for="s-smtp-from">From Email Address</label>
+              <input id="s-smtp-from" name="smtp_from" type="email" value="${esc(settings.smtp_from || '')}" />
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="s-sms">SMS Provider</label>
+              <input id="s-sms" name="sms_provider" value="${esc(settings.sms_provider || 'MSG91')}" />
+            </div>
+            <div class="form-field">
+              <label for="s-expiry">Expiry Alert Lead Time (Days Before Expiry)</label>
+              <input id="s-expiry" name="expiry_alert_days" type="number" min="1" value="${esc(settings.expiry_alert_days || '7')}" />
+            </div>
+          </div>
+          <button type="submit" class="btn-primary">Save Email &amp; SMS Settings</button>
+        </form>
+      </div>
+    `;
+    return;
+  }
+
+  if (subView === 'settings_pdf_invoice') {
+    els.moduleRoot.innerHTML = `
+      <div class="card" style="max-width:740px;">
+        <h2 class="card-title" style="margin-bottom:14px;">PDF &amp; Invoice Settings</h2>
+        <form id="settings-form">
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="s-prefix">Invoice Number Prefix</label>
+              <input id="s-prefix" name="invoice_prefix" value="${esc(settings.invoice_prefix || 'SAAS-INV-2026')}" />
+            </div>
+            <div class="form-field">
+              <label for="s-gst">Default GST (%)</label>
+              <input id="s-gst" name="default_gst_percent" type="number" min="0" max="28" value="${esc(settings.default_gst_percent || '18')}" />
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="s-footer">Receipt &amp; Invoice Footer</label>
+            <textarea id="s-footer" name="invoice_footer">${esc(settings.invoice_footer || '')}</textarea>
+          </div>
+          <button type="submit" class="btn-primary">Save Invoice Settings</button>
+        </form>
+      </div>
+    `;
+    return;
+  }
+
+  // settings_backup: Backup & Maintenance + Admin RBAC + Audit Logs + Login History
+  const af = state.filters.audit;
+  const logsData = await apiRequest('/api/master-admin/security-logs', { query: { page: af.page, pageSize: 8, search: af.search } });
+
+  const adminRows = admins.map(a => `
+    <tr>
+      <td><strong>${esc(a.name)}</strong></td>
+      <td>${esc(a.email)}</td>
+      <td><span class="pill purple">${esc(a.role)}</span></td>
+      <td>${renderStatusBadge(a.status)}</td>
+      <td>${esc(formatShortDate(a.last_login_at))}</td>
+    </tr>
+  `).join('');
+
+  const auditRows = logsData.auditLogs.map(l => `
+    <tr>
+      <td><span class="pill blue">${esc(l.action)}</span></td>
+      <td>${esc(l.actor_email || l.actor_type)}</td>
+      <td>${esc(l.resource_type)} ${l.resource_id ? '#' + esc(l.resource_id) : ''}</td>
+      <td>${esc(l.details)}</td>
+      <td>${esc(l.ip_address)}</td>
+      <td>${esc(formatShortDate(l.created_at))}</td>
+    </tr>
+  `).join('');
+
+  const loginRows = logsData.loginHistory.map(h => `
+    <tr>
+      <td><span class="pill slate">${esc(h.actor_type)}</span></td>
+      <td>${esc(h.email)}</td>
+      <td>${renderStatusBadge(h.status)}</td>
+      <td>${esc(h.failure_reason || '—')}</td>
+      <td>${esc(h.ip_address)}</td>
+      <td>${esc(formatShortDate(h.created_at))}</td>
+    </tr>
+  `).join('');
+
+  els.moduleRoot.innerHTML = `
+    <section class="dashboard-row">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Backup &amp; Maintenance</h2>
+            <div class="card-sub">Export database snapshot &amp; configure maintenance schedule</div>
+          </div>
+          <button type="button" class="btn-success btn-xs" data-action="download-backup">&#11015; Download JSON Backup</button>
+        </div>
+        <form id="settings-form">
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="s-maint">Maintenance Mode</label>
+              <select id="s-maint" name="maintenance_mode">
+                <option value="Off" ${settings.maintenance_mode === 'Off' ? 'selected' : ''}>Off (Live Production)</option>
+                <option value="On" ${settings.maintenance_mode === 'On' ? 'selected' : ''}>On (Maintenance Banner)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="s-bkp">Automated Backup Schedule</label>
+              <input id="s-bkp" name="auto_backup_schedule" value="${esc(settings.auto_backup_schedule || 'Daily 02:00 IST')}" />
+            </div>
+          </div>
+          <button type="submit" class="btn-primary">Update Maintenance Policy</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Master Admin RBAC Accounts</h2>
+            <div class="card-sub">Role-based access control (isolated from tenant users)</div>
+          </div>
+          <button type="button" class="btn-primary btn-xs" data-action="open-create-admin">+ Add Admin</button>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last Login</th></tr></thead>
+            <tbody>${adminRows || '<tr><td colspan="5">No DB admins yet (using env secret).</td></tr>'}</tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <div class="card" style="margin-bottom:18px;">
+      <div class="toolbar">
+        <h2 class="card-title">Security Audit Logs</h2>
+        <input type="search" class="search-input" id="audit-search" placeholder="Search audit action, actor or details..." value="${esc(af.search)}" />
+      </div>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr><th>Action</th><th>Actor</th><th>Resource</th><th>Details</th><th>IP</th><th>Date</th></tr></thead>
+          <tbody>${auditRows || '<tr><td colspan="6">No audit events recorded yet.</td></tr>'}</tbody>
+        </table>
+      </div>
+      ${renderPagination({ page: logsData.page, totalPages: logsData.totalPages, total: logsData.totalAudit, pageSize: logsData.pageSize, target: 'audit' })}
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Login History (Master Admins &amp; Tenants)</h2>
+        <span class="pill green">Tenant company_id Isolation Enforced</span>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr><th>Actor Type</th><th>Email</th><th>Status</th><th>Reason</th><th>IP</th><th>Timestamp</th></tr></thead>
+          <tbody>${loginRows || '<tr><td colspan="6">No login records yet.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+// ===========================================================================
+// GLOBAL DELEGATED EVENT LISTENERS (ZERO INLINE ONCLICK)
+// ===========================================================================
+document.getElementById('mobile-menu-btn').addEventListener('click', () => setMobileSidebar(true));
+document.getElementById('close-sidebar-btn').addEventListener('click', () => setMobileSidebar(false));
+els.sidebarOverlay.addEventListener('click', () => setMobileSidebar(false));
+document.getElementById('logout-btn').addEventListener('click', handleLogout);
+document.getElementById('topbar-notif-btn').addEventListener('click', () => navigateTo('notifications'));
+document.getElementById('modal-close-btn').addEventListener('click', closeModal);
+els.modalBackdrop.addEventListener('click', (e) => {
+  if (e.target === els.modalBackdrop) closeModal();
+});
+
+els.sidebarNav.addEventListener('click', (e) => {
+  const toggleBtn = e.target.closest('[data-toggle-settings]');
+  if (toggleBtn) {
+    state.settingsExpanded = !state.settingsExpanded;
+    renderSidebar();
+    return;
+  }
+  const navBtn = e.target.closest('[data-nav]');
+  if (navBtn) navigateTo(navBtn.dataset.nav);
+});
+
+els.moduleRoot.addEventListener('click', async (e) => {
+  const navBtn = e.target.closest('[data-nav]');
+  if (navBtn) {
+    navigateTo(navBtn.dataset.nav);
+    return;
+  }
+
+  const pageBtn = e.target.closest('[data-page-target]');
+  if (pageBtn && !pageBtn.disabled) {
+    const target = pageBtn.dataset.pageTarget;
+    const nextPage = Math.max(1, Number(pageBtn.dataset.page) || 1);
+    if (state.filters[target]) {
+      state.filters[target].page = nextPage;
+      await loadActiveModule();
+    }
+    return;
+  }
+
+  const reportTabBtn = e.target.closest('[data-report-type]');
+  if (reportTabBtn) {
+    state.filters.reports.type = reportTabBtn.dataset.reportType;
+    await renderReportsView();
+    return;
+  }
+
+  const actionBtn = e.target.closest('[data-action]');
+  if (!actionBtn) return;
+  const action = actionBtn.dataset.action;
+  const id = Number(actionBtn.dataset.id);
+
+  try {
+    if (action === 'reload-view') {
+      await loadActiveModule();
+    } else if (action === 'open-create-company') {
+      openModal('Register New Travel Company', buildCompanyFormHtml(null, state.cache.plans));
+    } else if (action === 'edit-company') {
+      const comp = state.cache.companies.find(c => Number(c.id) === id);
+      if (comp) openModal(`Edit ${comp.company_name}`, buildCompanyFormHtml(comp, state.cache.plans));
+    } else if (action === 'delete-company') {
+      if (!window.confirm('Delete this company and its associated tenant records?')) return;
+      await apiRequest(`/api/master-admin/companies/${id}`, { method: 'DELETE' });
+      showToast('Company deleted.', 'success');
+      await renderCompaniesView();
+    } else if (action === 'open-upgrade-sub') {
+      const sub = state.cache.subscriptions.find(s => Number(s.id) === id);
+      if (sub) openModal('Upgrade Subscription', buildUpgradeSubscriptionHtml(sub, state.cache.plans));
+    } else if (action === 'open-renew-sub') {
+      const sub = state.cache.subscriptions.find(s => Number(s.id) === id);
+      if (sub) openModal('Renew Subscription', buildRenewSubscriptionHtml(sub));
+    } else if (action === 'cancel-sub') {
+      if (!window.confirm('Cancel this company subscription immediately?')) return;
+      await apiRequest(`/api/master-admin/subscriptions/${id}/cancel`, { method: 'POST', body: {} });
+      showToast('Subscription cancelled.', 'success');
+      await renderSubscriptionsView();
+    } else if (action === 'notify-expiry-sub') {
+      await apiRequest(`/api/master-admin/subscriptions/${id}/notify-expiry`, { method: 'POST', body: {} });
+      showToast('Subscription expiry alert sent and logged.', 'success');
+    } else if (action === 'open-create-user') {
+      openModal('Add Tenant User', buildCreateUserHtml(state.cache.companiesList));
+    } else if (action === 'toggle-user-status') {
+      const nextStatus = actionBtn.dataset.nextStatus;
+      await apiRequest(`/api/master-admin/users/${id}/status`, { method: 'PATCH', body: { status: nextStatus } });
+      showToast(`User marked as ${nextStatus}.`, 'success');
+      await renderUsersView();
+    } else if (action === 'delete-user') {
+      if (!window.confirm('Delete this user account permanently?')) return;
+      await apiRequest(`/api/master-admin/users/${id}`, { method: 'DELETE' });
+      showToast('User deleted.', 'success');
+      await renderUsersView();
+    } else if (action === 'open-create-plan') {
+      openModal('Create Subscription Plan', buildPlanFormHtml(null));
+    } else if (action === 'edit-plan') {
+      const plan = state.cache.plans.find(p => Number(p.id) === id);
+      if (plan) openModal(`Edit ${plan.name}`, buildPlanFormHtml(plan));
+    } else if (action === 'download-receipt') {
+      const pay = state.cache.payments.find(p => Number(p.id) === id);
+      if (pay) downloadPaymentReceiptPdf(pay);
+    } else if (action === 'open-refund') {
+      const pay = state.cache.payments.find(p => Number(p.id) === id);
+      if (pay) openModal('Refund Payment', buildRefundModalHtml(pay));
+    } else if (action === 'apply-report-dates') {
+      state.filters.reports.from = document.getElementById('report-from')?.value || '';
+      state.filters.reports.to = document.getElementById('report-to')?.value || '';
+      await renderReportsView();
+    } else if (action === 'clear-report-dates') {
+      state.filters.reports.from = '';
+      state.filters.reports.to = '';
+      await renderReportsView();
+    } else if (action === 'export-report-excel') {
+      const rep = state.cache.lastReport;
+      if (rep) exportTableToExcelCsv(`${state.filters.reports.type}_report.csv`, rep.columns, rep.rows);
+    } else if (action === 'export-report-pdf') {
+      const rep = state.cache.lastReport;
+      const range = (state.filters.reports.from || state.filters.reports.to)
+        ? `Range: ${state.filters.reports.from || 'Start'} to ${state.filters.reports.to || 'Today'}`
+        : 'All Dates';
+      if (rep) exportReportToPrintPdf(rep.title, rep.columns, rep.rows, range);
+    } else if (action === 'open-create-notif') {
+      openModal('Send Notification', buildNotificationModalHtml(state.cache.companiesList));
+    } else if (action === 'delete-notif') {
+      if (!window.confirm('Delete this notification?')) return;
+      await apiRequest(`/api/master-admin/notifications/${id}`, { method: 'DELETE' });
+      showToast('Notification deleted.', 'success');
+      await renderNotificationsView();
+    } else if (action === 'open-create-ticket') {
+      openModal('Create Support Ticket', buildCreateTicketModalHtml(state.cache.companiesList));
+    } else if (action === 'open-update-ticket') {
+      const tkt = state.cache.tickets.find(t => Number(t.id) === id);
+      if (tkt) openModal(`Manage Ticket ${tkt.ticket_number}`, buildUpdateTicketModalHtml(tkt));
+    } else if (action === 'open-create-admin') {
+      openModal('Add Master Admin (RBAC)', buildCreateAdminModalHtml());
+    } else if (action === 'download-backup') {
+      const snapshot = await apiRequest('/api/master-admin/backup');
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `travel_crm_saas_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      showToast('Database backup downloaded.', 'success');
+    }
+  } catch (err) {
+    showToast(err.message || 'Action failed.', 'error');
+  }
+});
+
+// Delegated Search & Filter Changes
+let searchTimer = null;
+els.moduleRoot.addEventListener('input', (e) => {
+  const id = e.target.id;
+  const searchMap = {
+    'companies-search': 'companies',
+    'subs-search': 'subscriptions',
+    'users-search': 'users',
+    'payments-search': 'payments',
+    'notif-search': 'notifications',
+    'tickets-search': 'tickets',
+    'audit-search': 'audit'
+  };
+  const key = searchMap[id];
+  if (!key) return;
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    state.filters[key].search = e.target.value.trim();
+    state.filters[key].page = 1;
+    loadActiveModule();
+  }, 300);
+});
+
+els.moduleRoot.addEventListener('change', (e) => {
+  const id = e.target.id;
+  if (id === 'companies-status-filter') { state.filters.companies.status = e.target.value; state.filters.companies.page = 1; loadActiveModule(); }
+  else if (id === 'companies-plan-filter') { state.filters.companies.plan = e.target.value; state.filters.companies.page = 1; loadActiveModule(); }
+  else if (id === 'subs-status-filter') { state.filters.subscriptions.status = e.target.value; state.filters.subscriptions.page = 1; loadActiveModule(); }
+  else if (id === 'users-company-filter') { state.filters.users.companyId = e.target.value; state.filters.users.page = 1; loadActiveModule(); }
+  else if (id === 'payments-status-filter') { state.filters.payments.status = e.target.value; state.filters.payments.page = 1; loadActiveModule(); }
+  else if (id === 'tickets-status-filter') { state.filters.tickets.status = e.target.value; state.filters.tickets.page = 1; loadActiveModule(); }
+});
+
+// Delegated Settings Form Submission
+els.moduleRoot.addEventListener('submit', async (e) => {
+  if (e.target.id !== 'settings-form') return;
+  e.preventDefault();
+  const payload = Object.fromEntries(new FormData(e.target).entries());
+  try {
+    await apiRequest('/api/master-admin/settings', { method: 'PUT', body: payload });
+    showToast('Settings saved successfully.', 'success');
+  } catch (err) {
+    showToast(err.message || 'Could not save settings.', 'error');
+  }
+});
+
+// Delegated Modal Clicks & Form Submissions
+els.modalBody.addEventListener('click', (e) => {
+  if (e.target.closest('[data-action="close-modal"]')) closeModal();
+});
+
+els.modalBody.addEventListener('submit', async (e) => {
+  const form = e.target.closest('#modal-form');
+  if (!form) return;
+  e.preventDefault();
+  const errBox = document.getElementById('modal-form-error');
+  if (errBox) errBox.style.display = 'none';
+
+  const type = form.dataset.formType;
+  const id = Number(form.dataset.id);
+  const raw = Object.fromEntries(new FormData(form).entries());
+
+  try {
+    if (type === 'create-company') {
+      await apiRequest('/api/master-admin/companies', { method: 'POST', body: raw });
+      showToast('Company registered successfully.', 'success');
+    } else if (type === 'edit-company') {
+      await apiRequest(`/api/master-admin/companies/${id}`, { method: 'PUT', body: raw });
+      showToast('Company updated successfully.', 'success');
+    } else if (type === 'upgrade-sub') {
+      await apiRequest(`/api/master-admin/subscriptions/${id}/upgrade`, { method: 'POST', body: raw });
+      showToast('Subscription upgraded and invoice generated.', 'success');
+    } else if (type === 'renew-sub') {
+      await apiRequest(`/api/master-admin/subscriptions/${id}/renew`, { method: 'POST', body: { days: Number(raw.days) } });
+      showToast('Subscription renewed successfully.', 'success');
+    } else if (type === 'create-user') {
+      await apiRequest('/api/master-admin/users', { method: 'POST', body: raw });
+      showToast('Tenant user created.', 'success');
+    } else if (type === 'create-plan') {
+      raw.features = String(raw.features || '').split('\n').map(s => s.trim()).filter(Boolean);
+      await apiRequest('/api/master-admin/plans', { method: 'POST', body: raw });
+      showToast('Subscription plan created.', 'success');
+    } else if (type === 'edit-plan') {
+      raw.features = String(raw.features || '').split('\n').map(s => s.trim()).filter(Boolean);
+      await apiRequest(`/api/master-admin/plans/${id}`, { method: 'PUT', body: raw });
+      showToast('Plan pricing updated.', 'success');
+    } else if (type === 'refund-payment') {
+      await apiRequest(`/api/master-admin/payments/${id}/refund`, { method: 'POST', body: raw });
+      showToast('Refund processed and logged.', 'success');
+    } else if (type === 'create-notification') {
+      await apiRequest('/api/master-admin/notifications', { method: 'POST', body: raw });
+      showToast('Notification dispatched.', 'success');
+    } else if (type === 'create-ticket') {
+      await apiRequest('/api/master-admin/tickets', { method: 'POST', body: raw });
+      showToast('Support ticket created.', 'success');
+    } else if (type === 'update-ticket') {
+      await apiRequest(`/api/master-admin/tickets/${id}`, { method: 'PATCH', body: raw });
+      showToast('Support ticket updated.', 'success');
+    } else if (type === 'create-admin') {
+      await apiRequest('/api/master-admin/admins', { method: 'POST', body: raw });
+      showToast('Master Admin account created.', 'success');
+    }
+    closeModal();
+    await loadActiveModule();
+  } catch (err) {
+    if (errBox) {
+      errBox.textContent = err.message || 'Validation or server error.';
+      errBox.style.display = 'block';
+    } else {
+      showToast(err.message || 'Request failed.', 'error');
+    }
+  }
+});
+
+// Boot
+initAuthScreen();

@@ -2244,12 +2244,209 @@ body.desktop-webpage-mode .step-card-body {
   }
 }
 
+/* ==========================================================================
+   SUBSCRIPTION PLANS & 1-DAY FREE TRIAL COUPON GATE
+   ========================================================================== */
+.sub-status-banner {
+  border-radius: 16px;
+  padding: 18px 20px;
+  margin-bottom: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.sub-status-banner.active {
+  background: linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%);
+  border: 1.5px solid #34D399;
+  color: #065F46;
+}
+.sub-status-banner.locked {
+  background: linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%);
+  border: 1.5px solid #F59E0B;
+  color: #92400E;
+}
+.sub-coupon-card {
+  background: #FFFFFF;
+  border: 1.5px solid #93C5FD;
+  border-radius: 18px;
+  padding: 20px;
+  margin-bottom: 20px;
+  box-shadow: 0 8px 22px rgba(10, 50, 140, 0.08);
+}
+.sub-coupon-row {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.sub-coupon-row .input-box {
+  flex: 1 1 240px;
+}
+.sub-plans-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  margin-bottom: 20px;
+}
+.sub-plan-card {
+  background: #FFFFFF;
+  border: 1.5px solid #D5E1F7;
+  border-radius: 18px;
+  padding: 22px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: 0 8px 20px rgba(10, 50, 140, 0.06);
+  position: relative;
+}
+.sub-plan-card.popular {
+  border: 2px solid #7C3AED;
+  box-shadow: 0 12px 28px rgba(124, 58, 237, 0.14);
+}
+.sub-plan-card.best-value {
+  border: 2px solid #059669;
+  box-shadow: 0 12px 28px rgba(5, 150, 105, 0.14);
+}
+.sub-plan-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: #FFFFFF;
+  text-transform: uppercase;
+}
+.sub-plan-price {
+  font-size: 34px;
+  font-weight: 800 !important;
+  margin: 10px 0 4px;
+  line-height: 1.1;
+}
+.sub-plan-cycle {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+}
+.sub-plan-features {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+.sub-plan-features li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.sub-gate-alert {
+  background: #FEF2F2;
+  border: 1px solid #FCA5A5;
+  color: #B91C1C;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 16px;
+}
+.sub-success-alert {
+  background: #ECFDF5;
+  border: 1px solid #6EE7B7;
+  color: #047857;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 16px;
+}
+@media (max-width: 980px) {
+  .sub-plans-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Google Sign-In & Auth Divider */
+.google-signin-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 13px 16px;
+  border-radius: 14px;
+  border: 1.5px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #0F172A;
+  font-size: 14.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  margin-bottom: 14px;
+}
+.google-signin-btn:hover {
+  background: #F8FAFC;
+  border-color: #94A3B8;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 16px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #DCE7F9;
+}
+.google-acct-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #D5E1F7;
+  background: #F8FBFF;
+  cursor: pointer;
+  text-align: left;
+  margin-bottom: 8px;
+}
+.google-acct-option:hover {
+  background: #EEF4FF;
+  border-color: #93C5FD;
+}
+.google-acct-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #4285F4;
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 15px;
+  flex-shrink: 0;
+}
 
 </style>
 </head>
 <body>
   <!-- ====================================================================
-       1. MOBILE NUMBER + PASSWORD AUTHENTICATION VIEW (NO EMAIL LOGIN)
+       1. GOOGLE ACCOUNT OR EMAIL + PASSWORD AUTHENTICATION VIEW
        ==================================================================== -->
   <div id="auth-view" class="auth-wrapper">
     <div class="auth-wave-header">
@@ -2258,6 +2455,18 @@ body.desktop-webpage-mode .step-card-body {
     </div>
 
     <div class="auth-card">
+      <button type="button" id="google-signin-btn" class="google-signin-btn" onclick="openGoogleSignInFlow()">
+        <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
+          <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+          <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+          <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+          <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+        </svg>
+        <span>Continue with Google</span>
+      </button>
+
+      <div class="auth-divider">or continue with email</div>
+
       <div class="segmented-tabs">
         <button id="tab-login" class="segmented-tab-btn active" onclick="switchAuthTab('login')">Login</button>
         <button id="tab-register" class="segmented-tab-btn" onclick="switchAuthTab('register')">Register</button>
@@ -2267,11 +2476,10 @@ body.desktop-webpage-mode .step-card-body {
 
       <form id="auth-form" autocomplete="off" onsubmit="handleAuthSubmit(event)">
         <div class="field-group">
-          <label class="field-label">Mobile Number</label>
+          <label class="field-label">Email Address</label>
           <div class="input-box">
-            <span class="input-icon">&#128222;</span>
-            <span class="input-prefix">+91</span>
-            <input type="tel" id="auth-mobile" maxlength="10" autocomplete="off" placeholder="Enter 10-digit mobile number" required />
+            <span class="input-icon">&#9993;</span>
+            <input type="email" id="auth-email" autocomplete="email" placeholder="name@company.com" required />
           </div>
         </div>
 
@@ -2279,7 +2487,7 @@ body.desktop-webpage-mode .step-card-body {
           <label class="field-label">Password</label>
           <div class="input-box">
             <span class="input-icon">&#128274;</span>
-            <input type="password" id="auth-password" autocomplete="new-password" placeholder="Enter password" required />
+            <input type="password" id="auth-password" autocomplete="current-password" placeholder="Enter password (min 6 chars)" required />
           </div>
         </div>
 
@@ -2355,8 +2563,9 @@ body.desktop-webpage-mode .step-card-body {
    ========================================================================== */
 
 const STORAGE_KEYS = {
-  ACCOUNTS: 'fleetcrm_mobile_accounts',
-  SESSION: 'fleetcrm_active_mobile_session',
+  ACCOUNTS: 'fleetcrm_email_accounts',
+  GOOGLE_ACCOUNTS: 'fleetcrm_google_accounts',
+  SESSION: 'fleetcrm_active_account_session',
   DATA_PREFIX: 'fleetcrm_user_data_'
 };
 
@@ -2373,7 +2582,61 @@ const SECTIONS = [
   { id: 'CUSTOMERS_ACCOUNTS', title: 'Customer Data', icon: '&#128101;', tint: '#38BDF8' },
   { id: 'USER_ROLES', title: 'User Accounts & Roles', icon: '&#128272;', tint: '#C4B5FD' },
   { id: 'REPORTS_EXPORT', title: 'Reports & Export', icon: '&#128202;', tint: '#4ADE80' },
+  { id: 'SUBSCRIPTION', title: 'Subscription', icon: '&#11088;', tint: '#F59E0B' },
   { id: 'SYSTEM_SETTINGS', title: 'System Settings', icon: '&#9881;', tint: '#E2E8F0' }
+];
+
+const TRIAL_COUPON_CODE = 'Demo1day';
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const SUBSCRIPTION_PLANS = [
+  {
+    id: 'MONTHLY_99',
+    name: 'Monthly Plan',
+    priceInr: 99,
+    durationDays: 30,
+    cycleLabel: '/ month (30 days)',
+    badge: '',
+    cardClass: '',
+    accent: '#006CFF',
+    tagline: 'Flexible monthly access for growing travel agencies.',
+    features: [
+      'Unlimited Bookings, Leads & Tax Invoices',
+      'Fleet Maintenance, Drivers & Trip Expenses',
+      'Payments Ledger, GST Reports & PDF Exports'
+    ]
+  },
+  {
+    id: 'SIX_MONTHS_599',
+    name: '6 Months Plan',
+    priceInr: 599,
+    durationDays: 180,
+    cycleLabel: '/ 6 months (180 days)',
+    badge: 'POPULAR',
+    cardClass: 'popular',
+    accent: '#7C3AED',
+    tagline: 'Uninterrupted half-yearly SaaS fleet operations.',
+    features: [
+      'All Monthly Plan SaaS Modules Included',
+      'Complete Customer Accounts & Payment Tracking',
+      'GST Filing Statements & Unlimited Downloads'
+    ]
+  },
+  {
+    id: 'YEARLY_999',
+    name: '1 Year Plan',
+    priceInr: 999,
+    durationDays: 365,
+    cycleLabel: '/ year (365 days)',
+    badge: 'BEST VALUE',
+    cardClass: 'best-value',
+    accent: '#059669',
+    tagline: 'Maximum savings for full-year fleet & travel CRM.',
+    features: [
+      'Full-Year Access to All FleetCRM SaaS Tools',
+      'Save ₹189 compared to Monthly billing',
+      'Unlimited Invoices, GST Slabs, Profit & Loss Reports'
+    ]
+  }
 ];
 
 const INFLOW_CATEGORIES = [
@@ -2396,7 +2659,9 @@ const GST_SLABS = [
 
 let state = {
   authMode: 'login',
+  activeEmail: '',
   activeMobile: '',
+  authProvider: 'email',
   selectedSection: 'DASHBOARD',
   selectedInflowCategory: 'All Inflows',
   selectedVehicleTab: 0, // 0 = Vehicles & Documents, 1 = Vehicle Maintenance
@@ -2417,6 +2682,9 @@ let state = {
   leads: [],
   customers: [],
   payments: [],
+  subscription: null,
+  subscriptionError: '',
+  subscriptionSuccess: '',
   settings: {
     agencyName: '',
     agencyGstin: '',
@@ -3143,8 +3411,43 @@ function renderGstSelectTabsHtml(currentRate, onSelectFnName) {
 }
 
 /* ==========================================================================
-   MOBILE NUMBER + PASSWORD AUTHENTICATION (NO EMAIL LOGIN)
+   GOOGLE ACCOUNT & EMAIL + PASSWORD AUTHENTICATION
    ========================================================================== */
+function normalizeEmail(raw) {
+  return String(raw || '').trim().toLowerCase();
+}
+
+function isValidEmail(raw) {
+  const email = normalizeEmail(raw);
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 150;
+}
+
+function generateWebSalt() {
+  const bytes = new Uint8Array(16);
+  if (window.crypto && window.crypto.getRandomValues) {
+    window.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function hashWebPassword(salt, password) {
+  const text = `${salt}:${password}`;
+  if (window.crypto && window.crypto.subtle) {
+    const encoded = new TextEncoder().encode(text);
+    const buf = await window.crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  // Fallback deterministic hash when subtle crypto is unavailable on non-HTTPS localhost
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
 function getAccounts() {
   try {
     return JSON.parse(localStorage.getItem(STORAGE_KEYS.ACCOUNTS) || '{}');
@@ -3155,6 +3458,20 @@ function getAccounts() {
 
 function saveAccounts(accounts) {
   localStorage.setItem(STORAGE_KEYS.ACCOUNTS, JSON.stringify(accounts));
+}
+
+function getGoogleAccounts() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEYS.GOOGLE_ACCOUNTS) || '[]');
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveGoogleAccount(email, displayName) {
+  const list = getGoogleAccounts().filter(a => a.email !== email);
+  list.unshift({ email, displayName: displayName || email.split('@')[0] });
+  localStorage.setItem(STORAGE_KEYS.GOOGLE_ACCOUNTS, JSON.stringify(list.slice(0, 6)));
 }
 
 function switchAuthTab(mode) {
@@ -3179,17 +3496,17 @@ function hideAuthAlert() {
   if (el) el.style.display = 'none';
 }
 
-function handleAuthSubmit(e) {
+async function handleAuthSubmit(e) {
   e.preventDefault();
-  const mobile = normalizeMobile(document.getElementById('auth-mobile').value);
+  const email = normalizeEmail(document.getElementById('auth-email').value);
   const password = document.getElementById('auth-password').value;
   const confirmPassword = document.getElementById('auth-confirm-password').value;
 
-  if (mobile.length !== 10) {
-    return showAuthAlert('Enter a valid 10-digit mobile number.');
+  if (!isValidEmail(email)) {
+    return showAuthAlert('Enter a valid email address.');
   }
-  if (password.length < 4) {
-    return showAuthAlert('Password must be at least 4 characters.');
+  if (password.length < 6) {
+    return showAuthAlert('Password must be at least 6 characters.');
   }
 
   const accounts = getAccounts();
@@ -3197,43 +3514,158 @@ function handleAuthSubmit(e) {
     if (password !== confirmPassword) {
       return showAuthAlert('Passwords do not match.');
     }
-    accounts[mobile] = { password };
+    if (accounts[email]) {
+      return showAuthAlert('An account with this email already exists. Tap Login instead.');
+    }
+    const salt = generateWebSalt();
+    const hash = await hashWebPassword(salt, password);
+    accounts[email] = { salt, hash, provider: 'email' };
     saveAccounts(accounts);
-    completeMobileLogin(mobile);
+    completeAccountLogin(email, 'email');
   } else {
-    if (!accounts[mobile]) {
-      return showAuthAlert('Mobile number not registered. Tap Register to create login.');
+    const entry = accounts[email];
+    if (!entry) {
+      return showAuthAlert('Email not registered. Tap Register to create an account.');
     }
-    if (accounts[mobile].password !== password) {
-      return showAuthAlert('Incorrect mobile number or password.');
+    const actualHash = await hashWebPassword(entry.salt || '', password);
+    if (!entry.hash || actualHash !== entry.hash) {
+      return showAuthAlert('Incorrect email or password.');
     }
-    completeMobileLogin(mobile);
+    completeAccountLogin(email, 'email');
   }
 }
 
-function completeMobileLogin(mobile) {
-  state.activeMobile = mobile;
-  localStorage.setItem(STORAGE_KEYS.SESSION, mobile);
-  loadUserData(mobile);
+function selectSavedGoogleAccount(idx) {
+  const list = getGoogleAccounts();
+  const acct = list[idx];
+  if (acct && acct.email) {
+    completeGoogleAccountLogin(acct.email, acct.displayName || '');
+  }
+}
+
+function openGoogleSignInFlow() {
+  hideAuthAlert();
+  const savedGoogle = getGoogleAccounts();
+  const savedListHtml = savedGoogle.length > 0
+    ? `
+      <div style="margin-bottom:14px;">
+        <div class="field-label" style="margin-bottom:8px;">Choose a Google Account</div>
+        ${savedGoogle.map((a, idx) => `
+          <button type="button" class="google-acct-option" onclick="selectSavedGoogleAccount(${idx})">
+            <div class="google-acct-avatar">${escapeHtml((a.displayName || a.email || 'G')[0].toUpperCase())}</div>
+            <div>
+              <div style="font-size:14px; font-weight:800; color:var(--text-primary);">${escapeHtml(a.displayName)}</div>
+              <div style="font-size:12px; color:var(--text-secondary);">${escapeHtml(a.email)}</div>
+            </div>
+          </button>
+        `).join('')}
+      </div>
+      <div class="auth-divider">or sign in with another Google account</div>
+    `
+    : '';
+
+  openModal(`
+    <div class="modal-wave-header">
+      <div>
+        <div class="modal-badge-pill">GOOGLE ACCOUNT SIGN-IN</div>
+        <div class="modal-title">Sign in with Google</div>
+      </div>
+      <button class="back-white-btn" onclick="closeModal()">&#10005;</button>
+    </div>
+    <form onsubmit="submitGoogleAccountModal(event)" autocomplete="off">
+      <div class="modal-body-scroll">
+        <div class="step-card">
+          <div class="step-card-body">
+            ${savedListHtml}
+            <div class="field-group">
+              <label class="field-label">Google Email Address</label>
+              <div class="input-box">
+                <span class="input-icon">&#9993;</span>
+                <input type="email" id="google-signin-email" placeholder="yourname@gmail.com" required />
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Account Name (Optional)</label>
+              <div class="input-box">
+                <input type="text" id="google-signin-name" placeholder="Your Full Name" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer-bar">
+        <button type="submit" class="btn-save-green">Continue with Google</button>
+        <button type="button" class="btn-cancel-outline" onclick="closeModal()">Cancel</button>
+      </div>
+    </form>
+  `);
+}
+
+function submitGoogleAccountModal(e) {
+  e.preventDefault();
+  const email = normalizeEmail(document.getElementById('google-signin-email').value);
+  const name = (document.getElementById('google-signin-name').value || '').trim();
+  if (!isValidEmail(email)) {
+    alert('Enter a valid Google email address.');
+    return;
+  }
+  completeGoogleAccountLogin(email, name);
+}
+
+function completeGoogleAccountLogin(email, displayName) {
+  const cleanEmail = normalizeEmail(email);
+  saveGoogleAccount(cleanEmail, displayName || cleanEmail.split('@')[0]);
+  closeModal();
+  completeAccountLogin(cleanEmail, 'google');
+}
+
+function completeAccountLogin(email, provider = 'email') {
+  const cleanEmail = normalizeEmail(email);
+  state.activeEmail = cleanEmail;
+  state.activeMobile = cleanEmail;
+  state.authProvider = provider || 'email';
+  localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({ email: cleanEmail, provider: state.authProvider }));
+  loadUserData(cleanEmail);
+  state.subscriptionError = '';
+  state.subscriptionSuccess = '';
+  if (!hasActiveSubscriptionAccess()) {
+    state.selectedSection = 'SUBSCRIPTION';
+  } else if (state.selectedSection === 'SUBSCRIPTION') {
+    state.selectedSection = 'DASHBOARD';
+  }
   document.getElementById('auth-view').style.display = 'none';
   document.getElementById('app-view').style.display = 'flex';
   renderApp();
 }
 
-function signOutMobile() {
+function completeMobileLogin(identifier) {
+  completeAccountLogin(identifier, 'email');
+}
+
+function signOutAccount() {
   localStorage.removeItem(STORAGE_KEYS.SESSION);
+  state.activeEmail = '';
   state.activeMobile = '';
+  state.authProvider = 'email';
+  state.subscription = null;
+  state.subscriptionError = '';
+  state.subscriptionSuccess = '';
   document.getElementById('app-view').style.display = 'none';
   document.getElementById('auth-view').style.display = 'flex';
-  document.getElementById('auth-password').value = '';
+  const pwdEl = document.getElementById('auth-password');
+  if (pwdEl) pwdEl.value = '';
+}
+
+function signOutMobile() {
+  signOutAccount();
 }
 
 function openResetPasswordModal() {
-  const currentMobile = document.getElementById('auth-mobile').value || '';
+  const currentEmail = document.getElementById('auth-email')?.value || '';
   openModal(`
     <div class="modal-wave-header">
       <div>
-        <div class="modal-badge-pill">MOBILE PASSWORD RESET</div>
+        <div class="modal-badge-pill">EMAIL PASSWORD RESET</div>
         <div class="modal-title">Reset Password</div>
       </div>
       <button class="back-white-btn" onclick="closeModal()">&#10005;</button>
@@ -3243,14 +3675,14 @@ function openResetPasswordModal() {
         <div class="step-card">
           <div class="step-card-body">
             <div class="field-group">
-              <label class="field-label">Registered 10-Digit Mobile Number</label>
+              <label class="field-label">Registered Email Address</label>
               <div class="input-box">
-                <span class="input-prefix">+91</span>
-                <input type="tel" id="reset-mobile" maxlength="10" value="${currentMobile}" required />
+                <span class="input-icon">&#9993;</span>
+                <input type="email" id="reset-email" value="${escapeHtml(currentEmail)}" placeholder="name@company.com" required />
               </div>
             </div>
             <div class="field-group">
-              <label class="field-label">New Password</label>
+              <label class="field-label">New Password (min 6 chars)</label>
               <div class="input-box">
                 <input type="password" id="reset-new-pwd" placeholder="Enter new password" required />
               </div>
@@ -3272,34 +3704,36 @@ function openResetPasswordModal() {
   `);
 }
 
-function submitPasswordReset(e) {
+async function submitPasswordReset(e) {
   e.preventDefault();
-  const mobile = normalizeMobile(document.getElementById('reset-mobile').value);
+  const email = normalizeEmail(document.getElementById('reset-email').value);
   const newPwd = document.getElementById('reset-new-pwd').value;
   const confirmPwd = document.getElementById('reset-confirm-pwd').value;
   const accounts = getAccounts();
-  if (mobile.length !== 10 || !accounts[mobile]) {
-    alert('Mobile number is not registered.');
+  if (!isValidEmail(email) || !accounts[email]) {
+    alert('Email address is not registered.');
     return;
   }
-  if (newPwd.length < 4 || newPwd !== confirmPwd) {
-    alert('Passwords must match and be at least 4 characters.');
+  if (newPwd.length < 6 || newPwd !== confirmPwd) {
+    alert('Passwords must match and be at least 6 characters.');
     return;
   }
-  accounts[mobile].password = newPwd;
+  const salt = generateWebSalt();
+  const hash = await hashWebPassword(salt, newPwd);
+  accounts[email] = { salt, hash, provider: 'email' };
   saveAccounts(accounts);
   closeModal();
   switchAuthTab('login');
-  document.getElementById('auth-mobile').value = mobile;
-  showAuthAlert(`Password updated for +91 ${mobile}. Please login.`, 'success');
+  document.getElementById('auth-email').value = email;
+  showAuthAlert(`Password updated for ${email}. Please login.`, 'success');
 }
 
 /* ==========================================================================
-   LOCAL USER DATA PERSISTENCE (SCOPED PER LOGGED-IN MOBILE NUMBER)
+   LOCAL USER DATA PERSISTENCE (SCOPED PER LOGGED-IN ACCOUNT EMAIL)
    ========================================================================== */
-function loadUserData(mobile) {
+function loadUserData(accountKey) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.DATA_PREFIX + mobile);
+    const raw = localStorage.getItem(STORAGE_KEYS.DATA_PREFIX + accountKey);
     if (!raw) {
       state.bookings = [];
       state.drivers = [];
@@ -3307,6 +3741,7 @@ function loadUserData(mobile) {
       state.leads = [];
       state.customers = [];
       state.payments = [];
+      state.subscription = null;
       return;
     }
     const parsed = JSON.parse(raw);
@@ -3316,13 +3751,15 @@ function loadUserData(mobile) {
     state.leads = parsed.leads || [];
     state.customers = parsed.customers || [];
     state.payments = parsed.payments || [];
+    state.subscription = parsed.subscription || null;
     state.settings = parsed.settings || { agencyName: '', agencyGstin: '', defaultGstPercent: 5 };
     state.activeFormGstRate = Number(state.settings.defaultGstPercent) || 0;
   } catch (_) {}
 }
 
 function saveUserData() {
-  if (!state.activeMobile) return;
+  const key = state.activeEmail || state.activeMobile;
+  if (!key) return;
   const payload = {
     bookings: state.bookings,
     drivers: state.drivers,
@@ -3330,9 +3767,94 @@ function saveUserData() {
     leads: state.leads,
     customers: state.customers,
     payments: state.payments,
+    subscription: state.subscription,
     settings: state.settings
   };
-  localStorage.setItem(STORAGE_KEYS.DATA_PREFIX + state.activeMobile, JSON.stringify(payload));
+  localStorage.setItem(STORAGE_KEYS.DATA_PREFIX + key, JSON.stringify(payload));
+}
+
+function hasActiveSubscriptionAccess() {
+  return !!(state.subscription && Number(state.subscription.expiresAt) > Date.now());
+}
+
+function formatSubscriptionRemaining(expiresAt) {
+  const diff = Number(expiresAt) - Date.now();
+  if (diff <= 0) return 'Expired';
+  const totalMinutes = Math.floor(diff / (60 * 1000));
+  const days = Math.floor(totalMinutes / (24 * 60));
+  const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
+  const mins = totalMinutes % 60;
+  if (days >= 1) return `${days}d ${hours}h remaining`;
+  if (hours >= 1) return `${hours}h ${mins}m remaining`;
+  return `${Math.max(1, mins)}m remaining`;
+}
+
+function formatSubscriptionExpiryDate(expiresAt) {
+  try {
+    const d = new Date(Number(expiresAt));
+    return d.toLocaleString('en-IN', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  } catch (_) {
+    return '';
+  }
+}
+
+function applyTrialCoupon(e) {
+  if (e) e.preventDefault();
+  const input = document.getElementById('sub-coupon-input');
+  const code = (input ? input.value : '').trim();
+  if (!code) {
+    state.subscriptionError = 'Please enter coupon code Demo1day to activate your 1-day free trial.';
+    state.subscriptionSuccess = '';
+    renderApp();
+    return;
+  }
+  if (code.toLowerCase() !== TRIAL_COUPON_CODE.toLowerCase()) {
+    state.subscriptionError = 'Invalid coupon code. Enter Demo1day to unlock your 1-day free trial.';
+    state.subscriptionSuccess = '';
+    renderApp();
+    return;
+  }
+  const now = Date.now();
+  state.subscription = {
+    planId: 'TRIAL_1_DAY',
+    planName: '1-Day Free Trial (Demo1day)',
+    priceInr: 0,
+    isTrial: true,
+    couponCode: TRIAL_COUPON_CODE,
+    activatedAt: now,
+    expiresAt: now + ONE_DAY_MS
+  };
+  state.subscriptionError = '';
+  state.subscriptionSuccess = '1-Day Free Trial activated with coupon Demo1day! You now have full SaaS platform access for 24 hours.';
+  saveUserData();
+  state.selectedSection = 'DASHBOARD';
+  renderApp();
+}
+
+function activateSubscriptionPlan(planId) {
+  const plan = SUBSCRIPTION_PLANS.find(p => p.id === planId);
+  if (!plan) return;
+  const now = Date.now();
+  state.subscription = {
+    planId: plan.id,
+    planName: plan.name,
+    priceInr: plan.priceInr,
+    isTrial: false,
+    couponCode: '',
+    activatedAt: now,
+    expiresAt: now + plan.durationDays * ONE_DAY_MS
+  };
+  state.subscriptionError = '';
+  state.subscriptionSuccess = `${plan.name} (₹${plan.priceInr}) activated successfully!`;
+  saveUserData();
+  state.selectedSection = 'DASHBOARD';
+  renderApp();
 }
 
 function showStatusBanner() {
@@ -3351,7 +3873,16 @@ function toggleMobileSidebar() {
 }
 
 function selectSection(sectionId) {
+  if (!hasActiveSubscriptionAccess() && sectionId !== 'SUBSCRIPTION') {
+    state.selectedSection = 'SUBSCRIPTION';
+    state.subscriptionError = 'Platform access is locked. Enter coupon code Demo1day for a 1-day free trial or choose a subscription plan below.';
+    state.isFormOpen = false;
+    closeModal();
+    renderApp();
+    return;
+  }
   state.selectedSection = sectionId;
+  state.subscriptionError = '';
   state.isFormOpen = false;
   state.editingBookingId = null;
   state.editingTripExpenseId = null;
@@ -3398,6 +3929,9 @@ function resetEditingStateAndFocusForm() {
    MAIN RENDERING ENGINE (SIDEBAR ON LEFT + ACTIVE FORM ON RIGHT SIDE)
    ========================================================================== */
 function renderApp() {
+  if (!hasActiveSubscriptionAccess() && state.selectedSection !== 'SUBSCRIPTION') {
+    state.selectedSection = 'SUBSCRIPTION';
+  }
   renderSidebar();
   const isDashboard = state.selectedSection === 'DASHBOARD';
   document.getElementById('module-wave-backdrop').style.display = isDashboard ? 'none' : 'block';
@@ -3442,6 +3976,9 @@ function renderApp() {
     case 'REPORTS_EXPORT':
       container.innerHTML = renderReportsSection();
       break;
+    case 'SUBSCRIPTION':
+      container.innerHTML = renderSubscriptionSection();
+      break;
     case 'SYSTEM_SETTINGS':
       container.innerHTML = renderSettingsSection();
       break;
@@ -3450,11 +3987,15 @@ function renderApp() {
 
 function renderSidebar() {
   const nav = document.getElementById('sidebar-nav-container');
+  const isLocked = !hasActiveSubscriptionAccess();
   nav.innerHTML = SECTIONS.map((sec, idx) => {
     const isSelected = state.selectedSection === sec.id;
-    const badge = sec.id === 'DRIVER_ROSTER' && state.drivers.length > 0
-      ? `<span class="sidebar-badge">${state.drivers.length}</span>`
-      : '';
+    let badge = '';
+    if (isLocked && sec.id !== 'SUBSCRIPTION') {
+      badge = `<span style="margin-left:auto; font-size:12px; opacity:0.65;" title="Locked until trial or subscription is active">&#128274;</span>`;
+    } else if (sec.id === 'DRIVER_ROSTER' && state.drivers.length > 0) {
+      badge = `<span class="sidebar-badge">${state.drivers.length}</span>`;
+    }
     return `
       <button class="sidebar-nav-item ${isSelected ? 'active' : ''}" onclick="selectSection('${sec.id}')">
         <span class="sidebar-nav-icon" style="color:${isSelected ? '#FFFFFF' : sec.tint};">${sec.icon}</span>
@@ -5700,8 +6241,8 @@ function renderUserRolesSection() {
         <div class="card-title-group">
           <div class="blue-icon-tile">&#128100;</div>
           <div>
-            <div class="card-main-heading">Administrator</div>
-            <div class="card-route-sub" style="color:var(--primary-blue);">+91 ${state.activeMobile}</div>
+            <div class="card-main-heading">Administrator (${state.authProvider === 'google' ? 'Google Account' : 'Email Login'})</div>
+            <div class="card-route-sub" style="color:var(--primary-blue);">${escapeHtml(state.activeEmail)}</div>
             <div style="font-size:11.5px; color:var(--text-secondary);">Full Access: Dashboard View, Bookings, Invoices, GST Select &amp; Fleet</div>
           </div>
         </div>
@@ -5735,6 +6276,112 @@ function renderReportsSection() {
         <button class="btn-outlined" onclick="downloadFinancialReportDoc('EXPENSES')">&#11015; Download Expenses Report</button>
         <button class="btn-outlined" onclick="downloadFinancialReportDoc('PROFITS')">&#11015; Download Profits Report</button>
       </div>
+    </div>
+  `;
+}
+
+function renderSubscriptionSection() {
+  const active = hasActiveSubscriptionAccess();
+  const sub = state.subscription;
+  const header = active
+    ? renderModuleHeader('Subscription Plans', '', '')
+    : `
+      <div class="module-header-row">
+        <div class="module-header-left">
+          <h2 class="module-header-title">Activate FleetCRM Subscription</h2>
+        </div>
+        <button class="btn-danger-outline" style="background:#FFFFFF;" onclick="signOutAccount()">&#8618; Sign Out</button>
+      </div>
+    `;
+
+  const statusBanner = active && sub
+    ? `
+      <div class="sub-status-banner active">
+        <div>
+          <div style="font-size:15px; font-weight:800;">&#9989; ACTIVE: ${escapeHtml(sub.planName)}</div>
+          <div style="font-size:12.5px; margin-top:3px;">
+            ${formatSubscriptionRemaining(sub.expiresAt)} &bull; Valid until ${formatSubscriptionExpiryDate(sub.expiresAt)} &bull; Account: ${escapeHtml(state.activeEmail)}
+          </div>
+        </div>
+        <button class="btn-blue-filled" onclick="selectSection('DASHBOARD')">Go to Dashboard &rarr;</button>
+      </div>
+    `
+    : `
+      <div class="sub-status-banner locked">
+        <div>
+          <div style="font-size:15px; font-weight:800;">&#128274; ${sub ? 'Subscription / Trial Expired' : '1-Day Free Trial or Subscription Required'}</div>
+          <div style="font-size:12.5px; margin-top:3px;">
+            Account ${escapeHtml(state.activeEmail)} &mdash; Enter coupon code <strong>Demo1day</strong> below to unlock 1-day free trial access to the FleetCRM SaaS platform, or select a subscription plan.
+          </div>
+        </div>
+      </div>
+    `;
+
+  const errorBanner = state.subscriptionError
+    ? `<div class="sub-gate-alert">${escapeHtml(state.subscriptionError)}</div>`
+    : '';
+  const successBanner = state.subscriptionSuccess
+    ? `<div class="sub-success-alert">${escapeHtml(state.subscriptionSuccess)}</div>`
+    : '';
+
+  const couponCard = `
+    <div class="sub-coupon-card">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+        <div>
+          <div class="card-main-heading" style="font-size:16px;">&#127991; 1-Day Free Trial Coupon Code</div>
+          <div style="font-size:12.5px; color:var(--text-secondary); margin-top:3px;">
+            After login, enter coupon code <strong>Demo1day</strong> to get instant 24-hour free trial access to all FleetCRM SaaS modules.
+          </div>
+        </div>
+        <span class="status-badge blue">Coupon: Demo1day</span>
+      </div>
+      <form onsubmit="applyTrialCoupon(event)" class="sub-coupon-row" autocomplete="off">
+        <div class="input-box">
+          <input type="text" id="sub-coupon-input" placeholder="Enter Coupon Code (Demo1day)" />
+        </div>
+        <button type="submit" class="btn-save-green" style="white-space:nowrap;">&#10004; Apply Coupon &amp; Start 1-Day Free Trial</button>
+      </form>
+    </div>
+  `;
+
+  const plansHtml = SUBSCRIPTION_PLANS.map(plan => {
+    const isCurrent = active && sub && sub.planId === plan.id;
+    const badgeHtml = isCurrent
+      ? `<span class="sub-plan-badge" style="background:#059669;">CURRENT PLAN</span>`
+      : plan.badge
+        ? `<span class="sub-plan-badge" style="background:${plan.accent};">${plan.badge}</span>`
+        : '';
+    const featuresHtml = plan.features.map(f =>
+      `<li><span style="color:${plan.accent}; font-weight:800;">&#10004;</span><span>${escapeHtml(f)}</span></li>`
+    ).join('');
+    return `
+      <div class="sub-plan-card ${plan.cardClass}">
+        <div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <div class="card-main-heading" style="font-size:17px;">${escapeHtml(plan.name)}</div>
+            ${badgeHtml}
+          </div>
+          <div class="sub-plan-price" style="color:${plan.accent};">&#8377;${plan.priceInr}</div>
+          <div class="sub-plan-cycle">${escapeHtml(plan.cycleLabel)}</div>
+          <div style="font-size:12.5px; color:var(--text-secondary);">${escapeHtml(plan.tagline)}</div>
+          <ul class="sub-plan-features">${featuresHtml}</ul>
+        </div>
+        <button
+          type="button"
+          class="btn-blue-filled"
+          style="width:100%; background:${plan.accent}; padding:12px 16px;"
+          onclick="activateSubscriptionPlan('${plan.id}')"
+        >${isCurrent ? `Renew ${plan.name} (₹${plan.priceInr})` : `Choose ${plan.name} — ₹${plan.priceInr}`}</button>
+      </div>
+    `;
+  }).join('');
+
+  return header + statusBanner + errorBanner + successBanner + couponCard + `
+    <div style="font-size:16px; font-weight:800; color:var(--text-primary); margin-bottom:12px;">
+      Choose a SaaS Subscription Plan
+    </div>
+    <div class="sub-plans-grid">
+      ${plansHtml}
     </div>
   `;
 }
@@ -5815,7 +6462,7 @@ function renderSettingsSection() {
         <div class="modal-footer-bar">
           <button type="submit" class="btn-save-green">&#128190; Save Configuration</button>
           <button type="button" class="btn-download-blue" onclick="downloadFormEntry('settings')">&#11015; Download Settings PDF</button>
-          <button type="button" class="btn-outlined danger" style="justify-content:center; height:42px;" onclick="signOutMobile()">Sign Out (+91 ${state.activeMobile})</button>
+          <button type="button" class="btn-outlined danger" style="justify-content:center; height:42px;" onclick="signOutAccount()">Sign Out (${escapeHtml(state.activeEmail)})</button>
         </div>
       </form>
     </div>
@@ -5831,12 +6478,12 @@ function renderSettingsSection() {
             <div class="card-route-sub">GSTIN: ${state.settings.agencyGstin || 'Not Configured'} • Default GST Slab: ${currentRate}%</div>
           </div>
         </div>
-        <span class="status-badge green">Active Account: +91 ${state.activeMobile}</span>
+        <span class="status-badge green">Active Account: ${escapeHtml(state.activeEmail)}</span>
       </div>
       <div class="card-actions-row">
         <button class="btn-blue-filled" onclick="openSettingsForm()">&#9998; Edit System Settings</button>
         <button class="btn-outlined" onclick="downloadFormEntry('settings')">&#11015; Download Settings PDF</button>
-        <button class="btn-outlined danger" onclick="signOutMobile()">Sign Out (+91 ${state.activeMobile})</button>
+        <button class="btn-outlined danger" onclick="signOutAccount()">Sign Out (${escapeHtml(state.activeEmail)})</button>
       </div>
     </div>
   `;
@@ -6068,7 +6715,7 @@ function downloadFormEntry(formType, prefix = '') {
       { label: 'Travel Agency / Company Name', value: aName },
       { label: 'Company GSTIN', value: aGstin },
       { label: 'Default Passenger Transport GST Slab', value: `${aSlab}% GST` },
-      { label: 'Registered Admin Mobile', value: `+91 ${state.activeMobile}` }
+      { label: 'Registered Admin Account', value: `${state.activeEmail}` }
     ];
     const sheetHtml = buildGenericAndroidSheetHtml('SYSTEM CONFIGURATION', aName, 'Agency & GST Tariff Configuration', rows);
     triggerStandaloneDocDownload(`Agency_Settings_${aName.replace(/[^a-zA-Z0-9]/g, '_')}.html`, `Agency Settings - ${aName}`, sheetHtml);
@@ -6847,14 +7494,19 @@ function openInvoicePreviewModal(bookingId) {
 
 /* Initialize Session on Page Load */
 window.addEventListener('DOMContentLoaded', () => {
-  const savedSession = localStorage.getItem(STORAGE_KEYS.SESSION);
+  const rawSession = localStorage.getItem(STORAGE_KEYS.SESSION);
   const accounts = getAccounts();
-  if (savedSession && accounts[savedSession]) {
-    completeMobileLogin(savedSession);
-  } else {
-    const hasAnyAccount = Object.keys(accounts).length > 0;
-    switchAuthTab(hasAnyAccount ? 'login' : 'register');
+  if (rawSession) {
+    try {
+      const parsed = JSON.parse(rawSession);
+      if (parsed && parsed.email && (parsed.provider === 'google' || accounts[parsed.email])) {
+        completeAccountLogin(parsed.email, parsed.provider || 'email');
+        return;
+      }
+    } catch (_) {}
   }
+  const hasAnyAccount = Object.keys(accounts).length > 0;
+  switchAuthTab(hasAnyAccount ? 'login' : 'register');
 });
 
 </script>

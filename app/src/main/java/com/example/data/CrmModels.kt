@@ -25,6 +25,7 @@ enum class CrmSection(val title: String, val isSubheader: Boolean = false) {
   CUSTOMERS_ACCOUNTS("Customer Data"),
   USER_ROLES("User Accounts & Roles"),
   REPORTS_EXPORT("Reports & Export"),
+  SUBSCRIPTION("Subscription"),
   SYSTEM_SETTINGS("System Settings"),
 }
 

@@ -28,6 +28,8 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -40,14 +42,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.AuthScreen
-import com.example.auth.MobileAuthStore
+import com.example.auth.EmailAuthStore
+import com.example.auth.SubscriptionStore
+import com.example.auth.attemptAutoSignIn
 import com.example.auth.signOut
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
 import com.example.data.Booking
 import com.example.data.CrmRepository
 import com.example.data.CrmSection
@@ -110,25 +118,72 @@ fun AppNavigation() {
   }
 
   val context = LocalContext.current
-  var isMobileLoggedIn by remember { mutableStateOf(MobileAuthStore.isLoggedIn(context)) }
-  var activeMobile by remember { mutableStateOf(MobileAuthStore.getLastMobile(context)) }
+  val scope = rememberCoroutineScope()
+  val credentialManager = remember(context) { CredentialManager.create(context) }
 
-  if (!isMobileLoggedIn || activeMobile.isBlank()) {
-    AuthScreen(
-      onAuthSuccess = {
-        activeMobile = MobileAuthStore.getLastMobile(context)
-        isMobileLoggedIn = MobileAuthStore.isLoggedIn(context)
-      }
-    )
-  } else {
-    val userId = "mobile_$activeMobile"
-    key(userId) {
-      FleetCrmCommandCenterScreen(
-        currentUserId = userId,
-        userEmail = "+91 $activeMobile",
-        onSignedOut = { isMobileLoggedIn = false }
+  var firebaseUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+  var isEmailLoggedIn by remember { mutableStateOf(EmailAuthStore.isLoggedIn(context)) }
+  var activeEmail by remember { mutableStateOf(EmailAuthStore.getLastEmail(context)) }
+  var autoSignInChecked by remember { mutableStateOf(false) }
+
+  DisposableEffect(Unit) {
+    val listener = FirebaseAuth.AuthStateListener { auth ->
+      firebaseUser = auth.currentUser
+    }
+    Firebase.auth.addAuthStateListener(listener)
+    onDispose { Firebase.auth.removeAuthStateListener(listener) }
+  }
+
+  LaunchedEffect(Unit) {
+    if (!autoSignInChecked && firebaseUser == null && !isEmailLoggedIn) {
+      autoSignInChecked = true
+      attemptAutoSignIn(
+        context = context,
+        credentialManager = credentialManager,
+        onAuthSuccess = { firebaseUser = Firebase.auth.currentUser },
+        onUnauthenticated = { },
+        scope = scope
       )
     }
+  }
+
+  val googleUid = firebaseUser?.uid?.takeIf { it.isNotBlank() }
+  if (googleUid != null) {
+    val googleEmail = firebaseUser?.email?.takeIf { it.isNotBlank() }
+      ?: firebaseUser?.displayName?.takeIf { it.isNotBlank() }
+      ?: "Google Account"
+    key(googleUid) {
+      FleetCrmCommandCenterScreen(
+        currentUserId = googleUid,
+        userEmail = googleEmail,
+        useCloudFirestore = true,
+        onSignedOut = {
+          firebaseUser = Firebase.auth.currentUser
+          isEmailLoggedIn = EmailAuthStore.isLoggedIn(context)
+        }
+      )
+    }
+  } else if (isEmailLoggedIn && activeEmail.isNotBlank()) {
+    val emailUserId = EmailAuthStore.userIdForEmail(activeEmail)
+    key(emailUserId) {
+      FleetCrmCommandCenterScreen(
+        currentUserId = emailUserId,
+        userEmail = activeEmail,
+        useCloudFirestore = false,
+        onSignedOut = {
+          isEmailLoggedIn = false
+          firebaseUser = Firebase.auth.currentUser
+        }
+      )
+    }
+  } else {
+    AuthScreen(
+      onAuthSuccess = {
+        firebaseUser = Firebase.auth.currentUser
+        activeEmail = EmailAuthStore.getLastEmail(context)
+        isEmailLoggedIn = EmailAuthStore.isLoggedIn(context)
+      }
+    )
   }
 }
 
@@ -136,16 +191,22 @@ fun AppNavigation() {
 fun FleetCrmCommandCenterScreen(
   currentUserId: String,
   userEmail: String,
+  useCloudFirestore: Boolean = false,
   onSignedOut: () -> Unit = {},
 ) {
   val viewModel: CrmViewModel = viewModel(
-    key = currentUserId,
+    key = "${currentUserId}_$useCloudFirestore",
     factory = viewModelFactory {
       initializer {
         val app = checkNotNull(this[APPLICATION_KEY]) {
           "APPLICATION_KEY missing from CreationExtras"
         }
-        CrmViewModel(CrmRepository(app, currentUserId), currentUserId)
+        val repo = if (useCloudFirestore) {
+          CrmRepository(app)
+        } else {
+          CrmRepository(app, currentUserId)
+        }
+        CrmViewModel(repo, currentUserId)
       }
     }
   )
@@ -175,8 +236,32 @@ fun FleetCrmCommandCenterScreen(
   val customers = (customersState as? UiState.Success<List<Customer>>)?.data ?: emptyList()
   val payments = (paymentsState as? UiState.Success<List<PaymentRecord>>)?.data ?: emptyList()
 
-  // Handle system back press on secondary modules to return to Dashboard Overview
-  BackHandler(enabled = selectedSection != CrmSection.DASHBOARD) {
+  var subscriptionStatus by remember(currentUserId) {
+    mutableStateOf(SubscriptionStore.getStatus(context, currentUserId))
+  }
+  var subscriptionGateError by remember(currentUserId) { mutableStateOf<String?>(null) }
+  val hasSubscriptionAccess = subscriptionStatus?.isActive() == true
+  val effectiveSection = if (hasSubscriptionAccess) selectedSection else CrmSection.SUBSCRIPTION
+
+  LaunchedEffect(currentUserId, hasSubscriptionAccess) {
+    if (!hasSubscriptionAccess && selectedSection != CrmSection.SUBSCRIPTION) {
+      viewModel.selectSection(CrmSection.SUBSCRIPTION)
+    }
+  }
+
+  val handleSelectSection: (CrmSection) -> Unit = { target ->
+    val currentlyActive = subscriptionStatus?.isActive() == true
+    if (!currentlyActive && target != CrmSection.SUBSCRIPTION) {
+      subscriptionGateError = "Platform access is locked. Enter coupon code Demo1day for a 1-day free trial or select a plan below."
+      viewModel.selectSection(CrmSection.SUBSCRIPTION)
+    } else {
+      subscriptionGateError = null
+      viewModel.selectSection(target)
+    }
+  }
+
+  // Handle system back press on secondary modules to return to Dashboard Overview (only when unlocked)
+  BackHandler(enabled = hasSubscriptionAccess && effectiveSection != CrmSection.DASHBOARD) {
     viewModel.selectSection(CrmSection.DASHBOARD)
   }
 
@@ -230,12 +315,13 @@ fun FleetCrmCommandCenterScreen(
           modifier = Modifier.width(250.dp)
         ) {
           CrmDarkSidebar(
-            selectedSection = selectedSection,
+            selectedSection = effectiveSection,
             driverCount = drivers.size,
             onSelectSection = { section ->
-              viewModel.selectSection(section)
+              handleSelectSection(section)
               scope.launch { drawerState.close() }
             },
+            isAccessLocked = !hasSubscriptionAccess,
             modifier = Modifier.fillMaxWidth()
           )
         }
@@ -244,9 +330,10 @@ fun FleetCrmCommandCenterScreen(
       Row(modifier = Modifier.fillMaxSize()) {
         if (showPermanentSidebar) {
           CrmDarkSidebar(
-            selectedSection = selectedSection,
+            selectedSection = effectiveSection,
             driverCount = drivers.size,
-            onSelectSection = { viewModel.selectSection(it) },
+            onSelectSection = { handleSelectSection(it) },
+            isAccessLocked = !hasSubscriptionAccess,
             modifier = Modifier
               .width(235.dp)
               .fillMaxHeight()
@@ -272,7 +359,7 @@ fun FleetCrmCommandCenterScreen(
             val w = size.width
             val h = size.height
 
-            if (selectedSection != CrmSection.DASHBOARD) {
+            if (effectiveSection != CrmSection.DASHBOARD) {
               val headerH = 158.dp.toPx()
               val topWave = Path().apply {
                 moveTo(0f, 0f)
@@ -380,17 +467,19 @@ fun FleetCrmCommandCenterScreen(
           CommandCenterHeader(
             isCompactScreen = !isWideScreen,
             isBusy = isActionBusy,
-            selectedSection = selectedSection,
+            selectedSection = effectiveSection,
             onOpenDrawer = { scope.launch { drawerState.open() } },
             onLoadDemoData = { viewModel.loadLiveDemoData() },
             onNewBooking = {
-              editingBooking = null
-              isInvoiceFormMode = false
-              showNewBookingDialog = true
+              if (hasSubscriptionAccess) {
+                editingBooking = null
+                isInvoiceFormMode = false
+                showNewBookingDialog = true
+              }
             }
           )
 
-          if (selectedSection == CrmSection.DASHBOARD) {
+          if (effectiveSection == CrmSection.DASHBOARD) {
             DashboardOverviewContent(
               bookings = bookings,
               drivers = drivers,
@@ -402,13 +491,13 @@ fun FleetCrmCommandCenterScreen(
               columnsPerRow = kpiColumns,
               onSelectCategory = { viewModel.selectInflowCategory(it) },
               onRefreshRevenue = { viewModel.refreshRevenueMetrics() },
-              onNavigateToSection = { viewModel.selectSection(it) },
+              onNavigateToSection = { handleSelectSection(it) },
               onInspectKpiDetails = { inspectedKpiSpec = it },
               onToggleBookingPayment = { viewModel.toggleBookingPaymentStatus(it) }
             )
           } else {
             CrmModuleDispatcher(
-              section = selectedSection,
+              section = effectiveSection,
               bookings = bookings,
               drivers = drivers,
               vehicles = vehicles,
@@ -419,7 +508,7 @@ fun FleetCrmCommandCenterScreen(
               agencyGstin = agencyGstin,
               defaultGstPercent = defaultGstPercent,
               userEmail = userEmail,
-              onBackToDashboard = { viewModel.selectSection(CrmSection.DASHBOARD) },
+              onBackToDashboard = { handleSelectSection(CrmSection.DASHBOARD) },
               onOpenNewBooking = {
                 editingBooking = null
                 isInvoiceFormMode = false
@@ -470,7 +559,7 @@ fun FleetCrmCommandCenterScreen(
               onSaveSettings = { a, g, s -> viewModel.updateSystemSettings(a, g, s) },
               onLoadDemoData = { viewModel.loadLiveDemoData() },
               onSignOut = {
-                signOut(context = context) {
+                signOut(context = context, scope = scope) {
                   onSignedOut()
                 }
               },
@@ -527,6 +616,26 @@ fun FleetCrmCommandCenterScreen(
               },
               onDownloadInvoicePdf = { booking ->
                 viewModel.openInvoicePdfForBooking(booking)
+              },
+              subscriptionStatus = subscriptionStatus,
+              hasSubscriptionAccess = hasSubscriptionAccess,
+              subscriptionGateError = subscriptionGateError,
+              onRedeemTrialCoupon = { rawCode ->
+                val (newStatus, err) = SubscriptionStore.redeemTrialCoupon(context, currentUserId, rawCode)
+                if (newStatus != null) {
+                  subscriptionStatus = newStatus
+                  subscriptionGateError = null
+                  viewModel.selectSection(CrmSection.DASHBOARD)
+                }
+                err
+              },
+              onActivateSubscriptionPlan = { planId ->
+                val newStatus = SubscriptionStore.activatePlan(context, currentUserId, planId)
+                if (newStatus != null) {
+                  subscriptionStatus = newStatus
+                  subscriptionGateError = null
+                  viewModel.selectSection(CrmSection.DASHBOARD)
+                }
               }
             )
           }

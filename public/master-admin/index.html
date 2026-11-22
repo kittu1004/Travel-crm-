@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Travel CRM SaaS — Master Admin Dashboard</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- ======================================================================
+       MASTER ADMIN AUTHENTICATION (FIRST-RUN CLAIM OR SECURE LOGIN)
+       ====================================================================== -->
+  <div id="auth-shell" class="auth-shell">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-logo-tile" aria-hidden="true">&#9992;</div>
+        <div>
+          <div class="auth-brand-name">Travel CRM SaaS</div>
+          <div class="auth-brand-sub">Master Admin Control Plane</div>
+        </div>
+      </div>
+
+      <div id="auth-mode-badge" class="auth-mode-badge">SECURE SUPER ADMIN PORTAL</div>
+      <h1 id="auth-heading" class="auth-heading">Master Admin Sign In</h1>
+      <p id="auth-subtitle" class="auth-subtitle">Authenticate to manage companies, subscriptions, billing, users, and platform security.</p>
+
+      <div id="auth-error" class="inline-alert error" style="display:none;" role="alert"></div>
+      <div id="auth-info" class="inline-alert info" style="display:none;"></div>
+
+      <form id="master-auth-form" autocomplete="off">
+        <div id="setup-name-group" class="form-field" style="display:none;">
+          <label for="auth-name">Super Admin Full Name</label>
+          <input type="text" id="auth-name" placeholder="e.g. Super Admin" maxlength="100" />
+        </div>
+
+        <div class="form-field">
+          <label for="auth-email">Admin Email Address</label>
+          <input type="email" id="auth-email" placeholder="admin@travelcrm.com" required autocomplete="username" />
+        </div>
+
+        <div class="form-field">
+          <label for="auth-password">Password</label>
+          <input type="password" id="auth-password" placeholder="Enter password (min 8 characters)" required autocomplete="current-password" />
+        </div>
+
+        <div id="setup-confirm-group" class="form-field" style="display:none;">
+          <label for="auth-confirm-password">Confirm Password</label>
+          <input type="password" id="auth-confirm-password" placeholder="Re-enter password" autocomplete="new-password" />
+        </div>
+
+        <button type="submit" id="auth-submit-btn" class="btn-primary full-width">Sign In to Master Admin</button>
+      </form>
+
+      <div class="auth-security-foot">
+        <span>&#128274; scrypt Hashing</span>
+        <span>&bull;</span>
+        <span>CSRF Protected</span>
+        <span>&bull;</span>
+        <span>RBAC &amp; Audit Logged</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MASTER ADMIN APPLICATION SHELL (DARK NAVY SIDEBAR + MAIN WORKSPACE)
+       ====================================================================== -->
+  <div id="app-shell" class="app-shell" style="display:none;">
+    <div id="sidebar-overlay" class="sidebar-overlay"></div>
+
+    <aside id="sidebar" class="sidebar" aria-label="Master Admin Navigation">
+      <div class="sidebar-brand">
+        <div class="brand-logo-tile" aria-hidden="true">&#9992;</div>
+        <div>
+          <div class="sidebar-brand-title">Travel CRM SaaS</div>
+          <div class="sidebar-brand-sub">Master Admin</div>
+        </div>
+        <button type="button" id="close-sidebar-btn" class="mobile-close-btn" aria-label="Close Menu">&#10005;</button>
+      </div>
+
+      <nav id="sidebar-nav" class="sidebar-nav"></nav>
+
+      <div class="sidebar-footer">
+        <a href="/travel-crm-website/index.html" target="_blank" rel="noopener" class="sidebar-ext-link">
+          &#127760; Open Tenant Travel CRM
+        </a>
+      </div>
+    </aside>
+
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Open Menu">&#9776;</button>
+          <div class="topbar-crown" aria-hidden="true">&#128081;</div>
+          <div>
+            <h1 id="page-title" class="topbar-title">Master Admin Dashboard</h1>
+            <p id="page-subtitle" class="topbar-subtitle">Manage companies, subscriptions, users and the entire Travel CRM platform</p>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button type="button" id="topbar-notif-btn" class="icon-circle-btn" title="Notifications">
+            <span>&#128276;</span>
+            <span id="notif-dot" class="notif-dot"></span>
+          </button>
+
+          <div class="admin-profile-pill">
+            <div class="admin-avatar" id="topbar-avatar">S</div>
+            <div class="admin-meta">
+              <div id="topbar-admin-name" class="admin-name">Super Admin</div>
+              <div id="topbar-admin-email" class="admin-email">admin@travelcrm.com</div>
+            </div>
+            <button type="button" id="logout-btn" class="btn-ghost-sm" title="Sign Out">Sign Out</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <div id="global-error" class="inline-alert error" style="display:none;" role="alert"></div>
+        <div id="module-root"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Reusable Modal -->
+  <div id="modal-backdrop" class="modal-backdrop" style="display:none;">
+    <div class="modal-dialog" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h2 id="modal-title" class="modal-title">Action</h2>
+        <button type="button" id="modal-close-btn" class="modal-close-btn" aria-label="Close">&#10005;</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

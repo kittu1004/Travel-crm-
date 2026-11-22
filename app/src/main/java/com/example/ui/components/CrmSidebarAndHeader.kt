@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Payments
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -80,6 +82,7 @@ fun CrmDarkSidebar(
   onSelectSection: (CrmSection) -> Unit,
   modifier: Modifier = Modifier,
   compact: Boolean = false,
+  isAccessLocked: Boolean = false,
 ) {
   val navItems = listOf(
     SidebarNavItem(CrmSection.DASHBOARD, Icons.Default.Explore, Color(0xFF38BDF8)),
@@ -99,6 +102,7 @@ fun CrmDarkSidebar(
     SidebarNavItem(CrmSection.CUSTOMERS_ACCOUNTS, Icons.Default.Groups, Color(0xFF38BDF8)),
     SidebarNavItem(CrmSection.USER_ROLES, Icons.Default.ManageAccounts, Color(0xFFC4B5FD)),
     SidebarNavItem(CrmSection.REPORTS_EXPORT, Icons.Default.BarChart, Color(0xFF4ADE80)),
+    SidebarNavItem(CrmSection.SUBSCRIPTION, Icons.Default.Star, Color(0xFFF59E0B)),
     SidebarNavItem(CrmSection.SYSTEM_SETTINGS, Icons.Default.Settings, Color(0xFFE2E8F0)),
   )
 
@@ -242,7 +246,15 @@ fun CrmDarkSidebar(
             modifier = Modifier.weight(1f)
           )
 
-          if (item.badgeCount != null && item.badgeCount > 0) {
+          if (isAccessLocked && item.section != CrmSection.SUBSCRIPTION) {
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+              imageVector = Icons.Default.Lock,
+              contentDescription = "Locked until trial or subscription is active",
+              tint = Color.White.copy(alpha = 0.55f),
+              modifier = Modifier.size(if (compact) 12.dp else 14.dp)
+            )
+          } else if (item.badgeCount != null && item.badgeCount > 0) {
             Spacer(modifier = Modifier.width(4.dp))
             Surface(
               color = if (isSelected) Color.White.copy(alpha = 0.24f) else Color(0xFF7C3AED).copy(alpha = 0.55f),
