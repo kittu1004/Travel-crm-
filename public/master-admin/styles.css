@@ -424,6 +424,10 @@ body {
   margin-bottom: 20px;
 }
 
+.kpi-grid.cols-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
 .kpi-card {
   background: var(--surface);
   border: 1px solid var(--border-soft);
@@ -1074,7 +1078,8 @@ table.data-table tbody tr:hover {
 }
 
 @media (max-width: 1200px) {
-  .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+  .kpi-grid,
+  .kpi-grid.cols-4 { grid-template-columns: repeat(2, 1fr); }
   .plans-grid { grid-template-columns: repeat(2, 1fr); }
   .dashboard-row { grid-template-columns: 1fr; }
 }
@@ -1092,6 +1097,7 @@ table.data-table tbody tr:hover {
   .topbar { padding: 12px 16px; }
   .workspace { padding: 16px; }
   .kpi-grid,
+  .kpi-grid.cols-4,
   .plans-grid,
   .form-grid-2 { grid-template-columns: 1fr; }
   .admin-meta { display: none; }

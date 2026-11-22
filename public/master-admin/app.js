@@ -380,14 +380,26 @@ async function renderDashboardView() {
     `;
   }).join('');
 
+  const dailyComp = c.dailyRegisteredCompanies || { value: 0, growthPct: 0 };
+  const dailyRev = c.dailyRevenue || { value: 0, growthPct: 0 };
+
   els.moduleRoot.innerHTML = `
-    <section class="kpi-grid">
+    <section class="kpi-grid cols-4">
       <div class="kpi-card">
         <div class="kpi-icon-circle purple">&#127970;</div>
         <div>
           <div class="kpi-label">Total Registered Companies</div>
           <div class="kpi-value">${esc(c.totalCompanies.value)}</div>
           <div class="kpi-growth up">&#8593; +${esc(c.totalCompanies.growthPct)}% this month</div>
+        </div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-icon-circle blue">&#10133;</div>
+        <div>
+          <div class="kpi-label">Daily Registered Companies</div>
+          <div class="kpi-value">${esc(dailyComp.value)}</div>
+          <div class="kpi-growth ${dailyComp.growthPct >= 0 ? 'up' : 'warn'}">${dailyComp.growthPct >= 0 ? '&#8593; +' : '&#8595; '}${esc(dailyComp.growthPct)}% vs yesterday</div>
         </div>
       </div>
 
@@ -415,6 +427,15 @@ async function renderDashboardView() {
           <div class="kpi-label">Expired Subscriptions</div>
           <div class="kpi-value">${esc(c.expiredSubscriptions.value)}</div>
           <div class="kpi-growth warn">${esc(c.expiredSubscriptions.expiringSoon)} expiring in next 7 days</div>
+        </div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-icon-circle green">&#128181;</div>
+        <div>
+          <div class="kpi-label">Daily Revenue</div>
+          <div class="kpi-value">${esc(formatInr(dailyRev.value))}</div>
+          <div class="kpi-growth ${dailyRev.growthPct >= 0 ? 'up' : 'warn'}">${dailyRev.growthPct >= 0 ? '&#8593; +' : '&#8595; '}${esc(dailyRev.growthPct)}% vs yesterday</div>
         </div>
       </div>
 

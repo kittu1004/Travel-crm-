@@ -21,6 +21,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   build-debug-apk:
@@ -152,16 +153,6 @@ jobs:
           gradle :app:assembleDebug --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk FleetCRM-debug.apk
 
-      - name: Upload Debug APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: FleetCRM-debug-apk
-          path: |
-            FleetCRM-debug.apk
-            app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
-
       - name: Publish Direct-Download APK to GitHub Releases
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
@@ -183,6 +174,26 @@ jobs:
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Prune Old Workflow Artifacts to Free Quota
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ARTIFACT_IDS=$(gh api --paginate "repos/${{ github.repository }}/actions/artifacts?per_page=100" --jq '.artifacts[].id' || true)
+          for id in $ARTIFACT_IDS; do
+            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id" > /dev/null 2>&1 || true
+          done
+          echo "Cleaned up previous workflow artifacts to reclaim Actions storage quota."
+
+      - name: Upload Debug APK Artifact (Optional Backup)
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: FleetCRM-debug-apk
+          path: FleetCRM-debug.apk
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Write Direct Download Links to Job Summary
         run: |

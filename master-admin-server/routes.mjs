@@ -327,12 +327,39 @@ export async function handleApiRequest(req, res, urlObj) {
       growthSeries.push({ month: monthNames[d.getMonth()], count: val });
     }
 
+    const dailyRegisteredCompanies = db.prepare(`
+      SELECT COUNT(*) AS cnt FROM companies
+      WHERE date(created_at) = date('now')
+    `).get().cnt;
+    const yesterdayRegisteredCompanies = db.prepare(`
+      SELECT COUNT(*) AS cnt FROM companies
+      WHERE date(created_at) = date('now', '-1 day')
+    `).get().cnt;
+    const dailyRevenue = db.prepare(`
+      SELECT COALESCE(SUM(amount_inr - refund_amount), 0) AS total
+      FROM payments
+      WHERE status = 'Successful' AND date(paid_at) = date('now')
+    `).get().total;
+    const yesterdayRevenue = db.prepare(`
+      SELECT COALESCE(SUM(amount_inr - refund_amount), 0) AS total
+      FROM payments
+      WHERE status = 'Successful' AND date(paid_at) = date('now', '-1 day')
+    `).get().total;
+    const dailyCompaniesGrowthPct = yesterdayRegisteredCompanies > 0
+      ? Number((((dailyRegisteredCompanies - yesterdayRegisteredCompanies) / yesterdayRegisteredCompanies) * 100).toFixed(1))
+      : (dailyRegisteredCompanies > 0 ? 100 : 0);
+    const dailyRevenueGrowthPct = yesterdayRevenue > 0
+      ? Number((((dailyRevenue - yesterdayRevenue) / yesterdayRevenue) * 100).toFixed(1))
+      : (dailyRevenue > 0 ? 100 : 0);
+
     return sendJson(res, 200, {
       cards: {
         totalCompanies: { value: totalCompanies, growthPct: 12.4 },
+        dailyRegisteredCompanies: { value: dailyRegisteredCompanies, yesterday: yesterdayRegisteredCompanies, growthPct: dailyCompaniesGrowthPct },
         totalUsers: { value: totalUsers, growthPct: 15.2 },
         activeSubscriptions: { value: activeSubs, growthPct: 10.8 },
         expiredSubscriptions: { value: expiredSubs, expiringSoon },
+        dailyRevenue: { value: dailyRevenue, yesterday: yesterdayRevenue, growthPct: dailyRevenueGrowthPct },
         monthlyRevenue: { value: monthlyRevenue || totalRevenue, totalRevenue, growthPct: 18.6 },
         totalBookings: { value: totalBookings, growthPct: 14.3 }
       },
