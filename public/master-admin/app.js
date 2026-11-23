@@ -42,17 +42,7 @@ const MENU_ITEMS = [
   { id: 'reports', label: 'Reports', icon: '&#128202;' },
   { id: 'notifications', label: 'Notifications', icon: '&#128276;' },
   { id: 'tickets', label: 'Support Tickets', icon: '&#127915;' },
-  {
-    id: 'settings',
-    label: 'Settings',
-    icon: '&#9881;',
-    children: [
-      { id: 'settings_platform', label: 'Platform Settings' },
-      { id: 'settings_email_sms', label: 'Email & SMS' },
-      { id: 'settings_pdf_invoice', label: 'PDF & Invoice' },
-      { id: 'settings_backup', label: 'Backup & Maintenance' }
-    ]
-  }
+  { id: 'settings', label: 'Settings', icon: '&#9881;' }
 ];
 
 const PAGE_META = {
@@ -65,6 +55,8 @@ const PAGE_META = {
   reports: ['Reports & Analytics', 'Filterable SaaS reports with one-click PDF and Excel (CSV) export'],
   notifications: ['Notifications Center', 'Dispatch announcements, billing updates, and subscription expiry reminders'],
   tickets: ['Support Tickets', 'Track and resolve support inquiries from registered travel companies'],
+  settings: ['Settings', 'Select a settings section to manage Master Admin credentials and platform options'],
+  settings_credentials: ['Admin Credentials & Password', 'Update your Master Admin display name, login email, and password'],
   settings_platform: ['Platform Settings', 'Core SaaS identity, trial coupon, and currency preferences'],
   settings_email_sms: ['Email & SMS Settings', 'SMTP relay, SMS provider, and automated expiry alert windows'],
   settings_pdf_invoice: ['PDF & Invoice Settings', 'Invoice numbering prefix, GST rate, and receipt footer'],
@@ -75,7 +67,6 @@ const state = {
   needsInitialSetup: false,
   admin: null,
   activeView: 'dashboard',
-  settingsExpanded: true,
   cache: {
     plans: [],
     companies: [],
@@ -283,28 +274,11 @@ async function handleLogout() {
 // ===========================================================================
 function renderSidebar() {
   const html = MENU_ITEMS.map(item => {
-    if (item.children) {
-      const isChildActive = item.children.some(c => c.id === state.activeView);
-      const subHtml = state.settingsExpanded
-        ? `<div class="nav-submenu">${item.children.map(sub => `
-            <button type="button" class="nav-subitem ${state.activeView === sub.id ? 'active' : ''}" data-nav="${esc(sub.id)}">
-              <span>&#9675;</span><span>${esc(sub.label)}</span>
-            </button>
-          `).join('')}</div>`
-        : '';
-      return `
-        <div>
-          <button type="button" class="nav-item ${isChildActive ? 'active' : ''}" data-toggle-settings="true">
-            <span class="nav-icon">${item.icon}</span>
-            <span>${esc(item.label)}</span>
-            <span class="nav-caret">${state.settingsExpanded ? '&#9652;' : '&#9662;'}</span>
-          </button>
-          ${subHtml}
-        </div>
-      `;
-    }
+    const isActive = item.id === 'settings'
+      ? (state.activeView === 'settings' || state.activeView.startsWith('settings_'))
+      : state.activeView === item.id;
     return `
-      <button type="button" class="nav-item ${state.activeView === item.id ? 'active' : ''}" data-nav="${esc(item.id)}">
+      <button type="button" class="nav-item ${isActive ? 'active' : ''}" data-nav="${esc(item.id)}">
         <span class="nav-icon">${item.icon}</span>
         <span>${esc(item.label)}</span>
       </button>
@@ -315,7 +289,6 @@ function renderSidebar() {
 
 async function navigateTo(viewId) {
   state.activeView = viewId;
-  if (viewId.startsWith('settings_')) state.settingsExpanded = true;
   const [title, subtitle] = PAGE_META[viewId] || PAGE_META.dashboard;
   els.pageTitle.textContent = title;
   els.pageSubtitle.textContent = subtitle;
@@ -338,6 +311,8 @@ async function loadActiveModule() {
       case 'reports': await renderReportsView(); break;
       case 'notifications': await renderNotificationsView(); break;
       case 'tickets': await renderTicketsView(); break;
+      case 'settings':
+      case 'settings_credentials':
       case 'settings_platform':
       case 'settings_email_sms':
       case 'settings_pdf_invoice':
@@ -1005,13 +980,131 @@ async function renderTicketsView() {
 }
 
 // ===========================================================================
-// 10. SETTINGS & SECURITY SUB-VIEWS
+// 10. SETTINGS HUB & SUB-SECTIONS (ON-DEMAND NAVIGATION + CREDENTIALS UPDATE)
 // ===========================================================================
 async function renderSettingsView(subView) {
+  // Default Settings Hub — sub-settings are NOT shown directly until chosen
+  if (subView === 'settings') {
+    const sections = [
+      {
+        id: 'settings_credentials',
+        icon: '&#128274;',
+        tone: 'blue',
+        title: 'Admin Credentials & Password',
+        desc: 'Update Master Admin full name, login email address, and password'
+      },
+      {
+        id: 'settings_platform',
+        icon: '&#9881;',
+        tone: 'purple',
+        title: 'Platform Settings',
+        desc: 'Configure platform name, support email, free trial days, coupon, and currency'
+      },
+      {
+        id: 'settings_email_sms',
+        icon: '&#9993;',
+        tone: 'cyan',
+        title: 'Email & SMS Settings',
+        desc: 'Manage SMTP host, sender email, SMS provider, and expiry alert lead time'
+      },
+      {
+        id: 'settings_pdf_invoice',
+        icon: '&#128196;',
+        tone: 'amber',
+        title: 'PDF & Invoice Settings',
+        desc: 'Set invoice number prefix, default GST percentage, and receipt footer'
+      },
+      {
+        id: 'settings_backup',
+        icon: '&#128737;',
+        tone: 'green',
+        title: 'Backup, RBAC & Security Logs',
+        desc: 'Download JSON backup, maintenance mode, admin accounts, audit & login history'
+      }
+    ];
+
+    const cardsHtml = sections.map(sec => `
+      <button type="button" class="settings-hub-card" data-nav="${esc(sec.id)}">
+        <div class="kpi-icon-circle ${esc(sec.tone)}">${sec.icon}</div>
+        <div class="settings-hub-body">
+          <div class="settings-hub-title">${esc(sec.title)}</div>
+          <div class="settings-hub-desc">${esc(sec.desc)}</div>
+        </div>
+        <div class="settings-hub-arrow" aria-hidden="true">&rarr;</div>
+      </button>
+    `).join('');
+
+    els.moduleRoot.innerHTML = `
+      <div class="settings-hub-grid">${cardsHtml}</div>
+    `;
+    return;
+  }
+
+  const backBar = `
+    <div class="settings-back-bar">
+      <button type="button" class="btn-secondary btn-xs" data-nav="settings">&larr; Back to Settings</button>
+    </div>
+  `;
+
+  if (subView === 'settings_credentials') {
+    const admin = state.admin || {};
+    els.moduleRoot.innerHTML = `
+      ${backBar}
+      <div class="card" style="max-width:740px;">
+        <div class="card-header" style="margin-bottom:16px;">
+          <div>
+            <h2 class="card-title">Master Admin Credentials &amp; Password</h2>
+            <div class="card-sub">Update your Master Admin display name, login email, or change your password securely</div>
+          </div>
+          <span class="pill purple">${esc(admin.role || 'super_admin')}</span>
+        </div>
+
+        <div id="credentials-error" class="inline-alert error" style="display:none;" role="alert"></div>
+        <div id="credentials-success" class="inline-alert info" style="display:none;"></div>
+
+        <form id="credentials-form" autocomplete="off">
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="cred-name">Master Admin Full Name *</label>
+              <input id="cred-name" name="name" type="text" required minlength="2" maxlength="100" value="${esc(admin.name || '')}" placeholder="e.g. Super Admin" />
+            </div>
+            <div class="form-field">
+              <label for="cred-email">Login Email Address *</label>
+              <input id="cred-email" name="email" type="email" required maxlength="150" value="${esc(admin.email || '')}" placeholder="admin@travelcrm.com" />
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="cred-current-password">Current Password (Required to Verify Changes) *</label>
+            <input id="cred-current-password" name="currentPassword" type="password" required placeholder="Enter your current Master Admin password" autocomplete="current-password" />
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="cred-new-password">New Password (Optional, min 8 characters)</label>
+              <input id="cred-new-password" name="newPassword" type="password" minlength="8" placeholder="Leave blank to keep current password" autocomplete="new-password" />
+            </div>
+            <div class="form-field">
+              <label for="cred-confirm-password">Confirm New Password</label>
+              <input id="cred-confirm-password" name="confirmNewPassword" type="password" minlength="8" placeholder="Re-enter new password" autocomplete="new-password" />
+            </div>
+          </div>
+
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:6px;">
+            <button type="submit" id="credentials-submit-btn" class="btn-primary">Update Admin Credentials</button>
+            <button type="button" class="btn-secondary" data-nav="settings">Cancel</button>
+          </div>
+        </form>
+      </div>
+    `;
+    return;
+  }
+
   const { settings, admins } = await apiRequest('/api/master-admin/settings');
 
   if (subView === 'settings_platform') {
     els.moduleRoot.innerHTML = `
+      ${backBar}
       <div class="card" style="max-width:740px;">
         <h2 class="card-title" style="margin-bottom:14px;">Platform Configuration</h2>
         <form id="settings-form">
@@ -1048,6 +1141,7 @@ async function renderSettingsView(subView) {
 
   if (subView === 'settings_email_sms') {
     els.moduleRoot.innerHTML = `
+      ${backBar}
       <div class="card" style="max-width:740px;">
         <h2 class="card-title" style="margin-bottom:14px;">Email &amp; SMS Gateway Settings</h2>
         <form id="settings-form">
@@ -1080,6 +1174,7 @@ async function renderSettingsView(subView) {
 
   if (subView === 'settings_pdf_invoice') {
     els.moduleRoot.innerHTML = `
+      ${backBar}
       <div class="card" style="max-width:740px;">
         <h2 class="card-title" style="margin-bottom:14px;">PDF &amp; Invoice Settings</h2>
         <form id="settings-form">
@@ -1141,6 +1236,7 @@ async function renderSettingsView(subView) {
   `).join('');
 
   els.moduleRoot.innerHTML = `
+    ${backBar}
     <section class="dashboard-row">
       <div class="card">
         <div class="card-header">
@@ -1228,12 +1324,6 @@ els.modalBackdrop.addEventListener('click', (e) => {
 });
 
 els.sidebarNav.addEventListener('click', (e) => {
-  const toggleBtn = e.target.closest('[data-toggle-settings]');
-  if (toggleBtn) {
-    state.settingsExpanded = !state.settingsExpanded;
-    renderSidebar();
-    return;
-  }
   const navBtn = e.target.closest('[data-nav]');
   if (navBtn) navigateTo(navBtn.dataset.nav);
 });
@@ -1400,8 +1490,62 @@ els.moduleRoot.addEventListener('change', (e) => {
   else if (id === 'tickets-status-filter') { state.filters.tickets.status = e.target.value; state.filters.tickets.page = 1; loadActiveModule(); }
 });
 
-// Delegated Settings Form Submission
+// Delegated Settings & Credentials Form Submissions
 els.moduleRoot.addEventListener('submit', async (e) => {
+  if (e.target.id === 'credentials-form') {
+    e.preventDefault();
+    const errBox = document.getElementById('credentials-error');
+    const okBox = document.getElementById('credentials-success');
+    const submitBtn = document.getElementById('credentials-submit-btn');
+    if (errBox) errBox.style.display = 'none';
+    if (okBox) okBox.style.display = 'none';
+
+    const payload = Object.fromEntries(new FormData(e.target).entries());
+    if (payload.newPassword) {
+      if (payload.newPassword.length < 8) {
+        if (errBox) { errBox.textContent = 'New password must be at least 8 characters.'; errBox.style.display = 'block'; }
+        return;
+      }
+      if (payload.newPassword !== payload.confirmNewPassword) {
+        if (errBox) { errBox.textContent = 'New password and confirm password do not match.'; errBox.style.display = 'block'; }
+        return;
+      }
+    }
+
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const res = await apiRequest('/api/master-admin/auth/credentials', { method: 'PUT', body: payload });
+      if (res.token && res.csrfToken) {
+        setSessionTokens(res.token, res.csrfToken);
+      }
+      if (res.admin) {
+        state.admin = res.admin;
+        els.topbarAdminName.textContent = res.admin.name || 'Super Admin';
+        els.topbarAdminEmail.textContent = res.admin.email || '';
+        els.topbarAvatar.textContent = (res.admin.name || 'S').charAt(0).toUpperCase();
+      }
+      const curPwd = document.getElementById('cred-current-password');
+      const newPwd = document.getElementById('cred-new-password');
+      const cnfPwd = document.getElementById('cred-confirm-password');
+      if (curPwd) curPwd.value = '';
+      if (newPwd) newPwd.value = '';
+      if (cnfPwd) cnfPwd.value = '';
+
+      const msg = res.passwordChanged
+        ? 'Master Admin credentials and password updated successfully.'
+        : 'Master Admin profile credentials updated successfully.';
+      if (okBox) { okBox.textContent = msg; okBox.style.display = 'block'; }
+      showToast(msg, 'success');
+    } catch (err) {
+      const msg = err.message || 'Could not update credentials.';
+      if (errBox) { errBox.textContent = msg; errBox.style.display = 'block'; }
+      showToast(msg, 'error');
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+    return;
+  }
+
   if (e.target.id !== 'settings-form') return;
   e.preventDefault();
   const payload = Object.fromEntries(new FormData(e.target).entries());

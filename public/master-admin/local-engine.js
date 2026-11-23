@@ -395,6 +395,59 @@
       return { ok: true };
     }
 
+    if (path === '/api/master-admin/auth/credentials' && m === 'PUT') {
+      const name = sanitizeStr(body?.name, 100);
+      const email = sanitizeStr(body?.email, 150).toLowerCase();
+      const currentPassword = String(body?.currentPassword || '');
+      const newPassword = String(body?.newPassword || '');
+      const confirmNewPassword = String(body?.confirmNewPassword || '');
+
+      if (!name || name.length < 2) throw makeError('Admin name must be at least 2 characters.', 400);
+      if (!isValidEmail(email)) throw makeError('Please enter a valid admin email address.', 400);
+      if (!currentPassword) throw makeError('Current password is required to save credential changes.', 400);
+      if (newPassword) {
+        if (newPassword.length < 8) throw makeError('New password must be at least 8 characters.', 400);
+        if (newPassword !== confirmNewPassword) throw makeError('New password and confirm password do not match.', 400);
+      }
+
+      const adminRow = db.admins.find(a => a.id === session.adminId);
+      if (!adminRow || adminRow.status !== 'Active') throw makeError('Admin account not found or inactive.', 404);
+      const ok = await verifyPassword(currentPassword, adminRow.password_hash);
+      if (!ok) {
+        writeAudit(db, {
+          actorId: session.adminId, actorEmail: session.email, action: 'ADMIN_CREDENTIALS_UPDATE_FAILED',
+          resourceType: 'admins', resourceId: String(adminRow.id), details: 'Incorrect current password supplied'
+        });
+        saveDb(db);
+        throw makeError('Current password is incorrect.', 401);
+      }
+      if (db.admins.some(a => a.email.toLowerCase() === email && a.id !== adminRow.id)) {
+        throw makeError('Another Master Admin account already uses that email address.', 409);
+      }
+
+      adminRow.name = name;
+      adminRow.email = email;
+      if (newPassword) {
+        adminRow.password_hash = await hashPassword(newPassword);
+      }
+      adminRow.updated_at = nowIso();
+
+      const nextSession = createSession(adminRow);
+      writeAudit(db, {
+        actorId: adminRow.id, actorEmail: email, action: 'ADMIN_CREDENTIALS_UPDATED',
+        resourceType: 'admins', resourceId: String(adminRow.id),
+        details: newPassword ? 'Updated Master Admin profile and rotated password' : 'Updated Master Admin profile details'
+      });
+      saveDb(db);
+      return {
+        ok: true,
+        token: nextSession.token,
+        csrfToken: nextSession.csrfToken,
+        admin: { id: adminRow.id, name: adminRow.name, email: adminRow.email, role: adminRow.role },
+        passwordChanged: Boolean(newPassword)
+      };
+    }
+
     // Sync any local Travel CRM website data stored in this browser
     importLocalTravelCrmData(db);
 

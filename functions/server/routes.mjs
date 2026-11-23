@@ -531,6 +531,87 @@ export async function handleApiRequest(req, res, urlObj) {
     return sendJson(res, 200, { ok: true });
   }
 
+  if (pathname === '/api/master-admin/auth/credentials' && method === 'PUT') {
+    let body;
+    try { body = await readJsonBody(req); } catch (e) { return sendJson(res, 400, { error: e.message }); }
+
+    const name = sanitizeStr(body.name, 100);
+    const email = sanitizeStr(body.email, 150).toLowerCase();
+    const currentPassword = String(body.currentPassword || '');
+    const newPassword = String(body.newPassword || '');
+    const confirmNewPassword = String(body.confirmNewPassword || '');
+
+    if (!name || name.length < 2) {
+      return sendJson(res, 400, { error: 'Admin name must be at least 2 characters.' });
+    }
+    if (!isValidEmail(email)) {
+      return sendJson(res, 400, { error: 'Please enter a valid admin email address.' });
+    }
+    if (!currentPassword) {
+      return sendJson(res, 400, { error: 'Current password is required to save credential changes.' });
+    }
+    if (newPassword) {
+      if (newPassword.length < 8) {
+        return sendJson(res, 400, { error: 'New password must be at least 8 characters.' });
+      }
+      if (newPassword !== confirmNewPassword) {
+        return sendJson(res, 400, { error: 'New password and confirm password do not match.' });
+      }
+    }
+
+    if (session.adminId === 0) {
+      return sendJson(res, 400, {
+        error: 'This session uses environment-configured credentials. Update MASTER_ADMIN_EMAIL and MASTER_ADMIN_PASSWORD in your server environment secrets.'
+      });
+    }
+
+    const adminRow = db.prepare('SELECT id, name, email, password_hash, role, status FROM admins WHERE id = ?').get(session.adminId);
+    if (!adminRow || adminRow.status !== 'Active') {
+      return sendJson(res, 404, { error: 'Admin account not found or inactive.' });
+    }
+    if (!verifyPassword(currentPassword, adminRow.password_hash)) {
+      writeAuditLog(db, {
+        actorType: 'master_admin', actorId: session.adminId, actorEmail: session.email,
+        action: 'ADMIN_CREDENTIALS_UPDATE_FAILED', resourceType: 'admins', resourceId: String(adminRow.id),
+        details: 'Incorrect current password supplied during credentials update', ip
+      });
+      return sendJson(res, 401, { error: 'Current password is incorrect.' });
+    }
+
+    const duplicate = db.prepare('SELECT id FROM admins WHERE lower(email) = ? AND id != ?').get(email, adminRow.id);
+    if (duplicate) {
+      return sendJson(res, 409, { error: 'Another Master Admin account already uses that email address.' });
+    }
+
+    if (newPassword) {
+      const nextHash = hashPassword(newPassword);
+      db.prepare("UPDATE admins SET name = ?, email = ?, password_hash = ?, updated_at = datetime('now') WHERE id = ?")
+        .run(name, email, nextHash, adminRow.id);
+    } else {
+      db.prepare("UPDATE admins SET name = ?, email = ?, updated_at = datetime('now') WHERE id = ?")
+        .run(name, email, adminRow.id);
+    }
+
+    const updatedAdmin = { id: adminRow.id, name, email, role: adminRow.role };
+    const oldToken = getBearerToken(req);
+    const nextSession = createAdminSession(updatedAdmin);
+    revokeAdminSession(oldToken);
+
+    writeAuditLog(db, {
+      actorType: 'master_admin', actorId: adminRow.id, actorEmail: email,
+      action: 'ADMIN_CREDENTIALS_UPDATED', resourceType: 'admins', resourceId: String(adminRow.id),
+      details: newPassword ? 'Updated Master Admin profile and rotated password' : 'Updated Master Admin profile details', ip
+    });
+
+    return sendJson(res, 200, {
+      ok: true,
+      token: nextSession.token,
+      csrfToken: nextSession.csrfToken,
+      admin: updatedAdmin,
+      passwordChanged: Boolean(newPassword)
+    });
+  }
+
   // -------------------------------------------------------------------------
   // DASHBOARD ANALYTICS
   // -------------------------------------------------------------------------
