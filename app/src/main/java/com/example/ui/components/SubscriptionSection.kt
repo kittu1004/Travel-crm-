@@ -227,50 +227,117 @@ fun SubscriptionModuleContent(
       }
     }
 
-    // 1-Day Free Trial Coupon Code Card
+    // 1-Day Free Trial Plan Card (₹0 with Coupon Code Demo1day)
     Card(
       shape = RoundedCornerShape(18.dp),
       colors = CardDefaults.cardColors(containerColor = CardSurface),
-      border = BorderStroke(1.5.dp, SidebarActiveBlue.copy(alpha = 0.35f)),
-      elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-      modifier = Modifier.fillMaxWidth()
+      border = BorderStroke(2.dp, Color(0xFF0EA5E9)),
+      elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag("subscription_plan_card_trial_1_day")
     ) {
       Column(
         modifier = Modifier.padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
       ) {
         Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp)
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
         ) {
-          Box(
-            modifier = Modifier
-              .size(40.dp)
-              .clip(RoundedCornerShape(11.dp))
-              .background(Color(0xFF0EA5E9)),
-            contentAlignment = Alignment.Center
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f)
           ) {
-            Icon(
-              imageVector = Icons.Default.LocalOffer,
-              contentDescription = null,
-              tint = Color.White,
-              modifier = Modifier.size(21.dp)
-            )
+            Box(
+              modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(Color(0xFF0EA5E9)),
+              contentAlignment = Alignment.Center
+            ) {
+              Icon(
+                imageVector = Icons.Default.LocalOffer,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(21.dp)
+              )
+            }
+            Column {
+              Text(
+                text = "1-Day Free Trial Plan",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 17.sp,
+                color = TextPrimaryDark
+              )
+              Text(
+                text = "Coupon Code: Demo1day",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF0284C7)
+              )
+            }
           }
-          Column(modifier = Modifier.weight(1f)) {
+          Surface(
+            color = if (hasActiveAccess && subscriptionStatus?.isTrial == true) KpiGreenIcon else Color(0xFF0EA5E9),
+            shape = RoundedCornerShape(999.dp)
+          ) {
             Text(
-              text = "1-Day Free Trial Coupon",
+              text = if (hasActiveAccess && subscriptionStatus?.isTrial == true) "ACTIVE TRIAL" else "FREE TRIAL",
+              color = Color.White,
+              fontSize = 10.sp,
               fontWeight = FontWeight.ExtraBold,
-              fontSize = 16.sp,
-              color = TextPrimaryDark
-            )
-            Text(
-              text = "Use coupon code Demo1day to unlock the full SaaS platform for 24 hours.",
-              fontSize = 12.sp,
-              color = TextSecondarySlate
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
             )
           }
         }
+
+        Row(
+          verticalAlignment = Alignment.Bottom,
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          Text(
+            text = "₹0",
+            fontSize = 30.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = Color(0xFF0284C7)
+          )
+          Text(
+            text = "/ 1 day (24 hours free SaaS access)",
+            fontSize = 13.sp,
+            color = TextSecondarySlate,
+            modifier = Modifier.padding(bottom = 5.dp)
+          )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+          listOf(
+            "Instant 24-hour trial access to all Travel CRM modules",
+            "Create Bookings, Leads, Drivers, Vehicles & Tax Invoices",
+            "Enter coupon code Demo1day below to unlock immediately"
+          ).forEach { feature ->
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              Icon(
+                imageVector = Icons.Default.CheckCircle,
+                contentDescription = null,
+                tint = Color(0xFF0EA5E9),
+                modifier = Modifier.size(16.dp)
+              )
+              Text(
+                text = feature,
+                fontSize = 12.5.sp,
+                color = TextPrimaryDark
+              )
+            }
+          }
+        }
+
+        HorizontalDivider(color = CardBorder)
 
         val fieldColors = OutlinedTextFieldDefaults.colors(
           focusedBorderColor = SidebarActiveBlue,

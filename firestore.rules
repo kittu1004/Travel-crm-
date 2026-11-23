@@ -50,17 +50,21 @@ service cloud.firestore {
                'distanceKm', 'tripDate', 'createdAt', 'updatedAt'
              ]) &&
              data.keys().hasOnly([
-               'userId', 'customerName', 'companyName', 'customerPhone', 'pickupLocation', 'dropLocation',
-               'vehicleCategory', 'vehicleModel', 'vehicleNumber', 'driverName', 'driverPhone', 'tripStatus', 'paymentStatus',
-               'paymentChannel', 'baseAmount', 'tollCharges', 'parkingCharges', 'gstAmount',
-               'totalAmount', 'expenseAmount', 'distanceKm', 'tripDate', 'createdAt', 'updatedAt'
+               'userId', 'customerName', 'companyName', 'customerAddress', 'customerPhone',
+               'pickupLocation', 'dropLocation', 'tripPackage',
+               'vehicleCategory', 'vehicleModel', 'vehicleNumber', 'driverName', 'driverPhone',
+               'tripStatus', 'paymentStatus', 'paymentChannel', 'baseAmount', 'tollCharges',
+               'parkingCharges', 'gstAmount', 'totalAmount', 'expenseAmount', 'distanceKm',
+               'tripDate', 'createdAt', 'updatedAt'
              ]) &&
              data.userId is string && data.userId == userId &&
              data.customerName is string && data.customerName.size() <= 100 &&
              (!('companyName' in data) || (data.companyName is string && data.companyName.size() <= 100)) &&
+             (!('customerAddress' in data) || (data.customerAddress is string && data.customerAddress.size() <= 250)) &&
              data.customerPhone is string && data.customerPhone.size() <= 30 &&
              data.pickupLocation is string && data.pickupLocation.size() <= 150 &&
              data.dropLocation is string && data.dropLocation.size() <= 150 &&
+             (!('tripPackage' in data) || (data.tripPackage is string && data.tripPackage.size() <= 80)) &&
              isValidVehicleCategory(data.vehicleCategory) &&
              (!('vehicleModel' in data) || (data.vehicleModel is string && data.vehicleModel.size() <= 100)) &&
              data.vehicleNumber is string && data.vehicleNumber.size() <= 30 &&
@@ -154,18 +158,36 @@ service cloud.firestore {
                'createdAt', 'updatedAt'
              ]) &&
              data.keys().hasOnly([
-               'userId', 'clientName', 'clientPhone', 'routeSummary',
-               'preferredCategory', 'quotedAmount', 'status', 'source',
+               'userId', 'clientName', 'clientPhone', 'customerAddress', 'clientEmail',
+               'pickupLocation', 'dropLocation', 'routeSummary', 'travelDateTime', 'tripType',
+               'preferredCategory', 'quotedAmount', 'status', 'priority', 'passengersCount',
+               'tripNotes', 'source', 'referrerName', 'referrerPhone', 'referrerOrganization',
+               'referralCommission', 'commissionStatus', 'referenceNotes',
                'createdAt', 'updatedAt'
              ]) &&
              data.userId is string && data.userId == userId &&
              data.clientName is string && data.clientName.size() <= 100 &&
              data.clientPhone is string && data.clientPhone.size() <= 30 &&
-             data.routeSummary is string && data.routeSummary.size() <= 150 &&
-             isValidVehicleCategory(data.preferredCategory) &&
+             (!('customerAddress' in data) || (data.customerAddress is string && data.customerAddress.size() <= 250)) &&
+             (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 120)) &&
+             (!('pickupLocation' in data) || (data.pickupLocation is string && data.pickupLocation.size() <= 150)) &&
+             (!('dropLocation' in data) || (data.dropLocation is string && data.dropLocation.size() <= 150)) &&
+             data.routeSummary is string && data.routeSummary.size() <= 200 &&
+             (!('travelDateTime' in data) || (data.travelDateTime is string && data.travelDateTime.size() <= 60)) &&
+             (!('tripType' in data) || (data.tripType is string && data.tripType.size() <= 60)) &&
+             data.preferredCategory is string && data.preferredCategory.size() <= 80 &&
              data.quotedAmount is int && data.quotedAmount >= 0 && data.quotedAmount <= 100000000 &&
-             data.status is string && data.status in ['New', 'Quoted', 'Converted', 'Lost'] &&
-             data.source is string && data.source.size() <= 50;
+             data.status is string && data.status.size() >= 1 && data.status.size() <= 60 &&
+             (!('priority' in data) || (data.priority is string && data.priority.size() <= 30)) &&
+             (!('passengersCount' in data) || (data.passengersCount is int && data.passengersCount >= 0 && data.passengersCount <= 500)) &&
+             (!('tripNotes' in data) || (data.tripNotes is string && data.tripNotes.size() <= 600)) &&
+             data.source is string && data.source.size() <= 80 &&
+             (!('referrerName' in data) || (data.referrerName is string && data.referrerName.size() <= 100)) &&
+             (!('referrerPhone' in data) || (data.referrerPhone is string && data.referrerPhone.size() <= 30)) &&
+             (!('referrerOrganization' in data) || (data.referrerOrganization is string && data.referrerOrganization.size() <= 120)) &&
+             (!('referralCommission' in data) || (data.referralCommission is string && data.referralCommission.size() <= 60)) &&
+             (!('commissionStatus' in data) || (data.commissionStatus is string && data.commissionStatus.size() <= 60)) &&
+             (!('referenceNotes' in data) || (data.referenceNotes is string && data.referenceNotes.size() <= 600));
     }
 
     // 5. Customer Validation Blueprint
@@ -228,7 +250,8 @@ service cloud.firestore {
                          incoming().userId == existing().userId &&
                          isValidTimestampsOnUpdate(incoming(), existing()) &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
-                           'customerName', 'companyName', 'customerPhone', 'pickupLocation', 'dropLocation',
+                           'customerName', 'companyName', 'customerAddress', 'customerPhone',
+                           'pickupLocation', 'dropLocation', 'tripPackage',
                            'vehicleCategory', 'vehicleModel', 'vehicleNumber', 'driverName', 'driverPhone', 'tripStatus',
                            'paymentStatus', 'paymentChannel', 'baseAmount', 'tollCharges',
                            'parkingCharges', 'gstAmount', 'totalAmount', 'expenseAmount',
@@ -289,8 +312,11 @@ service cloud.firestore {
                          incoming().userId == existing().userId &&
                          isValidTimestampsOnUpdate(incoming(), existing()) &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
-                           'clientName', 'clientPhone', 'routeSummary', 'preferredCategory',
-                           'quotedAmount', 'status', 'source', 'updatedAt'
+                           'clientName', 'clientPhone', 'customerAddress', 'clientEmail',
+                           'pickupLocation', 'dropLocation', 'routeSummary', 'travelDateTime', 'tripType',
+                           'preferredCategory', 'quotedAmount', 'status', 'priority', 'passengersCount',
+                           'tripNotes', 'source', 'referrerName', 'referrerPhone', 'referrerOrganization',
+                           'referralCommission', 'commissionStatus', 'referenceNotes', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(leadId);
       }

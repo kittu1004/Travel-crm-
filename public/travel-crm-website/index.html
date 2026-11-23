@@ -6382,16 +6382,24 @@ function renderSubscriptionSection() {
     ? `<div class="sub-success-alert">${escapeHtml(state.subscriptionSuccess)}</div>`
     : '';
 
+  const isTrialActive = active && sub && sub.isTrial;
   const couponCard = `
-    <div class="sub-coupon-card">
+    <div class="sub-coupon-card" style="border:2px solid #0EA5E9; background:linear-gradient(180deg, #F0F9FF 0%, #FFFFFF 45%);">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
         <div>
-          <div class="card-main-heading" style="font-size:16px;">&#127991; 1-Day Free Trial Coupon Code</div>
-          <div style="font-size:12.5px; color:var(--text-secondary); margin-top:3px;">
-            After login, enter coupon code <strong>Demo1day</strong> to get instant 24-hour free trial access to all FleetCRM SaaS modules.
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div class="card-main-heading" style="font-size:18px;">&#127991; 1-Day Free Trial Plan</div>
+            <span class="sub-plan-badge" style="background:${isTrialActive ? '#059669' : '#0EA5E9'};">${isTrialActive ? 'ACTIVE TRIAL' : 'FREE TRIAL PLAN'}</span>
+          </div>
+          <div style="display:flex; align-items:baseline; gap:8px; margin-top:6px;">
+            <span style="font-size:30px; font-weight:800; color:#0284C7; line-height:1;">&#8377;0</span>
+            <span style="font-size:13px; color:var(--text-secondary);">/ 1 day (24 hours full SaaS access)</span>
+          </div>
+          <div style="font-size:12.5px; color:var(--text-secondary); margin-top:6px;">
+            Enter coupon code <strong>Demo1day</strong> below to unlock instant 24-hour free trial access to all FleetCRM SaaS modules (Bookings, Leads, Fleet, Drivers, Invoices &amp; GST).
           </div>
         </div>
-        <span class="status-badge blue">Coupon: Demo1day</span>
+        <span class="status-badge blue" style="font-size:12.5px; padding:6px 12px;">Coupon Code: Demo1day</span>
       </div>
       <form onsubmit="applyTrialCoupon(event)" class="sub-coupon-row" autocomplete="off">
         <div class="input-box">

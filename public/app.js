@@ -12,8 +12,9 @@
    ========================================================================== */
 
 const STORAGE_KEYS = {
-  ACCOUNTS: 'fleetcrm_mobile_accounts',
-  SESSION: 'fleetcrm_active_mobile_session',
+  ACCOUNTS: 'fleetcrm_email_accounts',
+  GOOGLE_ACCOUNTS: 'fleetcrm_google_accounts',
+  SESSION: 'fleetcrm_active_account_session',
   DATA_PREFIX: 'fleetcrm_user_data_'
 };
 
@@ -26,10 +27,65 @@ const SECTIONS = [
   { id: 'VEHICLES_MAINTENANCE', title: 'Vehicles Maintenance', icon: '&#128663;', tint: '#FACC15' },
   { id: 'DRIVER_ROSTER', title: 'Driver Roster', icon: '&#129706;', tint: '#F472B6' },
   { id: 'TRIP_EXPENSES', title: 'Trip Details & Expenses', icon: '&#8645;', tint: '#FB7185' },
+  { id: 'PAYMENTS', title: 'Payments', icon: '&#128179;', tint: '#34D399' },
   { id: 'CUSTOMERS_ACCOUNTS', title: 'Customer Data', icon: '&#128101;', tint: '#38BDF8' },
   { id: 'USER_ROLES', title: 'User Accounts & Roles', icon: '&#128272;', tint: '#C4B5FD' },
   { id: 'REPORTS_EXPORT', title: 'Reports & Export', icon: '&#128202;', tint: '#4ADE80' },
+  { id: 'SUBSCRIPTION', title: 'Subscription', icon: '&#11088;', tint: '#F59E0B' },
   { id: 'SYSTEM_SETTINGS', title: 'System Settings', icon: '&#9881;', tint: '#E2E8F0' }
+];
+
+const TRIAL_COUPON_CODE = 'Demo1day';
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const SUBSCRIPTION_PLANS = [
+  {
+    id: 'MONTHLY_99',
+    name: 'Monthly Plan',
+    priceInr: 99,
+    durationDays: 30,
+    cycleLabel: '/ month (30 days)',
+    badge: '',
+    cardClass: '',
+    accent: '#006CFF',
+    tagline: 'Flexible monthly access for growing travel agencies.',
+    features: [
+      'Unlimited Bookings, Leads & Tax Invoices',
+      'Fleet Maintenance, Drivers & Trip Expenses',
+      'Payments Ledger, GST Reports & PDF Exports'
+    ]
+  },
+  {
+    id: 'SIX_MONTHS_599',
+    name: '6 Months Plan',
+    priceInr: 599,
+    durationDays: 180,
+    cycleLabel: '/ 6 months (180 days)',
+    badge: 'POPULAR',
+    cardClass: 'popular',
+    accent: '#7C3AED',
+    tagline: 'Uninterrupted half-yearly SaaS fleet operations.',
+    features: [
+      'All Monthly Plan SaaS Modules Included',
+      'Complete Customer Accounts & Payment Tracking',
+      'GST Filing Statements & Unlimited Downloads'
+    ]
+  },
+  {
+    id: 'YEARLY_999',
+    name: '1 Year Plan',
+    priceInr: 999,
+    durationDays: 365,
+    cycleLabel: '/ year (365 days)',
+    badge: 'BEST VALUE',
+    cardClass: 'best-value',
+    accent: '#059669',
+    tagline: 'Maximum savings for full-year fleet & travel CRM.',
+    features: [
+      'Full-Year Access to All FleetCRM SaaS Tools',
+      'Save ₹189 compared to Monthly billing',
+      'Unlimited Invoices, GST Slabs, Profit & Loss Reports'
+    ]
+  }
 ];
 
 const INFLOW_CATEGORIES = [
@@ -52,15 +108,19 @@ const GST_SLABS = [
 
 let state = {
   authMode: 'login',
+  activeEmail: '',
   activeMobile: '',
+  authProvider: 'email',
   selectedSection: 'DASHBOARD',
   selectedInflowCategory: 'All Inflows',
   selectedVehicleTab: 0, // 0 = Vehicles & Documents, 1 = Vehicle Maintenance
   selectedGstFilterTab: 'ALL', // 'ALL', '0', '5', '12', '18'
+  selectedPaymentFilter: 'ALL', // 'ALL', 'Paid', 'Pending', or category name
   activeFormGstRate: 5,
   isFormOpen: false,
   editingBookingId: null,
   editingTripExpenseId: null,
+  editingPaymentId: null,
   editingLeadId: null,
   editingVehicleId: null,
   editingDriverId: null,
@@ -70,12 +130,26 @@ let state = {
   vehicles: [],
   leads: [],
   customers: [],
+  payments: [],
+  subscription: null,
+  subscriptionError: '',
+  subscriptionSuccess: '',
   settings: {
     agencyName: '',
     agencyGstin: '',
     defaultGstPercent: 5
   }
 };
+
+const PAYMENT_CATEGORIES = [
+  'EMI Payment',
+  'Salaries',
+  'Rent',
+  'Maintenance',
+  'Advance',
+  'Food & Beverages',
+  'Other'
+];
 
 function todayDdMmYyyy() {
   const d = new Date();
@@ -786,8 +860,43 @@ function renderGstSelectTabsHtml(currentRate, onSelectFnName) {
 }
 
 /* ==========================================================================
-   MOBILE NUMBER + PASSWORD AUTHENTICATION (NO EMAIL LOGIN)
+   GOOGLE ACCOUNT & EMAIL + PASSWORD AUTHENTICATION
    ========================================================================== */
+function normalizeEmail(raw) {
+  return String(raw || '').trim().toLowerCase();
+}
+
+function isValidEmail(raw) {
+  const email = normalizeEmail(raw);
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 150;
+}
+
+function generateWebSalt() {
+  const bytes = new Uint8Array(16);
+  if (window.crypto && window.crypto.getRandomValues) {
+    window.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function hashWebPassword(salt, password) {
+  const text = `${salt}:${password}`;
+  if (window.crypto && window.crypto.subtle) {
+    const encoded = new TextEncoder().encode(text);
+    const buf = await window.crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  // Fallback deterministic hash when subtle crypto is unavailable on non-HTTPS localhost
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
 function getAccounts() {
   try {
     return JSON.parse(localStorage.getItem(STORAGE_KEYS.ACCOUNTS) || '{}');
@@ -798,6 +907,20 @@ function getAccounts() {
 
 function saveAccounts(accounts) {
   localStorage.setItem(STORAGE_KEYS.ACCOUNTS, JSON.stringify(accounts));
+}
+
+function getGoogleAccounts() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEYS.GOOGLE_ACCOUNTS) || '[]');
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveGoogleAccount(email, displayName) {
+  const list = getGoogleAccounts().filter(a => a.email !== email);
+  list.unshift({ email, displayName: displayName || email.split('@')[0] });
+  localStorage.setItem(STORAGE_KEYS.GOOGLE_ACCOUNTS, JSON.stringify(list.slice(0, 6)));
 }
 
 function switchAuthTab(mode) {
@@ -822,17 +945,17 @@ function hideAuthAlert() {
   if (el) el.style.display = 'none';
 }
 
-function handleAuthSubmit(e) {
+async function handleAuthSubmit(e) {
   e.preventDefault();
-  const mobile = normalizeMobile(document.getElementById('auth-mobile').value);
+  const email = normalizeEmail(document.getElementById('auth-email').value);
   const password = document.getElementById('auth-password').value;
   const confirmPassword = document.getElementById('auth-confirm-password').value;
 
-  if (mobile.length !== 10) {
-    return showAuthAlert('Enter a valid 10-digit mobile number.');
+  if (!isValidEmail(email)) {
+    return showAuthAlert('Enter a valid email address.');
   }
-  if (password.length < 4) {
-    return showAuthAlert('Password must be at least 4 characters.');
+  if (password.length < 6) {
+    return showAuthAlert('Password must be at least 6 characters.');
   }
 
   const accounts = getAccounts();
@@ -840,43 +963,159 @@ function handleAuthSubmit(e) {
     if (password !== confirmPassword) {
       return showAuthAlert('Passwords do not match.');
     }
-    accounts[mobile] = { password };
+    if (accounts[email]) {
+      return showAuthAlert('An account with this email already exists. Tap Login instead.');
+    }
+    const salt = generateWebSalt();
+    const hash = await hashWebPassword(salt, password);
+    accounts[email] = { salt, hash, provider: 'email' };
     saveAccounts(accounts);
-    completeMobileLogin(mobile);
+    completeAccountLogin(email, 'email');
   } else {
-    if (!accounts[mobile]) {
-      return showAuthAlert('Mobile number not registered. Tap Register to create login.');
+    const entry = accounts[email];
+    if (!entry) {
+      return showAuthAlert('Email not registered. Tap Register to create an account.');
     }
-    if (accounts[mobile].password !== password) {
-      return showAuthAlert('Incorrect mobile number or password.');
+    const actualHash = await hashWebPassword(entry.salt || '', password);
+    if (!entry.hash || actualHash !== entry.hash) {
+      return showAuthAlert('Incorrect email or password.');
     }
-    completeMobileLogin(mobile);
+    completeAccountLogin(email, 'email');
   }
 }
 
-function completeMobileLogin(mobile) {
-  state.activeMobile = mobile;
-  localStorage.setItem(STORAGE_KEYS.SESSION, mobile);
-  loadUserData(mobile);
-  document.getElementById('auth-view').style.display = 'none';
-  document.getElementById('app-view').style.display = 'flex';
-  renderApp();
+function selectSavedGoogleAccount(idx) {
+  const list = getGoogleAccounts();
+  const acct = list[idx];
+  if (acct && acct.email) {
+    completeGoogleAccountLogin(acct.email, acct.displayName || '');
+  }
 }
 
-function signOutMobile() {
-  localStorage.removeItem(STORAGE_KEYS.SESSION);
-  state.activeMobile = '';
-  document.getElementById('app-view').style.display = 'none';
-  document.getElementById('auth-view').style.display = 'flex';
-  document.getElementById('auth-password').value = '';
-}
+function openGoogleSignInFlow() {
+  hideAuthAlert();
+  const savedGoogle = getGoogleAccounts();
+  const savedListHtml = savedGoogle.length > 0
+    ? `
+      <div style="margin-bottom:14px;">
+        <div class="field-label" style="margin-bottom:8px;">Choose a Google Account</div>
+        ${savedGoogle.map((a, idx) => `
+          <button type="button" class="google-acct-option" onclick="selectSavedGoogleAccount(${idx})">
+            <div class="google-acct-avatar">${escapeHtml((a.displayName || a.email || 'G')[0].toUpperCase())}</div>
+            <div>
+              <div style="font-size:14px; font-weight:800; color:var(--text-primary);">${escapeHtml(a.displayName)}</div>
+              <div style="font-size:12px; color:var(--text-secondary);">${escapeHtml(a.email)}</div>
+            </div>
+          </button>
+        `).join('')}
+      </div>
+      <div class="auth-divider">or sign in with another Google account</div>
+    `
+    : '';
 
-function openResetPasswordModal() {
-  const currentMobile = document.getElementById('auth-mobile').value || '';
   openModal(`
     <div class="modal-wave-header">
       <div>
-        <div class="modal-badge-pill">MOBILE PASSWORD RESET</div>
+        <div class="modal-badge-pill">GOOGLE ACCOUNT SIGN-IN</div>
+        <div class="modal-title">Sign in with Google</div>
+      </div>
+      <button class="back-white-btn" onclick="closeModal()">&#10005;</button>
+    </div>
+    <form onsubmit="submitGoogleAccountModal(event)" autocomplete="off">
+      <div class="modal-body-scroll">
+        <div class="step-card">
+          <div class="step-card-body">
+            ${savedListHtml}
+            <div class="field-group">
+              <label class="field-label">Google Email Address</label>
+              <div class="input-box">
+                <span class="input-icon">&#9993;</span>
+                <input type="email" id="google-signin-email" placeholder="yourname@gmail.com" required />
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Account Name (Optional)</label>
+              <div class="input-box">
+                <input type="text" id="google-signin-name" placeholder="Your Full Name" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer-bar">
+        <button type="submit" class="btn-save-green">Continue with Google</button>
+        <button type="button" class="btn-cancel-outline" onclick="closeModal()">Cancel</button>
+      </div>
+    </form>
+  `);
+}
+
+function submitGoogleAccountModal(e) {
+  e.preventDefault();
+  const email = normalizeEmail(document.getElementById('google-signin-email').value);
+  const name = (document.getElementById('google-signin-name').value || '').trim();
+  if (!isValidEmail(email)) {
+    alert('Enter a valid Google email address.');
+    return;
+  }
+  completeGoogleAccountLogin(email, name);
+}
+
+function completeGoogleAccountLogin(email, displayName) {
+  const cleanEmail = normalizeEmail(email);
+  saveGoogleAccount(cleanEmail, displayName || cleanEmail.split('@')[0]);
+  closeModal();
+  completeAccountLogin(cleanEmail, 'google');
+}
+
+function completeAccountLogin(email, provider = 'email') {
+  const cleanEmail = normalizeEmail(email);
+  state.activeEmail = cleanEmail;
+  state.activeMobile = cleanEmail;
+  state.authProvider = provider || 'email';
+  localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({ email: cleanEmail, provider: state.authProvider }));
+  loadUserData(cleanEmail);
+  state.subscriptionError = '';
+  state.subscriptionSuccess = '';
+  if (!hasActiveSubscriptionAccess()) {
+    state.selectedSection = 'SUBSCRIPTION';
+  } else if (state.selectedSection === 'SUBSCRIPTION') {
+    state.selectedSection = 'DASHBOARD';
+  }
+  document.getElementById('auth-view').style.display = 'none';
+  document.getElementById('app-view').style.display = 'flex';
+  renderApp();
+  syncSavedDataToMasterAdmin();
+}
+
+function completeMobileLogin(identifier) {
+  completeAccountLogin(identifier, 'email');
+}
+
+function signOutAccount() {
+  localStorage.removeItem(STORAGE_KEYS.SESSION);
+  state.activeEmail = '';
+  state.activeMobile = '';
+  state.authProvider = 'email';
+  state.subscription = null;
+  state.subscriptionError = '';
+  state.subscriptionSuccess = '';
+  document.getElementById('app-view').style.display = 'none';
+  document.getElementById('auth-view').style.display = 'flex';
+  const pwdEl = document.getElementById('auth-password');
+  if (pwdEl) pwdEl.value = '';
+}
+
+function signOutMobile() {
+  signOutAccount();
+}
+
+function openResetPasswordModal() {
+  const currentEmail = document.getElementById('auth-email')?.value || '';
+  openModal(`
+    <div class="modal-wave-header">
+      <div>
+        <div class="modal-badge-pill">EMAIL PASSWORD RESET</div>
         <div class="modal-title">Reset Password</div>
       </div>
       <button class="back-white-btn" onclick="closeModal()">&#10005;</button>
@@ -886,14 +1125,14 @@ function openResetPasswordModal() {
         <div class="step-card">
           <div class="step-card-body">
             <div class="field-group">
-              <label class="field-label">Registered 10-Digit Mobile Number</label>
+              <label class="field-label">Registered Email Address</label>
               <div class="input-box">
-                <span class="input-prefix">+91</span>
-                <input type="tel" id="reset-mobile" maxlength="10" value="${currentMobile}" required />
+                <span class="input-icon">&#9993;</span>
+                <input type="email" id="reset-email" value="${escapeHtml(currentEmail)}" placeholder="name@company.com" required />
               </div>
             </div>
             <div class="field-group">
-              <label class="field-label">New Password</label>
+              <label class="field-label">New Password (min 6 chars)</label>
               <div class="input-box">
                 <input type="password" id="reset-new-pwd" placeholder="Enter new password" required />
               </div>
@@ -915,40 +1154,44 @@ function openResetPasswordModal() {
   `);
 }
 
-function submitPasswordReset(e) {
+async function submitPasswordReset(e) {
   e.preventDefault();
-  const mobile = normalizeMobile(document.getElementById('reset-mobile').value);
+  const email = normalizeEmail(document.getElementById('reset-email').value);
   const newPwd = document.getElementById('reset-new-pwd').value;
   const confirmPwd = document.getElementById('reset-confirm-pwd').value;
   const accounts = getAccounts();
-  if (mobile.length !== 10 || !accounts[mobile]) {
-    alert('Mobile number is not registered.');
+  if (!isValidEmail(email) || !accounts[email]) {
+    alert('Email address is not registered.');
     return;
   }
-  if (newPwd.length < 4 || newPwd !== confirmPwd) {
-    alert('Passwords must match and be at least 4 characters.');
+  if (newPwd.length < 6 || newPwd !== confirmPwd) {
+    alert('Passwords must match and be at least 6 characters.');
     return;
   }
-  accounts[mobile].password = newPwd;
+  const salt = generateWebSalt();
+  const hash = await hashWebPassword(salt, newPwd);
+  accounts[email] = { salt, hash, provider: 'email' };
   saveAccounts(accounts);
   closeModal();
   switchAuthTab('login');
-  document.getElementById('auth-mobile').value = mobile;
-  showAuthAlert(`Password updated for +91 ${mobile}. Please login.`, 'success');
+  document.getElementById('auth-email').value = email;
+  showAuthAlert(`Password updated for ${email}. Please login.`, 'success');
 }
 
 /* ==========================================================================
-   LOCAL USER DATA PERSISTENCE (SCOPED PER LOGGED-IN MOBILE NUMBER)
+   LOCAL USER DATA PERSISTENCE (SCOPED PER LOGGED-IN ACCOUNT EMAIL)
    ========================================================================== */
-function loadUserData(mobile) {
+function loadUserData(accountKey) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.DATA_PREFIX + mobile);
+    const raw = localStorage.getItem(STORAGE_KEYS.DATA_PREFIX + accountKey);
     if (!raw) {
       state.bookings = [];
       state.drivers = [];
       state.vehicles = [];
       state.leads = [];
       state.customers = [];
+      state.payments = [];
+      state.subscription = null;
       return;
     }
     const parsed = JSON.parse(raw);
@@ -957,22 +1200,168 @@ function loadUserData(mobile) {
     state.vehicles = parsed.vehicles || [];
     state.leads = parsed.leads || [];
     state.customers = parsed.customers || [];
+    state.payments = parsed.payments || [];
+    state.subscription = parsed.subscription || null;
     state.settings = parsed.settings || { agencyName: '', agencyGstin: '', defaultGstPercent: 5 };
     state.activeFormGstRate = Number(state.settings.defaultGstPercent) || 0;
   } catch (_) {}
 }
 
 function saveUserData() {
-  if (!state.activeMobile) return;
+  const key = state.activeEmail || state.activeMobile;
+  if (!key) return;
   const payload = {
     bookings: state.bookings,
     drivers: state.drivers,
     vehicles: state.vehicles,
     leads: state.leads,
     customers: state.customers,
+    payments: state.payments,
+    subscription: state.subscription,
     settings: state.settings
   };
-  localStorage.setItem(STORAGE_KEYS.DATA_PREFIX + state.activeMobile, JSON.stringify(payload));
+  localStorage.setItem(STORAGE_KEYS.DATA_PREFIX + key, JSON.stringify(payload));
+  syncSavedDataToMasterAdmin();
+}
+
+let masterAdminSyncTimer = null;
+function syncSavedDataToMasterAdmin() {
+  const email = (state.activeEmail || '').trim().toLowerCase();
+  if (!email || !email.includes('@')) return;
+  if (masterAdminSyncTimer) clearTimeout(masterAdminSyncTimer);
+  masterAdminSyncTimer = setTimeout(() => {
+    try {
+      const bookingsPayload = (state.bookings || []).slice(0, 200).map((b, idx) => ({
+        ref: String(b.id || `WEB-${idx + 1}`),
+        customer_name: b.customerName || 'Customer',
+        route: [b.pickupLocation, b.dropLocation].filter(Boolean).join(' -> ') || b.tripPackage || 'Trip',
+        amount_inr: Number(b.totalAmount || b.baseAmount || 0),
+        status: b.tripStatus || 'Active',
+        booking_date: b.tripDate || new Date().toISOString().slice(0, 10)
+      }));
+
+      const firstCustomerPhone = (state.customers || []).find(c => c.phone)?.phone || '';
+      const subPayload = state.subscription ? {
+        plan_id: state.subscription.planId || '',
+        plan_name: state.subscription.planName || '',
+        price_inr: Number(state.subscription.priceInr || 0),
+        is_trial: Boolean(state.subscription.isTrial),
+        coupon_code: state.subscription.couponCode || '',
+        activated_at: Number(state.subscription.activatedAt || Date.now()),
+        expires_at: Number(state.subscription.expiresAt || Date.now())
+      } : null;
+
+      fetch('/api/sync/crm-snapshot', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: JSON.stringify({
+          source: 'travel_crm_website',
+          email,
+          owner_name: (state.settings && state.settings.agencyName) ? state.settings.agencyName : email.split('@')[0],
+          company_name: (state.settings && state.settings.agencyName) ? state.settings.agencyName : '',
+          mobile_number: firstCustomerPhone,
+          address: (state.settings && state.settings.agencyGstin) ? `GSTIN: ${state.settings.agencyGstin}` : '',
+          subscription: subPayload,
+          bookings: bookingsPayload,
+          stats: {
+            bookings_count: (state.bookings || []).length,
+            customers_count: (state.customers || []).length,
+            vehicles_count: (state.vehicles || []).length,
+            drivers_count: (state.drivers || []).length,
+            leads_count: (state.leads || []).length,
+            payments_count: (state.payments || []).length
+          }
+        })
+      }).catch(() => {});
+    } catch (_) {}
+  }, 500);
+}
+
+function hasActiveSubscriptionAccess() {
+  return !!(state.subscription && Number(state.subscription.expiresAt) > Date.now());
+}
+
+function formatSubscriptionRemaining(expiresAt) {
+  const diff = Number(expiresAt) - Date.now();
+  if (diff <= 0) return 'Expired';
+  const totalMinutes = Math.floor(diff / (60 * 1000));
+  const days = Math.floor(totalMinutes / (24 * 60));
+  const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
+  const mins = totalMinutes % 60;
+  if (days >= 1) return `${days}d ${hours}h remaining`;
+  if (hours >= 1) return `${hours}h ${mins}m remaining`;
+  return `${Math.max(1, mins)}m remaining`;
+}
+
+function formatSubscriptionExpiryDate(expiresAt) {
+  try {
+    const d = new Date(Number(expiresAt));
+    return d.toLocaleString('en-IN', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  } catch (_) {
+    return '';
+  }
+}
+
+function applyTrialCoupon(e) {
+  if (e) e.preventDefault();
+  const input = document.getElementById('sub-coupon-input');
+  const code = (input ? input.value : '').trim();
+  if (!code) {
+    state.subscriptionError = 'Please enter coupon code Demo1day to activate your 1-day free trial.';
+    state.subscriptionSuccess = '';
+    renderApp();
+    return;
+  }
+  if (code.toLowerCase() !== TRIAL_COUPON_CODE.toLowerCase()) {
+    state.subscriptionError = 'Invalid coupon code. Enter Demo1day to unlock your 1-day free trial.';
+    state.subscriptionSuccess = '';
+    renderApp();
+    return;
+  }
+  const now = Date.now();
+  state.subscription = {
+    planId: 'TRIAL_1_DAY',
+    planName: '1-Day Free Trial (Demo1day)',
+    priceInr: 0,
+    isTrial: true,
+    couponCode: TRIAL_COUPON_CODE,
+    activatedAt: now,
+    expiresAt: now + ONE_DAY_MS
+  };
+  state.subscriptionError = '';
+  state.subscriptionSuccess = '1-Day Free Trial activated with coupon Demo1day! You now have full SaaS platform access for 24 hours.';
+  saveUserData();
+  state.selectedSection = 'DASHBOARD';
+  renderApp();
+}
+
+function activateSubscriptionPlan(planId) {
+  const plan = SUBSCRIPTION_PLANS.find(p => p.id === planId);
+  if (!plan) return;
+  const now = Date.now();
+  state.subscription = {
+    planId: plan.id,
+    planName: plan.name,
+    priceInr: plan.priceInr,
+    isTrial: false,
+    couponCode: '',
+    activatedAt: now,
+    expiresAt: now + plan.durationDays * ONE_DAY_MS
+  };
+  state.subscriptionError = '';
+  state.subscriptionSuccess = `${plan.name} (₹${plan.priceInr}) activated successfully!`;
+  saveUserData();
+  state.selectedSection = 'DASHBOARD';
+  renderApp();
 }
 
 function showStatusBanner() {
@@ -991,10 +1380,20 @@ function toggleMobileSidebar() {
 }
 
 function selectSection(sectionId) {
+  if (!hasActiveSubscriptionAccess() && sectionId !== 'SUBSCRIPTION') {
+    state.selectedSection = 'SUBSCRIPTION';
+    state.subscriptionError = 'Platform access is locked. Enter coupon code Demo1day for a 1-day free trial or choose a subscription plan below.';
+    state.isFormOpen = false;
+    closeModal();
+    renderApp();
+    return;
+  }
   state.selectedSection = sectionId;
+  state.subscriptionError = '';
   state.isFormOpen = false;
   state.editingBookingId = null;
   state.editingTripExpenseId = null;
+  state.editingPaymentId = null;
   state.editingLeadId = null;
   state.editingVehicleId = null;
   state.editingDriverId = null;
@@ -1007,6 +1406,7 @@ function closeInlineForm() {
   state.isFormOpen = false;
   state.editingBookingId = null;
   state.editingTripExpenseId = null;
+  state.editingPaymentId = null;
   state.editingLeadId = null;
   state.editingVehicleId = null;
   state.editingDriverId = null;
@@ -1018,6 +1418,7 @@ function resetEditingStateAndFocusForm() {
   state.isFormOpen = true;
   state.editingBookingId = null;
   state.editingTripExpenseId = null;
+  state.editingPaymentId = null;
   state.editingLeadId = null;
   state.editingVehicleId = null;
   state.editingDriverId = null;
@@ -1035,6 +1436,9 @@ function resetEditingStateAndFocusForm() {
    MAIN RENDERING ENGINE (SIDEBAR ON LEFT + ACTIVE FORM ON RIGHT SIDE)
    ========================================================================== */
 function renderApp() {
+  if (!hasActiveSubscriptionAccess() && state.selectedSection !== 'SUBSCRIPTION') {
+    state.selectedSection = 'SUBSCRIPTION';
+  }
   renderSidebar();
   const isDashboard = state.selectedSection === 'DASHBOARD';
   document.getElementById('module-wave-backdrop').style.display = isDashboard ? 'none' : 'block';
@@ -1067,6 +1471,9 @@ function renderApp() {
     case 'TRIP_EXPENSES':
       container.innerHTML = renderTripExpensesSection();
       break;
+    case 'PAYMENTS':
+      container.innerHTML = renderPaymentsSection();
+      break;
     case 'CUSTOMERS_ACCOUNTS':
       container.innerHTML = renderCustomersSection();
       break;
@@ -1076,6 +1483,9 @@ function renderApp() {
     case 'REPORTS_EXPORT':
       container.innerHTML = renderReportsSection();
       break;
+    case 'SUBSCRIPTION':
+      container.innerHTML = renderSubscriptionSection();
+      break;
     case 'SYSTEM_SETTINGS':
       container.innerHTML = renderSettingsSection();
       break;
@@ -1084,11 +1494,15 @@ function renderApp() {
 
 function renderSidebar() {
   const nav = document.getElementById('sidebar-nav-container');
+  const isLocked = !hasActiveSubscriptionAccess();
   nav.innerHTML = SECTIONS.map((sec, idx) => {
     const isSelected = state.selectedSection === sec.id;
-    const badge = sec.id === 'DRIVER_ROSTER' && state.drivers.length > 0
-      ? `<span class="sidebar-badge">${state.drivers.length}</span>`
-      : '';
+    let badge = '';
+    if (isLocked && sec.id !== 'SUBSCRIPTION') {
+      badge = `<span style="margin-left:auto; font-size:12px; opacity:0.65;" title="Locked until trial or subscription is active">&#128274;</span>`;
+    } else if (sec.id === 'DRIVER_ROSTER' && state.drivers.length > 0) {
+      badge = `<span class="sidebar-badge">${state.drivers.length}</span>`;
+    }
     return `
       <button class="sidebar-nav-item ${isSelected ? 'active' : ''}" onclick="selectSection('${sec.id}')">
         <span class="sidebar-nav-icon" style="color:${isSelected ? '#FFFFFF' : sec.tint};">${sec.icon}</span>
@@ -1150,7 +1564,7 @@ function renderDashboardSection() {
     { title: 'Total Customers', value: state.customers.length, sub: 'Saved clients', badge: 'Customers →', section: 'CUSTOMERS_ACCOUNTS', grad: 'linear-gradient(135deg,#007590,#00A8C6,#05D2E8)', icon: '&#128101;' },
     { title: 'todays Revenue', value: formatInr(todaysRevenue), sub: today, badge: 'Revenue →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#005AE0,#00A0FA,#0EC3FF)', icon: '&#128176;' },
     { title: 'Monthly Revenue', value: formatInr(monthlyRevenue), sub: 'Collected inflows', badge: 'Monthly →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#6512D6,#9338EA,#B661F8)', icon: '&#128200;' },
-    { title: 'Pending Payment', value: formatInr(pendingRevenue), sub: 'Receivables', badge: 'Collect →', section: 'INVOICES_BILLING', grad: 'linear-gradient(135deg,#E53A24,#F55D3B,#FF8258)', icon: '&#9203;' },
+    { title: 'Pending Payment', value: formatInr(pendingRevenue), sub: 'Receivables', badge: 'Payments →', section: 'PAYMENTS', grad: 'linear-gradient(135deg,#E53A24,#F55D3B,#FF8258)', icon: '&#9203;' },
     { title: 'Net Proft', value: formatInr(netProfit), sub: 'After expenses & GST', badge: 'Profit →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#0D9B5C,#10B981,#34D399)', icon: '&#128184;' },
     { title: 'Gst Details', value: formatInr(totalGst), sub: 'Tax (' + (state.settings.defaultGstPercent || 0) + '% Slab)', badge: 'GST Tab →', section: 'GST_TAX', grad: 'linear-gradient(135deg,#158228,#2AB034,#42CF47)', icon: '&#37;' }
   ];
@@ -2826,6 +3240,412 @@ function renderTripExpensesSection() {
   }).join('');
 }
 
+/* ==========================================================================
+   PAYMENTS FORM & EXPENSE / PAYOUTS MODULE (BESIDE TRIP DETAILS & EXPENSES)
+   ========================================================================== */
+function setPaymentFilter(filterVal) {
+  state.selectedPaymentFilter = filterVal;
+  renderApp();
+}
+
+function openPaymentEditor(paymentId = null) {
+  closeModal();
+  state.isFormOpen = true;
+  state.editingPaymentId = paymentId;
+  state.selectedSection = 'PAYMENTS';
+  renderApp();
+  const root = document.getElementById('pay-form-root');
+  if (root) {
+    root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const firstInput = document.getElementById('pay-paid-to');
+    if (firstInput) firstInput.focus();
+  }
+}
+
+function syncPaymentFormPreview(prefix = 'pay') {
+  const paidTo = document.getElementById(`${prefix}-paid-to`)?.value.trim() || '';
+  const cat = document.getElementById(`${prefix}-category`)?.value || 'EMI Payment';
+  const notes = document.getElementById(`${prefix}-notes`)?.value.trim() || '';
+  const amt = Math.max(0, Number(document.getElementById(`${prefix}-amount`)?.value) || 0);
+  const ch = document.getElementById(`${prefix}-channel`)?.value || 'UPI';
+  const st = document.getElementById(`${prefix}-status`)?.value || 'Paid';
+
+  const catEl = document.getElementById(`${prefix}-sum-cat`);
+  const modeEl = document.getElementById(`${prefix}-sum-mode`);
+  const amtEl = document.getElementById(`${prefix}-sum-amt`);
+  const summaryLabel = [paidTo, cat, notes].filter(Boolean).join(' • ');
+  if (catEl) catEl.textContent = summaryLabel || cat;
+  if (modeEl) modeEl.textContent = `${st} (${ch})`;
+  if (amtEl) amtEl.textContent = formatInr(amt);
+}
+
+function submitPaymentForm(e, existingId = '', prefix = 'pay') {
+  e.preventDefault();
+  const paidTo = document.getElementById(`${prefix}-paid-to`)?.value.trim() || '';
+  const recipientPhone = document.getElementById(`${prefix}-phone`)?.value.trim() || '';
+  const category = document.getElementById(`${prefix}-category`)?.value || 'EMI Payment';
+  const notes = document.getElementById(`${prefix}-notes`)?.value.trim() || '';
+  const amount = Math.max(0, Number(document.getElementById(`${prefix}-amount`)?.value) || 0);
+  const channel = document.getElementById(`${prefix}-channel`)?.value || 'UPI';
+  const status = document.getElementById(`${prefix}-status`)?.value || 'Paid';
+  const payDate = document.getElementById(`${prefix}-date`)?.value.trim() || todayDdMmYyyy();
+  const refNo = document.getElementById(`${prefix}-ref`)?.value.trim() || '';
+
+  const payload = {
+    id: existingId || ('pay_' + Date.now() + '_' + Math.floor(Math.random() * 1000)),
+    paidTo: paidTo,
+    recipientPhone: recipientPhone,
+    paymentCategory: category,
+    paymentNotes: notes,
+    amount: amount,
+    paymentChannel: channel,
+    paymentStatus: status,
+    paymentDate: payDate,
+    referenceNumber: refNo,
+    updatedAt: Date.now()
+  };
+
+  if (existingId) {
+    state.payments = state.payments.map(p => p.id === existingId ? { ...p, ...payload } : p);
+  } else {
+    state.payments.unshift({ ...payload, createdAt: Date.now() });
+  }
+
+  state.isFormOpen = false;
+  state.editingPaymentId = null;
+  saveUserData();
+  renderApp();
+}
+
+function toggleStandalonePaymentStatus(id) {
+  state.payments = state.payments.map(p =>
+    p.id === id ? { ...p, paymentStatus: p.paymentStatus === 'Paid' ? 'Pending' : 'Paid' } : p
+  );
+  saveUserData();
+  renderApp();
+}
+
+function deleteStandalonePayment(id) {
+  state.payments = state.payments.filter(p => p.id !== id);
+  saveUserData();
+  renderApp();
+}
+
+function buildPaymentFormHtml(existing = {}, prefix = 'pay') {
+  const curPaidTo = existing.paidTo || '';
+  const curPhone = existing.recipientPhone || '';
+  const curCategory = existing.paymentCategory || 'EMI Payment';
+  const curNotes = existing.paymentNotes || '';
+  const curAmount = existing.amount != null ? existing.amount : '';
+  const curChannel = existing.paymentChannel || 'UPI';
+  const curStatus = existing.paymentStatus || 'Paid';
+  const curDate = existing.paymentDate || todayDdMmYyyy();
+  const curRef = existing.referenceNumber || '';
+  const channels = ['UPI', 'Cash', 'Bank Transfer', 'Card', 'Cheque'];
+  const previewTitle = [curPaidTo, curCategory, curNotes].filter(Boolean).join(' • ') || curCategory;
+
+  return `
+    <div class="cab-booking-dark-card" id="${prefix}-form-root">
+      <div class="cbf-header-row">
+        <div>
+          <div class="cbf-title-line">
+            <span class="cbf-taxi-badge">&#128179;</span>
+            <span>${existing.id ? 'Edit Payment Details' : 'Payments Entry Form'}</span>
+          </div>
+          <div class="cbf-subtitle">Enter Recipient Name and Phone Number first, then select payment type (EMI Payment, Salaries, Rent, Maintenance, Advance, Food &amp; Beverages) and payment notes.</div>
+        </div>
+        <div class="cbf-header-btns">
+          ${existing.id ? `<button type="button" class="cbf-back-btn" onclick="downloadSinglePaymentVoucherDoc('${existing.id}')">&#11015; Download Voucher PDF</button>` : ''}
+          <button type="button" class="cbf-back-btn" onclick="closeInlineForm()">&#8592; Back to Payments</button>
+        </div>
+      </div>
+
+      <form autocomplete="off" onsubmit="submitPaymentForm(event, '${existing.id || ''}', '${prefix}')">
+        <!-- Row 1: Recipient Name | Phone Number (Starting of the form) -->
+        <div class="cbf-grid-2" style="margin-bottom:14px;">
+          <div>
+            <label class="cbf-label">Recipient Name *</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128100;</span>
+              <input type="text" id="${prefix}-paid-to" placeholder="e.g., Bank / Driver / Landlord / Vendor" value="${curPaidTo}" oninput="syncPaymentFormPreview('${prefix}')" required />
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">Phone Number</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128222;</span>
+              <input type="tel" id="${prefix}-phone" placeholder="Enter phone number" value="${curPhone}" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 2: Payment Type Select Tag | Payment Notes Tab right beside it -->
+        <div class="cbf-grid-2" style="margin-bottom:14px;">
+          <div>
+            <label class="cbf-label">Payment Type *</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128179;</span>
+              <select id="${prefix}-category" onchange="syncPaymentFormPreview('${prefix}')" required>
+                ${PAYMENT_CATEGORIES.map(cat => `<option value="${cat}" ${curCategory === cat ? 'selected' : ''}>${cat}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">Payment Notes</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#9998;</span>
+              <input type="text" id="${prefix}-notes" placeholder="Enter payment notes / remarks..." value="${curNotes}" oninput="syncPaymentFormPreview('${prefix}')" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 3: Amount | Payment Mode | Payment Status -->
+        <div class="cbf-grid-3" style="margin-bottom:14px;">
+          <div>
+            <label class="cbf-label">Payment Amount (&#8377;) *</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#8377;</span>
+              <input type="number" min="0" step="1" id="${prefix}-amount" placeholder="0" value="${curAmount}" oninput="syncPaymentFormPreview('${prefix}')" required />
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">Payment Mode</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128179;</span>
+              <select id="${prefix}-channel" onchange="syncPaymentFormPreview('${prefix}')">
+                ${channels.map(ch => `<option value="${ch}" ${curChannel === ch ? 'selected' : ''}>${ch}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">Payment Status</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#9989;</span>
+              <select id="${prefix}-status" onchange="syncPaymentFormPreview('${prefix}')">
+                <option value="Paid" ${curStatus === 'Paid' ? 'selected' : ''}>Paid</option>
+                <option value="Pending" ${curStatus === 'Pending' ? 'selected' : ''}>Pending</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 4: Payment Date | Transaction Ref -->
+        <div class="cbf-grid-2" style="margin-bottom:14px;">
+          <div>
+            <label class="cbf-label">Payment Date (DD-MM-YYYY)</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128197;</span>
+              <input type="text" id="${prefix}-date" placeholder="DD-MM-YYYY" value="${curDate}" />
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">Transaction / UTR / Ref No.</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128279;</span>
+              <input type="text" id="${prefix}-ref" placeholder="Optional UPI / UTR / Receipt No." value="${curRef}" />
+            </div>
+          </div>
+        </div>
+
+        <div class="cbf-summary-box" style="margin-bottom:14px;">
+          <div class="cbf-sum-col">
+            <div class="cbf-sum-label">Recipient &amp; Payment Type</div>
+            <div class="cbf-sum-val" id="${prefix}-sum-cat" style="font-size:15px;">${previewTitle}</div>
+          </div>
+          <div class="cbf-sum-col center">
+            <div class="cbf-sum-label">Status &amp; Mode</div>
+            <div class="cbf-sum-val cyan" id="${prefix}-sum-mode">${curStatus} (${curChannel})</div>
+          </div>
+          <div class="cbf-sum-col right">
+            <div class="cbf-sum-label">Payment Amount</div>
+            <div class="cbf-sum-val gold" id="${prefix}-sum-amt">${formatInr(Number(curAmount) || 0)}</div>
+          </div>
+        </div>
+
+        <div class="cbf-actions-row">
+          <button type="submit" class="cbf-submit-btn" style="flex:1;">
+            <span>&#9989;</span>
+            <span>${existing.id ? 'Update Payment' : 'Save Payment'}</span>
+          </button>
+          ${existing.id ? `<button type="button" class="btn-download-blue" style="min-height:48px; flex:0.45;" onclick="downloadSinglePaymentVoucherDoc('${existing.id}')">&#11015; Download Voucher PDF</button>` : ''}
+        </div>
+      </form>
+    </div>
+  `;
+}
+
+function downloadSinglePaymentVoucherDoc(paymentId) {
+  const p = state.payments.find(x => x.id === paymentId);
+  if (!p) return;
+  const rows = [
+    { label: 'Recipient Name', value: p.paidTo || 'N/A' },
+    { label: 'Phone Number', value: p.recipientPhone || 'N/A' },
+    { label: 'Payment Type', value: p.paymentCategory || 'EMI Payment' },
+    { label: 'Payment Notes', value: p.paymentNotes || 'None' },
+    { label: 'Payment Amount', value: formatRsDecimal(p.amount || 0) },
+    { label: 'Payment Mode', value: p.paymentChannel || 'UPI' },
+    { label: 'Payment Status', value: p.paymentStatus || 'Paid' },
+    { label: 'Payment Date', value: p.paymentDate || todayDdMmYyyy() },
+    { label: 'Transaction / Reference No.', value: p.referenceNumber || 'N/A' }
+  ];
+  const sheetHtml = buildGenericAndroidSheetHtml('PAYMENT VOUCHER', `${p.paymentCategory} — ${formatInr(p.amount || 0)}`, 'Business Payment & Expense Voucher', rows, p.paidTo || state.settings.agencyName || 'FleetCRM');
+  triggerStandaloneDocDownload(`Payment_Voucher_${p.id}.pdf`, `Payment - ${p.paymentCategory}`, sheetHtml);
+  openPreviewSheetModal(`Payment Voucher — ${p.paymentCategory}`, sheetHtml, `Payment_Voucher_${p.id}.pdf`);
+}
+
+function downloadPaymentsStatementDoc() {
+  const list = state.payments || [];
+  const totalAmount = list.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const totalPaid = list.filter(p => p.paymentStatus === 'Paid').reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const totalPending = list.filter(p => p.paymentStatus !== 'Paid').reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const rows = [
+    { label: 'Total Payment Entries', value: String(list.length) },
+    { label: 'Total Payments Amount', value: formatRsDecimal(totalAmount) },
+    { label: 'Total Paid', value: formatRsDecimal(totalPaid) },
+    { label: 'Total Pending', value: formatRsDecimal(totalPending) },
+    ...PAYMENT_CATEGORIES.map(cat => {
+      const catAmt = list.filter(p => p.paymentCategory === cat).reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      return { label: `${cat} Total`, value: formatRsDecimal(catAmt) };
+    })
+  ];
+  const sheetHtml = buildGenericAndroidSheetHtml('PAYMENTS STATEMENT', todayDdMmYyyy(), 'Summary of EMI, Salaries, Rent, Maintenance, Advance & Food Payments', rows, state.settings.agencyName || 'FleetCRM');
+  triggerStandaloneDocDownload(`Payments_Statement_${todayDdMmYyyy()}.pdf`, 'Payments Statement', sheetHtml);
+  openPreviewSheetModal('Payments Statement', sheetHtml, `Payments_Statement_${todayDdMmYyyy()}.pdf`);
+}
+
+function renderPaymentsSection() {
+  const list = state.payments || [];
+  const editingObj = list.find(p => p.id === state.editingPaymentId) || {};
+  const header = renderModuleHeader('Payments', 'Add Payment', 'openPaymentEditor(null)');
+  const inlinePaymentForm = state.isFormOpen ? buildPaymentFormHtml(editingObj, 'pay') : '';
+
+  const totalAmount = list.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const paidList = list.filter(p => p.paymentStatus === 'Paid');
+  const pendingList = list.filter(p => p.paymentStatus !== 'Paid');
+  const totalPaid = paidList.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const totalPending = pendingList.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+
+  const filterKey = state.selectedPaymentFilter || 'ALL';
+  const filtered = list.filter(p => {
+    if (filterKey === 'ALL') return true;
+    if (filterKey === 'Paid') return p.paymentStatus === 'Paid';
+    if (filterKey === 'Pending') return p.paymentStatus !== 'Paid';
+    return p.paymentCategory === filterKey;
+  });
+
+  const filterChips = [
+    { key: 'ALL', label: `All (${list.length})` },
+    { key: 'Paid', label: `Paid (${paidList.length})` },
+    { key: 'Pending', label: `Pending (${pendingList.length})` },
+    ...PAYMENT_CATEGORIES.filter(c => c !== 'Other').map(c => ({ key: c, label: c }))
+  ];
+
+  const categorySummaryHtml = PAYMENT_CATEGORIES.filter(c => c !== 'Other').map(cat => {
+    const catItems = list.filter(p => p.paymentCategory === cat);
+    const catAmt = catItems.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    return `
+      <div style="flex:1; min-width:130px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); border-radius:10px; padding:10px 12px;">
+        <div style="font-size:11px; color:#94A3B8; font-weight:700;">${cat} (${catItems.length})</div>
+        <div style="font-size:15px; color:#F8FAFC; font-weight:800; margin-top:2px;">${formatInr(catAmt)}</div>
+      </div>
+    `;
+  }).join('');
+
+  const summaryBlock = `
+    <div class="cab-booking-dark-card" style="margin-bottom:16px;">
+      <div class="cbf-header-row" style="margin-bottom:12px;">
+        <div>
+          <div class="cbf-title-line">
+            <span class="cbf-taxi-badge">&#128179;</span>
+            <span>Payments Summary</span>
+          </div>
+          <div class="cbf-subtitle">Track EMI Payments, Salaries, Rent, Maintenance, Advance, and Food &amp; Beverages with notes.</div>
+        </div>
+        <div class="cbf-header-btns">
+          <button type="button" class="cbf-back-btn" onclick="downloadPaymentsStatementDoc()">&#11015; Download Statement PDF</button>
+        </div>
+      </div>
+      <div class="cbf-summary-box">
+        <div class="cbf-sum-col">
+          <div class="cbf-sum-label">Total Payments</div>
+          <div class="cbf-sum-val">${formatInr(totalAmount)}</div>
+        </div>
+        <div class="cbf-sum-col center">
+          <div class="cbf-sum-label">Paid</div>
+          <div class="cbf-sum-val" style="color:#4ADE80;">${formatInr(totalPaid)}</div>
+        </div>
+        <div class="cbf-sum-col center">
+          <div class="cbf-sum-label">Pending</div>
+          <div class="cbf-sum-val" style="color:#FB923C;">${formatInr(totalPending)}</div>
+        </div>
+        <div class="cbf-sum-col right">
+          <div class="cbf-sum-label">Entries</div>
+          <div class="cbf-sum-val cyan">${list.length}</div>
+        </div>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:12px;">
+        ${categorySummaryHtml}
+      </div>
+    </div>
+    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+      ${filterChips.map(fc => `
+        <button type="button"
+          class="${filterKey === fc.key ? 'btn-blue-filled' : 'btn-outlined'}"
+          style="padding:7px 14px; font-size:12px;"
+          onclick="setPaymentFilter('${fc.key}')">
+          ${fc.label}
+        </button>
+      `).join('')}
+    </div>
+  `;
+
+  if (filtered.length === 0) {
+    return header + inlinePaymentForm + summaryBlock + `
+      <div class="crm-white-card" style="text-align:center; padding:20px;">
+        No payment records yet. Click <strong>+ Add Payment</strong> to log EMI Payment, Salaries, Rent, Maintenance, Advance, or Food &amp; Beverages.
+      </div>
+    `;
+  }
+
+  const cardsHtml = filtered.map(p => {
+    const isPaid = p.paymentStatus === 'Paid';
+    return `
+      <div class="crm-white-card">
+        <div class="card-header-line">
+          <div class="card-title-group">
+            <div class="blue-icon-tile" style="background:${isPaid ? '#059669' : '#D97706'};">&#128179;</div>
+            <div>
+              <div class="card-main-heading">${p.paidTo ? p.paidTo + ' — ' + p.paymentCategory : p.paymentCategory}</div>
+              <div class="card-route-sub">Date: ${p.paymentDate || 'N/A'} • Mode: ${p.paymentChannel || 'UPI'}</div>
+            </div>
+          </div>
+          <span class="status-badge ${isPaid ? 'green' : 'amber'}" style="cursor:pointer;" onclick="toggleStandalonePaymentStatus('${p.id}')">${p.paymentStatus} • ${p.paymentChannel || 'UPI'}</span>
+        </div>
+        <div class="meta-info-list">
+          ${p.paidTo ? `<div class="meta-info-item"><span class="icon">&#128100;</span>Recipient Name: ${p.paidTo}</div>` : ''}
+          ${p.recipientPhone ? `<div class="meta-info-item"><span class="icon">&#128222;</span>Phone Number: ${p.recipientPhone}</div>` : ''}
+          <div class="meta-info-item"><span class="icon">&#9998;</span>Payment Notes: ${p.paymentNotes || 'No notes added'}</div>
+          ${p.referenceNumber ? `<div class="meta-info-item"><span class="icon">&#128279;</span>Transaction / Ref No.: ${p.referenceNumber}</div>` : ''}
+        </div>
+        <div class="icy-summary-box">
+          <div>
+            <div class="icy-total-text" style="color:${isPaid ? 'var(--kpi-green-icon)' : '#D97706'};">${isPaid ? 'Paid' : 'Pending'}: ${formatInr(p.amount)}</div>
+            <div class="icy-breakdown-text">Category: ${p.paymentCategory} • Mode: ${p.paymentChannel || 'UPI'}</div>
+          </div>
+          <div class="card-actions-row" style="margin-top:0;">
+            <button class="btn-blue-filled" onclick="toggleStandalonePaymentStatus('${p.id}')">${isPaid ? '&#8634; Mark Pending' : '&#9989; Mark Paid'}</button>
+            <button class="btn-outlined" onclick="openPaymentEditor('${p.id}')">&#9998; Edit</button>
+            <button class="btn-outlined" onclick="downloadSinglePaymentVoucherDoc('${p.id}')">&#11015; Voucher PDF</button>
+            <button class="btn-outlined danger" onclick="deleteStandalonePayment('${p.id}')">&#128465; Delete</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  return header + inlinePaymentForm + summaryBlock + cardsHtml;
+}
+
 function buildCustomerFormHtml(existing = {}, prefix = 'cu') {
   return `
     <div class="cab-booking-dark-card" id="${prefix}-form-root">
@@ -2928,8 +3748,8 @@ function renderUserRolesSection() {
         <div class="card-title-group">
           <div class="blue-icon-tile">&#128100;</div>
           <div>
-            <div class="card-main-heading">Administrator</div>
-            <div class="card-route-sub" style="color:var(--primary-blue);">+91 ${state.activeMobile}</div>
+            <div class="card-main-heading">Administrator (${state.authProvider === 'google' ? 'Google Account' : 'Email Login'})</div>
+            <div class="card-route-sub" style="color:var(--primary-blue);">${escapeHtml(state.activeEmail)}</div>
             <div style="font-size:11.5px; color:var(--text-secondary);">Full Access: Dashboard View, Bookings, Invoices, GST Select &amp; Fleet</div>
           </div>
         </div>
@@ -2963,6 +3783,120 @@ function renderReportsSection() {
         <button class="btn-outlined" onclick="downloadFinancialReportDoc('EXPENSES')">&#11015; Download Expenses Report</button>
         <button class="btn-outlined" onclick="downloadFinancialReportDoc('PROFITS')">&#11015; Download Profits Report</button>
       </div>
+    </div>
+  `;
+}
+
+function renderSubscriptionSection() {
+  const active = hasActiveSubscriptionAccess();
+  const sub = state.subscription;
+  const header = active
+    ? renderModuleHeader('Subscription Plans', '', '')
+    : `
+      <div class="module-header-row">
+        <div class="module-header-left">
+          <h2 class="module-header-title">Activate FleetCRM Subscription</h2>
+        </div>
+        <button class="btn-danger-outline" style="background:#FFFFFF;" onclick="signOutAccount()">&#8618; Sign Out</button>
+      </div>
+    `;
+
+  const statusBanner = active && sub
+    ? `
+      <div class="sub-status-banner active">
+        <div>
+          <div style="font-size:15px; font-weight:800;">&#9989; ACTIVE: ${escapeHtml(sub.planName)}</div>
+          <div style="font-size:12.5px; margin-top:3px;">
+            ${formatSubscriptionRemaining(sub.expiresAt)} &bull; Valid until ${formatSubscriptionExpiryDate(sub.expiresAt)} &bull; Account: ${escapeHtml(state.activeEmail)}
+          </div>
+        </div>
+        <button class="btn-blue-filled" onclick="selectSection('DASHBOARD')">Go to Dashboard &rarr;</button>
+      </div>
+    `
+    : `
+      <div class="sub-status-banner locked">
+        <div>
+          <div style="font-size:15px; font-weight:800;">&#128274; ${sub ? 'Subscription / Trial Expired' : '1-Day Free Trial or Subscription Required'}</div>
+          <div style="font-size:12.5px; margin-top:3px;">
+            Account ${escapeHtml(state.activeEmail)} &mdash; Enter coupon code <strong>Demo1day</strong> below to unlock 1-day free trial access to the FleetCRM SaaS platform, or select a subscription plan.
+          </div>
+        </div>
+      </div>
+    `;
+
+  const errorBanner = state.subscriptionError
+    ? `<div class="sub-gate-alert">${escapeHtml(state.subscriptionError)}</div>`
+    : '';
+  const successBanner = state.subscriptionSuccess
+    ? `<div class="sub-success-alert">${escapeHtml(state.subscriptionSuccess)}</div>`
+    : '';
+
+  const isTrialActive = active && sub && sub.isTrial;
+  const couponCard = `
+    <div class="sub-coupon-card" style="border:2px solid #0EA5E9; background:linear-gradient(180deg, #F0F9FF 0%, #FFFFFF 45%);">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+        <div>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div class="card-main-heading" style="font-size:18px;">&#127991; 1-Day Free Trial Plan</div>
+            <span class="sub-plan-badge" style="background:${isTrialActive ? '#059669' : '#0EA5E9'};">${isTrialActive ? 'ACTIVE TRIAL' : 'FREE TRIAL PLAN'}</span>
+          </div>
+          <div style="display:flex; align-items:baseline; gap:8px; margin-top:6px;">
+            <span style="font-size:30px; font-weight:800; color:#0284C7; line-height:1;">&#8377;0</span>
+            <span style="font-size:13px; color:var(--text-secondary);">/ 1 day (24 hours full SaaS access)</span>
+          </div>
+          <div style="font-size:12.5px; color:var(--text-secondary); margin-top:6px;">
+            Enter coupon code <strong>Demo1day</strong> below to unlock instant 24-hour free trial access to all FleetCRM SaaS modules (Bookings, Leads, Fleet, Drivers, Invoices &amp; GST).
+          </div>
+        </div>
+        <span class="status-badge blue" style="font-size:12.5px; padding:6px 12px;">Coupon Code: Demo1day</span>
+      </div>
+      <form onsubmit="applyTrialCoupon(event)" class="sub-coupon-row" autocomplete="off">
+        <div class="input-box">
+          <input type="text" id="sub-coupon-input" placeholder="Enter Coupon Code (Demo1day)" />
+        </div>
+        <button type="submit" class="btn-save-green" style="white-space:nowrap;">&#10004; Apply Coupon &amp; Start 1-Day Free Trial</button>
+      </form>
+    </div>
+  `;
+
+  const plansHtml = SUBSCRIPTION_PLANS.map(plan => {
+    const isCurrent = active && sub && sub.planId === plan.id;
+    const badgeHtml = isCurrent
+      ? `<span class="sub-plan-badge" style="background:#059669;">CURRENT PLAN</span>`
+      : plan.badge
+        ? `<span class="sub-plan-badge" style="background:${plan.accent};">${plan.badge}</span>`
+        : '';
+    const featuresHtml = plan.features.map(f =>
+      `<li><span style="color:${plan.accent}; font-weight:800;">&#10004;</span><span>${escapeHtml(f)}</span></li>`
+    ).join('');
+    return `
+      <div class="sub-plan-card ${plan.cardClass}">
+        <div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <div class="card-main-heading" style="font-size:17px;">${escapeHtml(plan.name)}</div>
+            ${badgeHtml}
+          </div>
+          <div class="sub-plan-price" style="color:${plan.accent};">&#8377;${plan.priceInr}</div>
+          <div class="sub-plan-cycle">${escapeHtml(plan.cycleLabel)}</div>
+          <div style="font-size:12.5px; color:var(--text-secondary);">${escapeHtml(plan.tagline)}</div>
+          <ul class="sub-plan-features">${featuresHtml}</ul>
+        </div>
+        <button
+          type="button"
+          class="btn-blue-filled"
+          style="width:100%; background:${plan.accent}; padding:12px 16px;"
+          onclick="activateSubscriptionPlan('${plan.id}')"
+        >${isCurrent ? `Renew ${plan.name} (₹${plan.priceInr})` : `Choose ${plan.name} — ₹${plan.priceInr}`}</button>
+      </div>
+    `;
+  }).join('');
+
+  return header + statusBanner + errorBanner + successBanner + couponCard + `
+    <div style="font-size:16px; font-weight:800; color:var(--text-primary); margin-bottom:12px;">
+      Choose a SaaS Subscription Plan
+    </div>
+    <div class="sub-plans-grid">
+      ${plansHtml}
     </div>
   `;
 }
@@ -3043,7 +3977,7 @@ function renderSettingsSection() {
         <div class="modal-footer-bar">
           <button type="submit" class="btn-save-green">&#128190; Save Configuration</button>
           <button type="button" class="btn-download-blue" onclick="downloadFormEntry('settings')">&#11015; Download Settings PDF</button>
-          <button type="button" class="btn-outlined danger" style="justify-content:center; height:42px;" onclick="signOutMobile()">Sign Out (+91 ${state.activeMobile})</button>
+          <button type="button" class="btn-outlined danger" style="justify-content:center; height:42px;" onclick="signOutAccount()">Sign Out (${escapeHtml(state.activeEmail)})</button>
         </div>
       </form>
     </div>
@@ -3059,12 +3993,12 @@ function renderSettingsSection() {
             <div class="card-route-sub">GSTIN: ${state.settings.agencyGstin || 'Not Configured'} • Default GST Slab: ${currentRate}%</div>
           </div>
         </div>
-        <span class="status-badge green">Active Account: +91 ${state.activeMobile}</span>
+        <span class="status-badge green">Active Account: ${escapeHtml(state.activeEmail)}</span>
       </div>
       <div class="card-actions-row">
         <button class="btn-blue-filled" onclick="openSettingsForm()">&#9998; Edit System Settings</button>
         <button class="btn-outlined" onclick="downloadFormEntry('settings')">&#11015; Download Settings PDF</button>
-        <button class="btn-outlined danger" onclick="signOutMobile()">Sign Out (+91 ${state.activeMobile})</button>
+        <button class="btn-outlined danger" onclick="signOutAccount()">Sign Out (${escapeHtml(state.activeEmail)})</button>
       </div>
     </div>
   `;
@@ -3296,7 +4230,7 @@ function downloadFormEntry(formType, prefix = '') {
       { label: 'Travel Agency / Company Name', value: aName },
       { label: 'Company GSTIN', value: aGstin },
       { label: 'Default Passenger Transport GST Slab', value: `${aSlab}% GST` },
-      { label: 'Registered Admin Mobile', value: `+91 ${state.activeMobile}` }
+      { label: 'Registered Admin Account', value: `${state.activeEmail}` }
     ];
     const sheetHtml = buildGenericAndroidSheetHtml('SYSTEM CONFIGURATION', aName, 'Agency & GST Tariff Configuration', rows);
     triggerStandaloneDocDownload(`Agency_Settings_${aName.replace(/[^a-zA-Z0-9]/g, '_')}.html`, `Agency Settings - ${aName}`, sheetHtml);
@@ -4075,12 +5009,17 @@ function openInvoicePreviewModal(bookingId) {
 
 /* Initialize Session on Page Load */
 window.addEventListener('DOMContentLoaded', () => {
-  const savedSession = localStorage.getItem(STORAGE_KEYS.SESSION);
+  const rawSession = localStorage.getItem(STORAGE_KEYS.SESSION);
   const accounts = getAccounts();
-  if (savedSession && accounts[savedSession]) {
-    completeMobileLogin(savedSession);
-  } else {
-    const hasAnyAccount = Object.keys(accounts).length > 0;
-    switchAuthTab(hasAnyAccount ? 'login' : 'register');
+  if (rawSession) {
+    try {
+      const parsed = JSON.parse(rawSession);
+      if (parsed && parsed.email && (parsed.provider === 'google' || accounts[parsed.email])) {
+        completeAccountLogin(parsed.email, parsed.provider || 'email');
+        return;
+      }
+    } catch (_) {}
   }
+  const hasAnyAccount = Object.keys(accounts).length > 0;
+  switchAuthTab(hasAnyAccount ? 'login' : 'register');
 });

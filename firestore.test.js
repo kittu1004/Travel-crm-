@@ -145,10 +145,14 @@ test("Authenticated user: can create, read, list, update, and delete own booking
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
 
   const bookingRef = aliceDb.collection("users").doc(ALICE_UID).collection("bookings").doc("b1");
-  await assertSucceeds(bookingRef.set(validBookingPayload(ALICE_UID)));
+  await assertSucceeds(bookingRef.set({
+    ...validBookingPayload(ALICE_UID),
+    customerAddress: "MG Road, Bengaluru",
+    tripPackage: "Outstation Round Trip",
+  }));
   await assertSucceeds(bookingRef.get());
   await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("bookings").get());
-  await assertSucceeds(bookingRef.update({ tripStatus: "Completed", updatedAt: new Date() }));
+  await assertSucceeds(bookingRef.update({ tripStatus: "Completed", tripPackage: "Local 8Hr", updatedAt: new Date() }));
 
   const driverRef = aliceDb.collection("users").doc(ALICE_UID).collection("drivers").doc("d1");
   await assertSucceeds(driverRef.set(validDriverPayload(ALICE_UID)));
@@ -159,12 +163,40 @@ test("Authenticated user: can create, read, list, update, and delete own booking
   await assertSucceeds(vehicleRef.update({ status: "Maintenance", maintenanceCost: 15000, updatedAt: new Date() }));
 
   const leadRef = aliceDb.collection("users").doc(ALICE_UID).collection("leads").doc("l1");
-  await assertSucceeds(leadRef.set(validLeadPayload(ALICE_UID)));
+  await assertSucceeds(leadRef.set({
+    ...validLeadPayload(ALICE_UID),
+    customerAddress: "Indiranagar, Bengaluru",
+    clientEmail: "priya@example.com",
+    pickupLocation: "Bengaluru",
+    dropLocation: "Coorg",
+    tripType: "Round Trip",
+    priority: "High",
+    passengersCount: 4,
+    status: "New (Fresh Inquiry)",
+    preferredCategory: "AC Sedan (Dzire / Aura / Amaze)",
+  }));
   await assertSucceeds(leadRef.update({ status: "Converted", updatedAt: new Date() }));
 
   const customerRef = aliceDb.collection("users").doc(ALICE_UID).collection("customers").doc("c1");
   await assertSucceeds(customerRef.set(validCustomerPayload(ALICE_UID)));
   await assertSucceeds(customerRef.update({ pendingBalance: 0, updatedAt: new Date() }));
+
+  const paymentRef = aliceDb.collection("users").doc(ALICE_UID).collection("payments").doc("p1");
+  await assertSucceeds(paymentRef.set({
+    userId: ALICE_UID,
+    paymentCategory: "EMI Payment",
+    paymentNotes: "Monthly Innova EMI",
+    amount: 24500,
+    paidTo: "HDFC Bank",
+    recipientPhone: "9876543210",
+    paymentChannel: "Bank Transfer",
+    paymentStatus: "Paid",
+    paymentDate: "2026-11-22",
+    referenceNumber: "UTR987654",
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  }));
+  await assertSucceeds(paymentRef.update({ paymentStatus: "Pending", updatedAt: new Date() }));
 });
 
 test("Cross-user isolation: Bob cannot read, list, or modify Alice's CRM records", async () => {

@@ -7,9 +7,12 @@
       "properties": {
         "userId": { "type": "string", "description": "Owner user UID" },
         "customerName": { "type": "string", "description": "Customer full name" },
+        "companyName": { "type": "string", "description": "Customer company name" },
+        "customerAddress": { "type": "string", "description": "Customer billing address" },
         "customerPhone": { "type": "string", "description": "Customer phone number" },
         "pickupLocation": { "type": "string", "description": "Trip pickup city or address" },
         "dropLocation": { "type": "string", "description": "Trip drop city or address" },
+        "tripPackage": { "type": "string", "description": "Selected trip package type" },
         "vehicleCategory": {
           "type": "string",
           "enum": ["Sedans", "Compact SUVs", "SUVs", "Tourist Travellers"],
@@ -204,6 +207,36 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Standalone operational payment ledger entry (EMI, Salaries, Rent, Maintenance, Advance, Food & Beverages).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner user UID" },
+        "paymentCategory": { "type": "string", "description": "Expense/payment category" },
+        "paymentNotes": { "type": "string", "description": "Detailed payment notes" },
+        "amount": { "type": "integer", "description": "Payment amount in INR" },
+        "paidTo": { "type": "string", "description": "Recipient name" },
+        "recipientPhone": { "type": "string", "description": "Recipient phone number" },
+        "paymentChannel": { "type": "string", "description": "Payment mode (UPI, Bank Transfer, Cash)" },
+        "paymentStatus": { "type": "string", "enum": ["Paid", "Pending"], "description": "Settlement status" },
+        "paymentDate": { "type": "string", "description": "Payment date" },
+        "referenceNumber": { "type": "string", "description": "UTR or receipt reference" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": [
+        "userId",
+        "paymentCategory",
+        "paymentNotes",
+        "amount",
+        "paymentChannel",
+        "paymentStatus",
+        "paymentDate",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -226,6 +259,10 @@
     "/users/{userId}/customers/{customerId}": {
       "schema": { "$ref": "#/entities/Customer" },
       "description": "User-scoped customer and corporate accounts"
+    },
+    "/users/{userId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "User-scoped operational payments ledger"
     }
   }
 }

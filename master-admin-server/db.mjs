@@ -2,9 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-const DATA_DIR = path.resolve(process.cwd(), 'master-admin-server', 'data');
-fs.mkdirSync(DATA_DIR, { recursive: true });
-const DB_PATH = path.join(DATA_DIR, 'travel_crm_saas.sqlite');
+const DEFAULT_DATA_DIR = path.resolve(process.cwd(), 'master-admin-server', 'data');
+const DB_PATH = process.env.MASTER_ADMIN_DB_PATH
+  ? path.resolve(process.env.MASTER_ADMIN_DB_PATH)
+  : path.join(DEFAULT_DATA_DIR, 'travel_crm_saas.sqlite');
+fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
 export const db = new DatabaseSync(DB_PATH);
 

@@ -30,6 +30,31 @@ function sendJson(res, status, data) {
 }
 
 async function readJsonBody(req) {
+  // Firebase Cloud Functions (Express) pre-parses JSON bodies before invoking the handler
+  if (req.body !== undefined && req.body !== null) {
+    if (typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+      return req.body;
+    }
+    const text = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : String(req.body);
+    if (!text.trim()) return {};
+    try {
+      return JSON.parse(text);
+    } catch (_) {
+      throw new Error('Invalid JSON payload');
+    }
+  }
+  if (req.rawBody) {
+    const text = Buffer.isBuffer(req.rawBody) ? req.rawBody.toString('utf8') : String(req.rawBody);
+    if (!text.trim()) return {};
+    try {
+      return JSON.parse(text);
+    } catch (_) {
+      throw new Error('Invalid JSON payload');
+    }
+  }
+  if (req.readableEnded) {
+    return {};
+  }
   return new Promise((resolve, reject) => {
     let raw = '';
     req.on('data', chunk => {

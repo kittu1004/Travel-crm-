@@ -20,14 +20,26 @@ object MasterAdminSyncClient {
   private const val PREFS_NAME = "master_admin_sync_prefs"
   private const val KEY_API_BASE_URL = "api_base_url"
 
-  // Default live Master Admin API base URL (can also be overridden for custom Laravel deployments)
+  // Firebase Hosting deployment URL (active once user runs `firebase deploy`)
+  const val FIREBASE_HOSTING_API_BASE_URL =
+    "https://gen-lang-client-0224613684.web.app"
+
+  // Live preview Master Admin API base URL (can also be overridden for custom Laravel deployments)
   const val DEFAULT_API_BASE_URL =
     "https://ais-dev-l66tvqdvfhd4hbcwy4g3fc-937331295206.asia-east1.run.app"
 
   fun getApiBaseUrl(context: Context): String {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     val custom = prefs.getString(KEY_API_BASE_URL, null)?.trim().orEmpty()
-    return custom.ifBlank { DEFAULT_API_BASE_URL }.trimEnd('/')
+    return custom.ifBlank { FIREBASE_HOSTING_API_BASE_URL }.trimEnd('/')
+  }
+
+  private fun getSyncCandidateBaseUrls(context: Context): List<String> {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    val custom = prefs.getString(KEY_API_BASE_URL, null)?.trim().orEmpty().trimEnd('/')
+    return listOf(custom, FIREBASE_HOSTING_API_BASE_URL, DEFAULT_API_BASE_URL)
+      .filter { it.isNotBlank() }
+      .distinct()
   }
 
   suspend fun syncSnapshot(
@@ -103,26 +115,33 @@ object MasterAdminSyncClient {
         )
       }
 
-      val endpoint = URL("${getApiBaseUrl(context)}/api/sync/crm-snapshot")
-      val conn = (endpoint.openConnection() as HttpURLConnection).apply {
-        requestMethod = "POST"
-        connectTimeout = 8000
-        readTimeout = 8000
-        doOutput = true
-        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-        setRequestProperty("Accept", "application/json")
-        setRequestProperty("X-Requested-With", "XMLHttpRequest")
+      val payloadBytes = payload.toString().toByteArray(Charsets.UTF_8)
+      val candidates = getSyncCandidateBaseUrls(context)
+      for (baseUrl in candidates) {
+        var conn: HttpURLConnection? = null
+        try {
+          val endpoint = URL("$baseUrl/api/sync/crm-snapshot")
+          conn = (endpoint.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 8000
+            readTimeout = 8000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("X-Requested-With", "XMLHttpRequest")
+          }
+          conn.outputStream.use { os -> os.write(payloadBytes) }
+          val code = conn.responseCode
+          if (code in 200..299) {
+            return@withContext
+          }
+          Log.w(TAG, "Master Admin sync ($baseUrl) returned HTTP $code")
+        } catch (e: Exception) {
+          Log.d(TAG, "Master Admin sync attempt failed for $baseUrl: ${e.message}")
+        } finally {
+          conn?.disconnect()
+        }
       }
-
-      conn.outputStream.use { os ->
-        os.write(payload.toString().toByteArray(Charsets.UTF_8))
-      }
-
-      val code = conn.responseCode
-      if (code !in 200..299) {
-        Log.w(TAG, "Master Admin sync returned HTTP $code")
-      }
-      conn.disconnect()
     } catch (e: Exception) {
       // Non-blocking background sync: never disrupt local/Firestore CRM workflow when offline
       Log.d(TAG, "Skipped Master Admin sync: ${e.message}")
