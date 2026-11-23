@@ -164,6 +164,15 @@ function formatInr(amount) {
   return '₹' + num.toLocaleString('en-IN');
 }
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /* ==========================================================================
    ANDROID APP INVOICE HELPERS (buildInvoiceNumber, formatRsDecimal, amountToIndianWords)
    ========================================================================== */
