@@ -1,32 +1,36 @@
 // Master Admin Dashboard — Main Frontend Controller
 // Clean separation of API layer (api.js), UI components (components.js), and modal forms (modals.js).
+// Classic script format so it works seamlessly on http(s):// AND direct PC local drive (file://).
 
-import { apiRequest, clearSessionTokens, setSessionTokens } from './api.js';
-import {
-  downloadPaymentReceiptPdf,
-  esc,
-  exportReportToPrintPdf,
-  exportTableToExcelCsv,
-  formatInr,
-  formatShortDate,
-  renderCompanyGrowthChart,
-  renderPagination,
-  renderPlanBadge,
-  renderStatusBadge,
-  renderSubscriptionsDonut
-} from './components.js';
-import {
-  buildCompanyFormHtml,
-  buildCreateAdminModalHtml,
-  buildCreateTicketModalHtml,
-  buildCreateUserHtml,
-  buildNotificationModalHtml,
-  buildPlanFormHtml,
-  buildRefundModalHtml,
-  buildRenewSubscriptionHtml,
-  buildUpdateTicketModalHtml,
-  buildUpgradeSubscriptionHtml
-} from './modals.js';
+(function () {
+  'use strict';
+
+  const { apiRequest, clearSessionTokens, setSessionTokens } = window.MasterAdmin.api;
+  const {
+    downloadPaymentReceiptPdf,
+    esc,
+    exportReportToPrintPdf,
+    exportTableToExcelCsv,
+    formatInr,
+    formatShortDate,
+    renderCompanyGrowthChart,
+    renderPagination,
+    renderPlanBadge,
+    renderStatusBadge,
+    renderSubscriptionsDonut
+  } = window.MasterAdmin.components;
+  const {
+    buildCompanyFormHtml,
+    buildCreateAdminModalHtml,
+    buildCreateTicketModalHtml,
+    buildCreateUserHtml,
+    buildNotificationModalHtml,
+    buildPlanFormHtml,
+    buildRefundModalHtml,
+    buildRenewSubscriptionHtml,
+    buildUpdateTicketModalHtml,
+    buildUpgradeSubscriptionHtml
+  } = window.MasterAdmin.modals;
 
 const MENU_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: '&#127968;' },
@@ -168,19 +172,28 @@ async function initAuthScreen() {
   try {
     const status = await apiRequest('/api/master-admin/auth/status');
     state.needsInitialSetup = Boolean(status.needsInitialSetup);
+    const isLocalMode = Boolean(status.localMode);
     if (state.needsInitialSetup) {
-      els.authModeBadge.textContent = 'FIRST-RUN SUPER ADMIN SETUP';
+      els.authModeBadge.textContent = isLocalMode
+        ? 'LOCAL PC MODE — FIRST-RUN SETUP'
+        : 'FIRST-RUN SUPER ADMIN SETUP';
       els.authHeading.textContent = 'Claim Master Admin Account';
-      els.authSubtitle.textContent = 'Create the initial Super Admin account for your Travel CRM SaaS platform. Password is securely hashed with scrypt.';
+      els.authSubtitle.textContent = isLocalMode
+        ? 'Running directly from your local PC drive. Create your Super Admin email & password below to unlock the Master Admin Dashboard.'
+        : 'Create the initial Super Admin account for your Travel CRM SaaS platform. Password is securely hashed with scrypt.';
       els.setupNameGroup.style.display = 'block';
       els.setupConfirmGroup.style.display = 'block';
       els.authName.required = true;
       els.authConfirm.required = true;
       els.authSubmitBtn.textContent = 'Create Super Admin & Open Dashboard';
-      els.authInfo.textContent = 'One-time setup: once created, public registration closes automatically.';
+      els.authInfo.textContent = isLocalMode
+        ? 'Local PC Mode: your Super Admin credentials and saved Master Admin data are stored securely in this browser.'
+        : 'One-time setup: once created, public registration closes automatically.';
       els.authInfo.style.display = 'block';
     } else {
-      els.authModeBadge.textContent = 'SECURE SUPER ADMIN PORTAL';
+      els.authModeBadge.textContent = isLocalMode
+        ? 'LOCAL PC MODE — MASTER ADMIN'
+        : 'SECURE SUPER ADMIN PORTAL';
       els.authHeading.textContent = 'Master Admin Sign In';
       els.authSubtitle.textContent = 'Sign in with your Master Admin credentials to manage the Travel CRM SaaS platform.';
       els.setupNameGroup.style.display = 'none';
@@ -188,6 +201,10 @@ async function initAuthScreen() {
       els.authName.required = false;
       els.authConfirm.required = false;
       els.authSubmitBtn.textContent = 'Sign In to Master Admin';
+      if (isLocalMode) {
+        els.authInfo.textContent = 'Local PC Mode active — signing in with your locally saved Super Admin account.';
+        els.authInfo.style.display = 'block';
+      }
     }
   } catch (err) {
     els.authError.textContent = err.message || 'Unable to reach Master Admin API server.';
@@ -1464,5 +1481,6 @@ els.modalBody.addEventListener('submit', async (e) => {
   }
 });
 
-// Boot
-initAuthScreen();
+  // Boot
+  initAuthScreen();
+})();

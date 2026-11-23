@@ -1,7 +1,13 @@
 // Modal Form Builders & Validation for Master Admin Dashboard
-import { esc } from './components.js';
+// Classic script format so it works over both http(s):// and local drive file://
 
-export function buildCompanyFormHtml(company = null, plans = []) {
+(function () {
+  'use strict';
+
+  window.MasterAdmin = window.MasterAdmin || {};
+  const { esc } = window.MasterAdmin.components;
+
+  function buildCompanyFormHtml(company = null, plans = []) {
   const isEdit = Boolean(company);
   const planOptions = (plans.length ? plans.map(p => p.name) : ['Free Trial', 'Starter Plan', 'Standard Plan', 'Premium Plan'])
     .map(name => `<option value="${esc(name)}" ${(company?.subscription_plan || 'Starter Plan') === name ? 'selected' : ''}>${esc(name)}</option>`)
@@ -74,7 +80,7 @@ export function buildCompanyFormHtml(company = null, plans = []) {
   `;
 }
 
-export function buildUpgradeSubscriptionHtml(sub, plans = []) {
+  function buildUpgradeSubscriptionHtml(sub, plans = []) {
   const planOptions = (plans.length ? plans.map(p => p.name) : ['Free Trial', 'Starter Plan', 'Standard Plan', 'Premium Plan'])
     .map(name => `<option value="${esc(name)}" ${sub.plan_name === name ? 'selected' : ''}>${esc(name)}</option>`)
     .join('');
@@ -105,7 +111,7 @@ export function buildUpgradeSubscriptionHtml(sub, plans = []) {
   `;
 }
 
-export function buildRenewSubscriptionHtml(sub) {
+  function buildRenewSubscriptionHtml(sub) {
   return `
     <div id="modal-form-error" class="inline-alert error" style="display:none;"></div>
     <p style="margin-bottom:14px; font-size:13.5px; color:#475569;">
@@ -128,7 +134,7 @@ export function buildRenewSubscriptionHtml(sub) {
   `;
 }
 
-export function buildCreateUserHtml(companies = []) {
+  function buildCreateUserHtml(companies = []) {
   const companyOptions = companies
     .map(c => `<option value="${esc(c.id)}">${esc(c.company_name)} (${esc(c.company_code)})</option>`)
     .join('');
@@ -177,7 +183,7 @@ export function buildCreateUserHtml(companies = []) {
   `;
 }
 
-export function buildPlanFormHtml(plan = null) {
+  function buildPlanFormHtml(plan = null) {
   const isEdit = Boolean(plan);
   const featuresText = Array.isArray(plan?.features) ? plan.features.join('\n') : '';
   return `
@@ -235,7 +241,7 @@ export function buildPlanFormHtml(plan = null) {
   `;
 }
 
-export function buildRefundModalHtml(payment) {
+  function buildRefundModalHtml(payment) {
   return `
     <div id="modal-form-error" class="inline-alert error" style="display:none;"></div>
     <p style="margin-bottom:14px; font-size:13.5px; color:#475569;">
@@ -258,7 +264,7 @@ export function buildRefundModalHtml(payment) {
   `;
 }
 
-export function buildNotificationModalHtml(companies = []) {
+  function buildNotificationModalHtml(companies = []) {
   const companyOptions = `<option value="">All Registered Companies (Platform Broadcast)</option>` +
     companies.map(c => `<option value="${esc(c.id)}">${esc(c.company_name)}</option>`).join('');
 
@@ -304,7 +310,7 @@ export function buildNotificationModalHtml(companies = []) {
   `;
 }
 
-export function buildCreateTicketModalHtml(companies = []) {
+  function buildCreateTicketModalHtml(companies = []) {
   const companyOptions = companies
     .map(c => `<option value="${esc(c.id)}">${esc(c.company_name)}</option>`)
     .join('');
@@ -347,7 +353,7 @@ export function buildCreateTicketModalHtml(companies = []) {
   `;
 }
 
-export function buildUpdateTicketModalHtml(ticket) {
+  function buildUpdateTicketModalHtml(ticket) {
   const statuses = ['Open', 'In Progress', 'Resolved', 'Closed']
     .map(st => `<option value="${esc(st)}" ${ticket.status === st ? 'selected' : ''}>${esc(st)}</option>`)
     .join('');
@@ -382,7 +388,7 @@ export function buildUpdateTicketModalHtml(ticket) {
   `;
 }
 
-export function buildCreateAdminModalHtml() {
+  function buildCreateAdminModalHtml() {
   return `
     <div id="modal-form-error" class="inline-alert error" style="display:none;"></div>
     <form id="modal-form" data-form-type="create-admin">
@@ -415,4 +421,18 @@ export function buildCreateAdminModalHtml() {
       </div>
     </form>
   `;
-}
+  }
+
+  window.MasterAdmin.modals = {
+    buildCompanyFormHtml,
+    buildUpgradeSubscriptionHtml,
+    buildRenewSubscriptionHtml,
+    buildCreateUserHtml,
+    buildPlanFormHtml,
+    buildRefundModalHtml,
+    buildNotificationModalHtml,
+    buildCreateTicketModalHtml,
+    buildUpdateTicketModalHtml,
+    buildCreateAdminModalHtml
+  };
+})();
