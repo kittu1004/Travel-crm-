@@ -5,12 +5,19 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -22,11 +29,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -35,12 +40,17 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -114,7 +124,7 @@ fun AppNavigation() {
     Box(
       modifier = Modifier
         .fillMaxSize()
-        .background(SidebarNavy)
+        .background(CanvasBackground)
     )
     return
   }
@@ -293,9 +303,14 @@ fun FleetCrmCommandCenterScreen(
     }
   }
 
-  // Handle system back press on secondary modules to return to Dashboard Overview (only when unlocked)
+  var isSidebarOpen by rememberSaveable(currentUserId) { mutableStateOf(false) }
+
+  // Handle system back press: close sidebar first if open, otherwise return to Dashboard Overview
   BackHandler(enabled = hasSubscriptionAccess && effectiveSection != CrmSection.DASHBOARD) {
     viewModel.selectSection(CrmSection.DASHBOARD)
+  }
+  BackHandler(enabled = isSidebarOpen) {
+    isSidebarOpen = false
   }
 
   var showNewBookingDialog by remember { mutableStateOf(false) }
@@ -324,69 +339,31 @@ fun FleetCrmCommandCenterScreen(
   var editingPaymentRecord by remember { mutableStateOf<PaymentRecord?>(null) }
   var inspectedKpiSpec by remember { mutableStateOf<KpiCardSpec?>(null) }
 
-  val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-
   BoxWithConstraints(
     modifier = Modifier
       .fillMaxSize()
       .background(CanvasBackground)
       .windowInsetsPadding(WindowInsets.safeDrawing)
   ) {
-    val isWideScreen = maxWidth >= 700.dp
-    val showPermanentSidebar = isWideScreen && !showNewBookingDialog
     val kpiColumns = when {
       maxWidth >= 840.dp -> 4
       else -> 2
     }
 
-    ModalNavigationDrawer(
-      drawerState = drawerState,
-      gesturesEnabled = !showPermanentSidebar,
-      drawerContent = {
-        ModalDrawerSheet(
-          drawerContainerColor = Color(0xFF091B5E),
-          modifier = Modifier.width(250.dp)
-        ) {
-          CrmDarkSidebar(
-            selectedSection = effectiveSection,
-            driverCount = drivers.size,
-            onSelectSection = { section ->
-              handleSelectSection(section)
-              scope.launch { drawerState.close() }
-            },
-            isAccessLocked = !hasSubscriptionAccess,
-            modifier = Modifier.fillMaxWidth()
-          )
-        }
-      }
-    ) {
-      Row(modifier = Modifier.fillMaxSize()) {
-        if (showPermanentSidebar) {
-          CrmDarkSidebar(
-            selectedSection = effectiveSection,
-            driverCount = drivers.size,
-            onSelectSection = { handleSelectSection(it) },
-            isAccessLocked = !hasSubscriptionAccess,
-            modifier = Modifier
-              .width(235.dp)
-              .fillMaxHeight()
-          )
-        }
-
-        Box(
-          modifier = Modifier
-            .weight(1f)
-            .fillMaxHeight()
-            .background(
-              Brush.verticalGradient(
-                colors = listOf(
-                  Color(0xFFF3F6FF),
-                  Color(0xFFEAF1FF),
-                  Color(0xFFF3EEFF)
-                )
+    Box(modifier = Modifier.fillMaxSize()) {
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .background(
+            Brush.verticalGradient(
+              colors = listOf(
+                Color(0xFFF3F6FF),
+                Color(0xFFEAF1FF),
+                Color(0xFFF3EEFF)
               )
             )
-        ) {
+          )
+      ) {
           // Flowing top wave header (for History & Module views) + bottom decorative waves
           Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
@@ -498,10 +475,10 @@ fun FleetCrmCommandCenterScreen(
               .padding(horizontal = 16.dp, vertical = 14.dp)
           ) {
           CommandCenterHeader(
-            isCompactScreen = !isWideScreen,
+            isCompactScreen = true,
             isBusy = isActionBusy,
             selectedSection = effectiveSection,
-            onOpenDrawer = { scope.launch { drawerState.open() } },
+            onOpenDrawer = { isSidebarOpen = true },
             onLoadDemoData = { viewModel.loadLiveDemoData() },
             onNewBooking = {
               if (hasSubscriptionAccess) {
@@ -675,6 +652,60 @@ fun FleetCrmCommandCenterScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
           }
+        }
+
+      // Scrim overlay: only composed when the user explicitly opens the sidebar
+      AnimatedVisibility(
+        visible = isSidebarOpen,
+        enter = fadeIn(animationSpec = tween(durationMillis = 200)),
+        exit = fadeOut(animationSpec = tween(durationMillis = 180))
+      ) {
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.45f))
+            .semantics { contentDescription = "Close navigation menu" }
+            .testTag("sidebar_scrim")
+            .clickable(
+              interactionSource = remember { MutableInteractionSource() },
+              indication = null,
+              onClick = { isSidebarOpen = false }
+            )
+        )
+      }
+
+      // Sidebar drawer sheet: never composed or drawn on startup, only slides in when selected
+      AnimatedVisibility(
+        visible = isSidebarOpen,
+        enter = slideInHorizontally(
+          initialOffsetX = { -it },
+          animationSpec = tween(durationMillis = 240)
+        ),
+        exit = slideOutHorizontally(
+          targetOffsetX = { -it },
+          animationSpec = tween(durationMillis = 200)
+        ),
+        modifier = Modifier.align(Alignment.CenterStart)
+      ) {
+        Surface(
+          color = SidebarNavy,
+          shape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
+          shadowElevation = 12.dp,
+          modifier = Modifier
+            .width(260.dp)
+            .fillMaxHeight()
+            .testTag("crm_sidebar_drawer")
+        ) {
+          CrmDarkSidebar(
+            selectedSection = effectiveSection,
+            driverCount = drivers.size,
+            onSelectSection = { section ->
+              isSidebarOpen = false
+              handleSelectSection(section)
+            },
+            isAccessLocked = !hasSubscriptionAccess,
+            modifier = Modifier.fillMaxWidth()
+          )
         }
       }
     }
