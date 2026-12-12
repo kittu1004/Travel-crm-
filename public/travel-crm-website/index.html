@@ -2675,6 +2675,8 @@ let state = {
   editingLeadId: null,
   editingVehicleId: null,
   editingDriverId: null,
+  selectedDriverDocUploadId: null,
+  driverFormDraftDocs: [],
   editingCustomerId: null,
   bookings: [],
   drivers: [],
@@ -2683,6 +2685,10 @@ let state = {
   customers: [],
   payments: [],
   subscription: null,
+  companyRegistration: null,
+  selectedSubscriptionPlanId: 'MONTHLY_99',
+  selectedPaymentMethod: 'UPI',
+  companyRegistrationError: '',
   subscriptionError: '',
   subscriptionSuccess: '',
   settings: {
@@ -3752,6 +3758,7 @@ function loadUserData(accountKey) {
       state.customers = [];
       state.payments = [];
       state.subscription = null;
+      state.companyRegistration = null;
       return;
     }
     const parsed = JSON.parse(raw);
@@ -3762,6 +3769,15 @@ function loadUserData(accountKey) {
     state.customers = parsed.customers || [];
     state.payments = parsed.payments || [];
     state.subscription = parsed.subscription || null;
+    state.companyRegistration = parsed.companyRegistration || null;
+    if (state.companyRegistration && state.companyRegistration.selectedPlanId) {
+      state.selectedSubscriptionPlanId = state.companyRegistration.selectedPlanId;
+    } else if (state.subscription && SUBSCRIPTION_PLANS.some(p => p.id === state.subscription.planId)) {
+      state.selectedSubscriptionPlanId = state.subscription.planId;
+    }
+    if (state.companyRegistration && state.companyRegistration.paymentMethod) {
+      state.selectedPaymentMethod = state.companyRegistration.paymentMethod;
+    }
     state.settings = parsed.settings || { agencyName: '', agencyGstin: '', defaultGstPercent: 5 };
     state.activeFormGstRate = Number(state.settings.defaultGstPercent) || 0;
   } catch (_) {}
@@ -3778,6 +3794,7 @@ function saveUserData() {
     customers: state.customers,
     payments: state.payments,
     subscription: state.subscription,
+    companyRegistration: state.companyRegistration,
     settings: state.settings
   };
   localStorage.setItem(STORAGE_KEYS.DATA_PREFIX + key, JSON.stringify(payload));
@@ -3786,7 +3803,8 @@ function saveUserData() {
 
 let masterAdminSyncTimer = null;
 function syncSavedDataToMasterAdmin() {
-  const email = (state.activeEmail || '').trim().toLowerCase();
+  const reg = state.companyRegistration || null;
+  const email = ((reg && reg.businessEmail) || state.activeEmail || '').trim().toLowerCase();
   if (!email || !email.includes('@')) return;
   if (masterAdminSyncTimer) clearTimeout(masterAdminSyncTimer);
   masterAdminSyncTimer = setTimeout(() => {
@@ -3800,7 +3818,11 @@ function syncSavedDataToMasterAdmin() {
         booking_date: b.tripDate || new Date().toISOString().slice(0, 10)
       }));
 
-      const firstCustomerPhone = (state.customers || []).find(c => c.phone)?.phone || '';
+      const firstCustomerPhone = (reg && reg.mobileNumber) || (state.customers || []).find(c => c.phone)?.phone || '';
+      const resolvedCompany = (reg && reg.companyName) || (state.settings && state.settings.agencyName) || '';
+      const resolvedOwner = (reg && reg.ownerName) || resolvedCompany || email.split('@')[0];
+      const resolvedGstin = (reg && reg.gstin) || (state.settings && state.settings.agencyGstin) || '';
+      const addrParts = [reg && reg.companyAddress, reg && reg.cityState, resolvedGstin ? `GSTIN: ${resolvedGstin}` : ''].filter(Boolean);
       const subPayload = state.subscription ? {
         plan_id: state.subscription.planId || '',
         plan_name: state.subscription.planName || '',
@@ -3820,10 +3842,10 @@ function syncSavedDataToMasterAdmin() {
         body: JSON.stringify({
           source: 'travel_crm_website',
           email,
-          owner_name: (state.settings && state.settings.agencyName) ? state.settings.agencyName : email.split('@')[0],
-          company_name: (state.settings && state.settings.agencyName) ? state.settings.agencyName : '',
+          owner_name: resolvedOwner,
+          company_name: resolvedCompany,
           mobile_number: firstCustomerPhone,
-          address: (state.settings && state.settings.agencyGstin) ? `GSTIN: ${state.settings.agencyGstin}` : '',
+          address: addrParts.join(' | '),
           subscription: subPayload,
           bookings: bookingsPayload,
           stats: {
@@ -3904,10 +3926,73 @@ function applyTrialCoupon(e) {
   renderApp();
 }
 
-function activateSubscriptionPlan(planId) {
+function selectSubscriptionPlanForRegistration(planId, shouldScroll) {
   const plan = SUBSCRIPTION_PLANS.find(p => p.id === planId);
   if (!plan) return;
+  state.selectedSubscriptionPlanId = plan.id;
+  state.companyRegistrationError = '';
+  state.subscriptionError = '';
+  state.subscriptionSuccess = `${plan.name} (₹${plan.priceInr}) selected. Complete the Company Registration Form below and click Register & Pay.`;
+  renderApp();
+  if (shouldScroll) {
+    const formCard = document.getElementById('company-registration-form-card');
+    if (formCard && typeof formCard.scrollIntoView === 'function') {
+      formCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+}
+
+function selectRegistrationPaymentMethod(method) {
+  state.selectedPaymentMethod = method || 'UPI';
+  renderApp();
+}
+
+function submitCompanyRegistrationAndPay(e) {
+  if (e) e.preventDefault();
+  const companyName = ((document.getElementById('reg-company-name') || {}).value || '').trim();
+  const ownerName = ((document.getElementById('reg-owner-name') || {}).value || '').trim();
+  const businessEmail = ((document.getElementById('reg-business-email') || {}).value || '').trim();
+  const mobileNumber = ((document.getElementById('reg-mobile-number') || {}).value || '').trim();
+  const gstin = ((document.getElementById('reg-gstin') || {}).value || '').trim().toUpperCase();
+  const companyAddress = ((document.getElementById('reg-company-address') || {}).value || '').trim();
+  const cityState = ((document.getElementById('reg-city-state') || {}).value || '').trim();
+  const planId = state.selectedSubscriptionPlanId || SUBSCRIPTION_PLANS[0].id;
+  const paymentMethod = state.selectedPaymentMethod || 'UPI';
+
+  const digits = mobileNumber.replace(/\D/g, '');
+  let err = '';
+  if (!companyName) err = 'Please enter your Company / Travel Agency Name.';
+  else if (!ownerName) err = 'Please enter the Owner / Contact Person Name.';
+  else if (!businessEmail || !businessEmail.includes('@') || !businessEmail.includes('.')) err = 'Please enter a valid Business Email Address.';
+  else if (digits.length < 10) err = 'Please enter a valid 10-digit Mobile / Contact Number.';
+  else if (!companyAddress) err = 'Please enter your Company Address.';
+
+  if (err) {
+    state.companyRegistrationError = err;
+    state.subscriptionSuccess = '';
+    renderApp();
+    return;
+  }
+
+  const plan = SUBSCRIPTION_PLANS.find(p => p.id === planId) || SUBSCRIPTION_PLANS[0];
   const now = Date.now();
+  state.companyRegistration = {
+    companyName,
+    ownerName,
+    businessEmail,
+    mobileNumber,
+    gstin,
+    companyAddress,
+    cityState,
+    paymentMethod,
+    selectedPlanId: plan.id,
+    registeredAt: now
+  };
+  state.settings = {
+    ...(state.settings || { defaultGstPercent: 5 }),
+    agencyName: companyName,
+    agencyGstin: gstin || (state.settings && state.settings.agencyGstin) || ''
+  };
   state.subscription = {
     planId: plan.id,
     planName: plan.name,
@@ -3917,11 +4002,16 @@ function activateSubscriptionPlan(planId) {
     activatedAt: now,
     expiresAt: now + plan.durationDays * ONE_DAY_MS
   };
+  state.companyRegistrationError = '';
   state.subscriptionError = '';
-  state.subscriptionSuccess = `${plan.name} (₹${plan.priceInr}) activated successfully!`;
+  state.subscriptionSuccess = `Company "${companyName}" registered and ${plan.name} (₹${plan.priceInr}) paid via ${paymentMethod}!`;
   saveUserData();
   state.selectedSection = 'DASHBOARD';
   renderApp();
+}
+
+function activateSubscriptionPlan(planId) {
+  selectSubscriptionPlanForRegistration(planId, true);
 }
 
 function showStatusBanner() {
@@ -4006,50 +4096,53 @@ function renderApp() {
   document.getElementById('module-top-car-icon').style.display = isDashboard ? 'none' : 'block';
 
   const container = document.getElementById('section-content');
+  let sectionHtml = '';
   switch (state.selectedSection) {
     case 'DASHBOARD':
-      container.innerHTML = renderDashboardSection();
+      sectionHtml = renderDashboardSection();
       break;
     case 'LEADS':
-      container.innerHTML = renderLeadsSection();
+      sectionHtml = renderLeadsSection();
       break;
     case 'BOOKING_HISTORY':
-      container.innerHTML = renderBookingHistorySection();
+      sectionHtml = renderBookingHistorySection();
       break;
     case 'INVOICES_BILLING':
-      container.innerHTML = renderInvoicesSection();
+      sectionHtml = renderInvoicesSection();
       break;
     case 'GST_TAX':
-      container.innerHTML = renderGstTaxSection();
+      sectionHtml = renderGstTaxSection();
       break;
     case 'VEHICLES_MAINTENANCE':
-      container.innerHTML = renderVehiclesSection();
+      sectionHtml = renderVehiclesSection();
       break;
     case 'DRIVER_ROSTER':
-      container.innerHTML = renderDriversSection();
+      sectionHtml = renderDriversSection();
       break;
     case 'TRIP_EXPENSES':
-      container.innerHTML = renderTripExpensesSection();
+      sectionHtml = renderTripExpensesSection();
       break;
     case 'PAYMENTS':
-      container.innerHTML = renderPaymentsSection();
+      sectionHtml = renderPaymentsSection();
       break;
     case 'CUSTOMERS_ACCOUNTS':
-      container.innerHTML = renderCustomersSection();
+      sectionHtml = renderCustomersSection();
       break;
     case 'USER_ROLES':
-      container.innerHTML = renderUserRolesSection();
+      sectionHtml = renderUserRolesSection();
       break;
     case 'REPORTS_EXPORT':
-      container.innerHTML = renderReportsSection();
+      sectionHtml = renderReportsSection();
       break;
     case 'SUBSCRIPTION':
-      container.innerHTML = renderSubscriptionSection();
+      sectionHtml = renderSubscriptionSection();
       break;
     case 'SYSTEM_SETTINGS':
-      container.innerHTML = renderSettingsSection();
+      sectionHtml = renderSettingsSection();
       break;
   }
+  const reminderBannerHtml = hasActiveSubscriptionAccess() ? renderBookingReminderBannersHtml() : '';
+  container.innerHTML = reminderBannerHtml + sectionHtml;
 }
 
 function renderSidebar() {
@@ -4210,123 +4303,429 @@ function renderDashboardSection() {
     `;
   }).join('');
 
+  const reportHtml = renderRevenuePerformanceReportHtml(valid, state.vehicles || [], state.payments || [], today);
   return `
     <div class="kpi-grid">${kpiCardsHtml}</div>
-    <div class="crm-white-card">
-      <div class="card-header-line">
+    ${reportHtml}
+  `;
+}
+
+function parseReportDate(raw) {
+  if (!raw) return null;
+  const s = String(raw).trim();
+  const parts = s.split(/[-/]/);
+  if (parts.length !== 3) return null;
+  let d, m, y;
+  if (parts[0].length === 4) {
+    y = parseInt(parts[0], 10);
+    m = parseInt(parts[1], 10);
+    d = parseInt(parts[2], 10);
+  } else {
+    d = parseInt(parts[0], 10);
+    m = parseInt(parts[1], 10);
+    y = parseInt(parts[2], 10);
+  }
+  if (!d || !m || !y || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const dt = new Date(y, m - 1, d);
+  const dow = (dt.getDay() + 6) % 7; // Mon=0..Sun=6
+  return { d, m, y, dow };
+}
+
+function formatCompactInrWeb(amount, shortSuffix) {
+  const num = Number(amount) || 0;
+  const sign = num < 0 ? '-' : '';
+  const absVal = Math.abs(num);
+  if (absVal >= 10000000) {
+    return `${sign}₹${(absVal / 10000000).toFixed(2)} ${shortSuffix ? 'Cr' : 'Crore'}`;
+  }
+  if (absVal >= 100000) {
+    const l = absVal / 100000;
+    return `${sign}₹${l >= 10 ? l.toFixed(1) : l.toFixed(2)} ${shortSuffix ? 'L' : 'Lakh'}`;
+  }
+  return formatInr(num);
+}
+
+function formatBarInrWeb(amount) {
+  const absVal = Math.abs(Number(amount) || 0);
+  if (absVal >= 10000000) return `₹${(absVal / 10000000).toFixed(2)}Cr`;
+  if (absVal >= 100000) return `₹${(absVal / 100000).toFixed(1)}L`;
+  if (absVal >= 1000) return `₹${(absVal / 1000).toFixed(1)}K`;
+  return `₹${absVal}`;
+}
+
+function buildWebExpenseSlices(bList, pList, maintCost, isMonthly) {
+  const tolls = bList.reduce((s, b) => s + (Number(b.tollCharges) || 0) + (Number(b.parkingCharges) || 0), 0);
+  const tripOp = bList.reduce((s, b) => s + (Number(b.expenseAmount) || 0), 0);
+  const salaries = pList
+    .filter(p => /salar|driver/i.test(p.paymentCategory || ''))
+    .reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const maintPay = pList
+    .filter(p => /maint|emi/i.test(p.paymentCategory || ''))
+    .reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const otherPay = pList
+    .filter(p => !/salar|driver|maint|emi/i.test(p.paymentCategory || ''))
+    .reduce((s, p) => s + (Number(p.amount) || 0), 0);
+
+  const fuelAmt = Math.round(tripOp * 0.6);
+  const driverAmt = salaries + Math.round(tripOp * 0.4);
+  const thirdAmt = isMonthly ? (maintCost + maintPay) : tolls;
+  const fourthAmt = isMonthly ? (tolls + otherPay) : (otherPay + maintCost + maintPay);
+  const total = fuelAmt + driverAmt + thirdAmt + fourthAmt;
+  const pct = v => (total > 0 ? Math.round((v / total) * 100) : 0);
+
+  if (isMonthly) {
+    return [
+      { label: 'Fuel', amount: fuelAmt, pct: pct(fuelAmt), color: '#F97316' },
+      { label: 'Driver Wages', amount: driverAmt, pct: pct(driverAmt), color: '#2563EB' },
+      { label: 'Fleet & Maint', amount: thirdAmt, pct: pct(thirdAmt), color: '#60A5FA' },
+      { label: 'Tolls/Office', amount: fourthAmt, pct: pct(fourthAmt), color: '#F59E0B' }
+    ];
+  }
+  return [
+    { label: 'Fuel', amount: fuelAmt, pct: pct(fuelAmt), color: '#F97316' },
+    { label: 'Driver Wages', amount: driverAmt, pct: pct(driverAmt), color: '#2563EB' },
+    { label: 'Tolls & Permits', amount: thirdAmt, pct: pct(thirdAmt), color: '#60A5FA' },
+    { label: 'Misc', amount: fourthAmt, pct: pct(fourthAmt), color: '#FDBA74' }
+  ];
+}
+
+function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, todayStr) {
+  const now = new Date();
+  const td = parseReportDate(todayStr) || { d: now.getDate(), m: now.getMonth() + 1, y: now.getFullYear(), dow: (now.getDay() + 6) % 7 };
+  const bDates = validBookings.map(b => ({ b, dt: parseReportDate(b.tripDate) }));
+  const pDates = payments.map(p => ({ p, dt: parseReportDate(p.paymentDate) }));
+  const totalMaint = vehicles.reduce((s, v) => s + (Number(v.maintenanceCost) || 0), 0);
+
+  const calcMargin = (net, rev) => (rev > 0 ? ((net / rev) * 100).toFixed(1) : '0.0');
+  const calcGrowth = (curr, prev) => {
+    const val = prev > 0 ? ((curr - prev) / prev) * 100 : (curr > 0 ? 100 : 0);
+    return `${val > 0 ? '+' : ''}${val.toFixed(1)}%`;
+  };
+
+  // Daily
+  const dailyB = bDates.filter(x => x.dt && x.dt.d === td.d && x.dt.m === td.m && x.dt.y === td.y).map(x => x.b);
+  const dailyP = pDates.filter(x => x.dt && x.dt.d === td.d && x.dt.m === td.m && x.dt.y === td.y).map(x => x.p);
+  const dailyRev = dailyB.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
+  const dailyExp = dailyB.reduce((s, b) => s + (Number(b.expenseAmount) || 0) + (Number(b.tollCharges) || 0) + (Number(b.parkingCharges) || 0), 0)
+    + dailyP.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const dailyNet = dailyRev - dailyExp;
+  const prevDay = new Date(td.y, td.m - 1, td.d - 1);
+  const prevDayRev = bDates.filter(x => x.dt && x.dt.d === prevDay.getDate() && x.dt.m === prevDay.getMonth() + 1 && x.dt.y === prevDay.getFullYear())
+    .reduce((s, x) => s + (Number(x.b.totalAmount) || 0), 0);
+  const dailyOutstation = dailyB.filter(b => /outstation|round/i.test(b.tripPackage || '') || (Number(b.distanceKm) || 0) >= 80).length;
+  const dailyLocal = Math.max(0, dailyB.length - dailyOutstation);
+
+  const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const daySums = [0, 0, 0, 0, 0, 0, 0];
+  bDates.forEach(x => { if (x.dt && x.dt.y === td.y && x.dt.m === td.m) daySums[x.dt.dow] += (Number(x.b.totalAmount) || 0); });
+  if (daySums.every(v => v === 0)) {
+    bDates.forEach(x => { if (x.dt) daySums[x.dt.dow] += (Number(x.b.totalAmount) || 0); });
+  }
+  const maxDayRev = Math.max(1, ...daySums);
+  const dailyBarsHtml = dayNames.map((name, i) => {
+    const val = daySums[i];
+    const hPct = val > 0 ? Math.max(16, Math.round((val / maxDayRev) * 100)) : 8;
+    const color = val > 0 ? (i === 4 || i === 5 ? '#F97316' : '#2563EB') : '#E2E8F0';
+    return `
+      <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:86px;">
+        <div style="font-size:9px; font-weight:700; color:#1E293B; margin-bottom:3px;">${val > 0 ? formatBarInrWeb(val) : '0'}</div>
+        <div style="width:74%; height:${Math.round(hPct * 0.54)}px; background:${color}; border-radius:4px 4px 0 0;"></div>
+        <div style="font-size:10px; color:#475569; margin-top:4px;">${name}</div>
+      </div>
+    `;
+  }).join('');
+
+  const dailySlices = buildWebExpenseSlices(dailyB, dailyP, 0, false);
+  const dailyExpBarsHtml = dailySlices.map(sl => `
+    <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
+      <span style="width:82px; font-size:11px; color:#334155; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${sl.label}</span>
+      <div style="flex:1; height:10px; background:#E2E8F0; border-radius:999px; overflow:hidden;">
+        <div style="width:${sl.pct > 0 ? Math.max(8, sl.pct) : 0}%; height:100%; background:${sl.color}; border-radius:999px;"></div>
+      </div>
+      <span style="width:32px; text-align:right; font-size:11px; font-weight:800; color:#0F172A;">${sl.pct}%</span>
+    </div>
+  `).join('');
+
+  // Monthly
+  const monthlyB = bDates.filter(x => x.dt && x.dt.m === td.m && x.dt.y === td.y).map(x => x.b);
+  const monthlyP = pDates.filter(x => x.dt && x.dt.m === td.m && x.dt.y === td.y).map(x => x.p);
+  const monthlyMaint = vehicles.filter(v => {
+    const sd = parseReportDate(v.serviceDate);
+    return sd && sd.m === td.m && sd.y === td.y;
+  }).reduce((s, v) => s + (Number(v.maintenanceCost) || 0), 0);
+  const monthlyRev = monthlyB.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
+  const monthlyExp = monthlyB.reduce((s, b) => s + (Number(b.expenseAmount) || 0) + (Number(b.tollCharges) || 0) + (Number(b.parkingCharges) || 0), 0)
+    + monthlyP.reduce((s, p) => s + (Number(p.amount) || 0), 0) + monthlyMaint;
+  const monthlyNet = monthlyRev - monthlyExp;
+  const prevMo = new Date(td.y, td.m - 2, 1);
+  const prevMoRev = bDates.filter(x => x.dt && x.dt.m === prevMo.getMonth() + 1 && x.dt.y === prevMo.getFullYear())
+    .reduce((s, x) => s + (Number(x.b.totalAmount) || 0), 0);
+  const monthlyAvgDay = Math.round(monthlyB.length / Math.max(1, td.d));
+
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthSums = Array(12).fill(0);
+  bDates.forEach(x => { if (x.dt && x.dt.y === td.y) monthSums[x.dt.m - 1] += (Number(x.b.totalAmount) || 0); });
+  const maxMoRev = Math.max(1, ...monthSums);
+  const moSvgW = 300, moSvgH = 74;
+  const moPoints = monthSums.map((val, i) => {
+    const x = i * (moSvgW / 12) + (moSvgW / 24);
+    const bh = val > 0 ? Math.max(8, (val / maxMoRev) * 58) : 4;
+    const y = moSvgH - bh;
+    return { x, y, bh, val };
+  });
+  const moBarsSvg = moPoints.map(pt =>
+    `<rect x="${(pt.x - 7).toFixed(1)}" y="${pt.y.toFixed(1)}" width="14" height="${pt.bh.toFixed(1)}" rx="2.5" fill="${pt.val > 0 ? '#2563EB' : '#E2E8F0'}" />`
+  ).join('');
+  const moPolyline = moPoints.map(pt => `${pt.x.toFixed(1)},${Math.max(8, pt.y).toFixed(1)}`).join(' ');
+  const moDotsSvg = moPoints.map(pt =>
+    `<circle cx="${pt.x.toFixed(1)}" cy="${Math.max(8, pt.y).toFixed(1)}" r="2.6" fill="#EA580C" />`
+  ).join('');
+
+  const monthlySlices = buildWebExpenseSlices(monthlyB, monthlyP, monthlyMaint, true);
+  const pieTotal = monthlySlices.reduce((s, x) => s + x.amount, 0);
+  let pieAcc = 0;
+  const pieGradientStops = pieTotal > 0
+    ? monthlySlices.map(sl => {
+        const start = (pieAcc / pieTotal) * 100;
+        pieAcc += sl.amount;
+        const end = (pieAcc / pieTotal) * 100;
+        return `${sl.color} ${start.toFixed(1)}% ${end.toFixed(1)}%`;
+      }).join(', ')
+    : '#E2E8F0 0% 100%';
+  const pieLegendHtml = monthlySlices.map(sl => `
+    <div style="display:flex; align-items:center; gap:6px; font-size:11px; font-weight:700; color:#1E293B; margin-bottom:4px;">
+      <span style="width:9px; height:9px; border-radius:50%; background:${sl.color}; display:inline-block;"></span>
+      <span>${sl.label}: ${sl.pct}%</span>
+    </div>
+  `).join('');
+
+  // Yearly
+  const yearlyB = bDates.filter(x => !x.dt || x.dt.y === td.y).map(x => x.b);
+  const yearlyP = pDates.filter(x => !x.dt || x.dt.y === td.y).map(x => x.p);
+  const yearlyRev = yearlyB.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
+  const yearlyExp = yearlyB.reduce((s, b) => s + (Number(b.expenseAmount) || 0) + (Number(b.tollCharges) || 0) + (Number(b.parkingCharges) || 0), 0)
+    + yearlyP.reduce((s, p) => s + (Number(p.amount) || 0), 0) + totalMaint;
+  const yearlyNet = yearlyRev - yearlyExp;
+  const prevYrRev = bDates.filter(x => x.dt && x.dt.y === td.y - 1).reduce((s, x) => s + (Number(x.b.totalAmount) || 0), 0);
+
+  let segOut = 0, segAir = 0, segLoc = 0, segCorp = 0;
+  yearlyB.forEach(b => {
+    const amt = Number(b.totalAmount) || 0;
+    const pkg = (b.tripPackage || '').toLowerCase();
+    const rt = `${b.pickupLocation || ''} ${b.dropLocation || ''}`.toLowerCase();
+    if (pkg.includes('outstation') || pkg.includes('round') || (Number(b.distanceKm) || 0) >= 80) segOut += amt;
+    else if (rt.includes('airport') || pkg.includes('drop')) segAir += amt;
+    else if ((b.companyName || '').trim() || /tourist/i.test(b.vehicleCategory || '')) segCorp += amt;
+    else segLoc += amt;
+  });
+  const segTotal = segOut + segAir + segLoc + segCorp;
+  const maxSeg = Math.max(1, segOut, segAir, segLoc, segCorp);
+  const segList = [
+    { label: 'Intercity Outstation', amt: segOut, color: '#2563EB' },
+    { label: 'Airport Transfers', amt: segAir, color: '#F97316' },
+    { label: 'Local Rentals', amt: segLoc, color: '#60A5FA' },
+    { label: 'Corporate / Tours', amt: segCorp, color: '#FDBA74' }
+  ];
+  const segBarsHtml = segList.map(sg => {
+    const pct = segTotal > 0 ? Math.round((sg.amt / segTotal) * 100) : 0;
+    const hPx = sg.amt > 0 ? Math.max(20, Math.round((sg.amt / maxSeg) * 56)) : 12;
+    return `
+      <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:102px;">
+        <div style="font-size:9.5px; font-weight:800; color:#0F172A; margin-bottom:3px;">${formatBarInrWeb(sg.amt)}</div>
+        <div style="width:80%; height:${hPx}px; background:${sg.amt > 0 ? sg.color : '#E2E8F0'}; border-radius:5px 5px 0 0; display:flex; align-items:center; justify-content:center; color:${sg.amt > 0 ? '#FFF' : '#475569'}; font-size:10px; font-weight:800;">${pct}%</div>
+        <div style="font-size:9px; color:#475569; text-align:center; margin-top:4px; line-height:1.15;">${sg.label}</div>
+      </div>
+    `;
+  }).join('');
+
+  // YoY Quarterly Trend SVG
+  const qSums = [0, 0, 0, 0];
+  bDates.forEach(x => { if (x.dt && x.dt.y === td.y) qSums[Math.floor((x.dt.m - 1) / 3)] += (Number(x.b.totalAmount) || 0); });
+  const yoyPts = [
+    { label: 'Prev Yr', val: prevYrRev },
+    { label: 'Q1', val: qSums[0] },
+    { label: 'Q2', val: qSums[1] },
+    { label: 'Q3', val: qSums[2] },
+    { label: 'Q4', val: qSums[3] }
+  ];
+  const maxYoy = Math.max(1, ...yoyPts.map(p => p.val));
+  const yoyW = 240, yoyH = 68;
+  const yoyCoords = yoyPts.map((pt, idx) => {
+    const x = 14 + idx * ((yoyW - 28) / 4);
+    const y = pt.val > 0 ? (yoyH - 10 - (pt.val / maxYoy) * 46) : (yoyH - 10);
+    return { x, y, label: pt.label };
+  });
+  const yoyLine = yoyCoords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+  const yoyArea = `${yoyCoords[0].x.toFixed(1)},${yoyH - 6} ${yoyLine} ${yoyCoords[yoyCoords.length - 1].x.toFixed(1)},${yoyH - 6}`;
+  const yoyDots = yoyCoords.map(c => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4" fill="#EA580C" stroke="#FFF" stroke-width="1.5" />`).join('');
+
+  const metricBox = (icon, tint, title, value, sub) => `
+    <div style="background:#F4F7FC; border:1px solid #CBD5E1; border-radius:12px; padding:12px; display:flex; align-items:center; gap:10px;">
+      <div style="width:40px; height:40px; border-radius:10px; background:${tint}1F; color:${tint}; display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0;">${icon}</div>
+      <div style="min-width:0;">
+        <div style="font-size:11.5px; color:#334155; font-weight:600;">${title}</div>
+        <div style="font-size:18px; font-weight:800; color:#0F172A; line-height:1.2;">${value}</div>
+        <div style="font-size:10.5px; color:#475569; margin-top:2px;">${sub}</div>
+      </div>
+    </div>
+  `;
+
+  const profitBox = (title, value, margin) => `
+    <div style="background:#FFF7ED; border:1.5px solid #E8A45C; border-radius:12px; padding:16px 12px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;">
+      <div style="font-size:12.5px; font-weight:700; color:#1E293B;">${title}</div>
+      <div style="font-size:25px; font-weight:800; color:#0F172A; margin:6px 0 4px;">${value}</div>
+      <div style="font-size:12px; font-weight:600; color:#475569;">(${margin}% Margin)</div>
+    </div>
+  `;
+
+  return `
+    <div id="revenue-performance-report" style="display:flex; flex-direction:column; gap:16px; margin-top:16px;">
+      <!-- Report Header -->
+      <div class="crm-white-card" style="padding:16px 18px; border:1px solid #CBD5E1; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
         <div>
-          <div class="card-main-heading">Revenue Details &amp; Cashflow Performance</div>
-          <div style="font-size:11.5px; color:var(--text-secondary);">Hierarchical Cashflow Tree, Fleet &amp; Payment Channel Breakdown, and Live Settlement Ratio</div>
+          <div style="font-size:18px; font-weight:900; color:#1B367C; letter-spacing:0.3px; line-height:1.25;">
+            DAILY, MONTHLY &amp; YEARLY TRAVEL REVENUE &amp; PERFORMANCE REPORT
+          </div>
+          <div style="font-size:12px; color:#475569; margin-top:4px; font-weight:600;">
+            Travel Agency &amp; Fleet Operations &bull; Performance Analytics &bull; FY ${td.y}
+          </div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <div style="width:42px; height:42px; border-radius:10px; background:#EFF6FF; border:1px solid #BFDBFE; display:flex; align-items:center; justify-content:center; font-size:20px;">&#128652;</div>
+          <div style="width:42px; height:42px; border-radius:10px; background:#FFF7ED; border:1px solid #FED7AA; display:flex; align-items:center; justify-content:center; font-size:20px;">&#128200;</div>
         </div>
       </div>
 
-      <div class="rcm-model-wrapper">
-        <!-- 1. Top Stacked Cashflow Distribution Bar -->
-        <div class="rcm-ratio-card">
-          <div class="rcm-ratio-header">
-            <span class="rcm-ratio-title">&#128202; Cashflow Settlement &amp; Allocation Ratio</span>
-            <div class="rcm-ratio-legend">
-              <span><i class="rcm-legend-dot" style="background:#16A34A;"></i>Realized Paid: ${paidPct}%</span>
-              <span><i class="rcm-legend-dot" style="background:#F59E0B;"></i>Pending Receivables: ${pendingPct}%</span>
-              <span><i class="rcm-legend-dot" style="background:#0D9488;"></i>GST &amp; Expenses: ${outflowPct}%</span>
-            </div>
-          </div>
-          <div class="rcm-stacked-bar">
-            <div class="rcm-stacked-seg" style="width:${Math.max(paidPct, filteredRealized > 0 ? 8 : 0)}%; background:#16A34A;"></div>
-            <div class="rcm-stacked-seg" style="width:${Math.max(pendingPct, filteredPending > 0 ? 8 : 0)}%; background:#F59E0B;"></div>
-            <div class="rcm-stacked-seg" style="width:${Math.max(outflowPct, filteredOutflows > 0 ? 6 : 0)}%; background:#0D9488;"></div>
-          </div>
+      <!-- 1) DAILY BAND -->
+      <div class="crm-white-card" style="padding:0; overflow:hidden; border:1px solid #CBD5E1;">
+        <div style="background:#2563EB; border-top:4px solid #F97316; padding:10px 16px; color:#FFF; font-weight:800; font-size:13.5px; letter-spacing:0.3px;">
+          &#128197; 1) DAILY BOOKINGS, REVENUE &amp; EXPENSES
         </div>
-
-        <!-- 2. Hierarchical Cashflow Tree Diagram -->
-        <div class="rcm-tree-container">
-          <!-- Root Node: Gross Billed Revenue -->
-          <div class="rcm-root-node" onclick="selectSection('BOOKING_HISTORY')">
-            <div class="rcm-root-badge">Total Gross Billed Revenue</div>
-            <div class="rcm-root-amount">${formatInr(filteredGross)}</div>
-            <div class="rcm-root-sub">${filteredBookings.length} Active Trips &bull; Base Fare + Toll + Parking + GST</div>
+        <div style="padding:14px;">
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
+            ${metricBox('&#128652;', '#2563EB', 'Daily Bookings', `${dailyB.length} Trips`, `Local: ${dailyLocal} &bull; Outstation: ${dailyOutstation}`)}
+            ${metricBox('&#8377;', '#2563EB', 'Daily Revenue', formatCompactInrWeb(dailyRev, false), 'Gross fare earnings')}
+            ${metricBox('&#129534;', '#EA580C', 'Daily Expenses', formatCompactInrWeb(dailyExp, false), 'Fuel, driver allowance, tolls')}
           </div>
-
-          <div class="rcm-tree-stem"></div>
-          <div class="rcm-tree-crossbar"></div>
-
-          <!-- 3 Branch Nodes: Realized Paid | Pending Receivables | Tax & Expense Outflows -->
-          <div class="rcm-tree-branches-grid">
-            <div class="rcm-branch-card paid" onclick="selectSection('INVOICES_BILLING')">
-              <div>
-                <div class="rcm-branch-top">
-                  <span class="rcm-branch-label">&#9989; Realized Cash (Paid)</span>
-                  <span class="rcm-branch-pct" style="background:#DCFCE7; color:#15803D;">${paidPct}%</span>
-                </div>
-                <div class="rcm-branch-amount" style="color:#15803D;">${formatInr(filteredRealized)}</div>
-                <div class="rcm-mini-progress">
-                  <div class="rcm-mini-progress-fill" style="width:${paidPct}%; background:#16A34A;"></div>
-                </div>
-              </div>
-              <div class="rcm-branch-sub">${filteredPaidBookings.length} Paid Trips Settled via UPI / Cash / Bank</div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:12px;">
+            ${profitBox('Daily Net Profit:', formatCompactInrWeb(dailyNet, false), calcMargin(dailyNet, dailyRev))}
+            <div style="background:#FFF; border:1px solid #E2E8F0; border-radius:12px; padding:12px;">
+              <div style="font-size:12px; font-weight:800; color:#0F172A; margin-bottom:8px;">Daily Revenue Trend (Mon - Sun)</div>
+              <div style="display:flex; gap:4px; align-items:flex-end;">${dailyBarsHtml}</div>
             </div>
-
-            <div class="rcm-branch-card pending" onclick="selectSection('INVOICES_BILLING')">
-              <div>
-                <div class="rcm-branch-top">
-                  <span class="rcm-branch-label">&#9203; Pending Receivables</span>
-                  <span class="rcm-branch-pct" style="background:#FEF3C7; color:#B45309;">${pendingPct}%</span>
-                </div>
-                <div class="rcm-branch-amount" style="color:#B45309;">${formatInr(filteredPending)}</div>
-                <div class="rcm-mini-progress">
-                  <div class="rcm-mini-progress-fill" style="width:${pendingPct}%; background:#F59E0B;"></div>
-                </div>
-              </div>
-              <div class="rcm-branch-sub">${filteredPendingBookings.length} Unpaid Trips Awaiting Settlement</div>
-            </div>
-
-            <div class="rcm-branch-card outflow" onclick="selectSection('GST_TAX')">
-              <div>
-                <div class="rcm-branch-top">
-                  <span class="rcm-branch-label">&#128200; GST &amp; Operating Cost</span>
-                  <span class="rcm-branch-pct" style="background:#CCFBF1; color:#0F766E;">${outflowPct}%</span>
-                </div>
-                <div class="rcm-branch-amount" style="color:#0F766E;">${formatInr(filteredOutflows)}</div>
-                <div class="rcm-mini-progress">
-                  <div class="rcm-mini-progress-fill" style="width:${outflowPct}%; background:#0D9488;"></div>
-                </div>
-              </div>
-              <div class="rcm-branch-sub">GST: ${formatInr(filteredGst)} &bull; Trip/Maint Exp: ${formatInr(filteredTotalExp)}</div>
-            </div>
-          </div>
-
-          <div class="rcm-tree-crossbar" style="margin-top:10px;"></div>
-          <div class="rcm-tree-stem"></div>
-
-          <!-- Bottom Node: Net Operating Cashflow / Profit -->
-          <div class="rcm-final-profit-node" onclick="selectSection('REPORTS_EXPORT')">
-            <div>
-              <div style="font-size:10.5px; text-transform:uppercase; letter-spacing:0.5px; opacity:0.9;">Net Operating Cashflow / Profit</div>
-              <div style="font-size:24px; font-weight:800 !important;">${formatInr(filteredNetCashflow)}</div>
-              <div style="font-size:11px; opacity:0.92;">Gross (${formatInr(filteredGross)}) &minus; Expenses (${formatInr(filteredTotalExp)}) &minus; GST (${formatInr(filteredGst)})</div>
-            </div>
-            <div style="background:rgba(255,255,255,0.22); padding:8px 14px; border-radius:12px; text-align:center;">
-              <div style="font-size:10px; text-transform:uppercase;">Net Margin</div>
-              <div style="font-size:18px; font-weight:800 !important;">${netMarginPct}%</div>
+            <div style="background:#FFF; border:1px solid #E2E8F0; border-radius:12px; padding:12px;">
+              <div style="font-size:12px; font-weight:800; color:#0F172A; margin-bottom:8px;">Daily Expenses:</div>
+              ${dailyExpBarsHtml}
             </div>
           </div>
         </div>
+      </div>
 
-        <!-- 3. Side-by-Side Fleet Category & Payment Channel Bar Charts -->
-        <div class="rcm-charts-grid" style="margin-bottom:0;">
-          <div class="rcm-chart-box">
-            <div class="rcm-chart-heading">
-              <span>&#128663; Revenue by Fleet Category</span>
-              <span style="font-size:11px; color:var(--primary-blue);">${formatInr(filteredGross)}</span>
-            </div>
-            ${fleetBarsHtml}
+      <!-- 2) MONTHLY BAND -->
+      <div class="crm-white-card" style="padding:0; overflow:hidden; border:1px solid #CBD5E1;">
+        <div style="background:#EA580C; border-top:4px solid #2563EB; padding:10px 16px; color:#FFF; font-weight:800; font-size:13.5px; letter-spacing:0.3px;">
+          &#128198; 2) MONTHLY BOOKINGS, REVENUE &amp; EXPENSES
+        </div>
+        <div style="padding:14px;">
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
+            ${metricBox('&#128205;', '#EA580C', 'Monthly Bookings', `${monthlyB.length} Trips`, `${calcGrowth(monthlyRev, prevMoRev)} MoM &bull; Avg ${monthlyAvgDay}/day`)}
+            ${metricBox('&#128202;', '#2563EB', 'Monthly Revenue', formatCompactInrWeb(monthlyRev, false), 'Current month gross')}
+            ${metricBox('&#128188;', '#EA580C', 'Monthly Expenses', formatCompactInrWeb(monthlyExp, false), 'Fleet maintenance, salaries, office')}
           </div>
-          <div class="rcm-chart-box">
-            <div class="rcm-chart-heading">
-              <span>&#128179; Cashflow by Payment Channel</span>
-              <span style="font-size:11px; color:#15803D;">${filteredBookings.length} Trips</span>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:12px;">
+            ${profitBox('Monthly Net Profit:', formatCompactInrWeb(monthlyNet, false), calcMargin(monthlyNet, monthlyRev))}
+            <div style="background:#FFF; border:1px solid #E2E8F0; border-radius:12px; padding:12px;">
+              <div style="font-size:12px; font-weight:800; color:#0F172A; margin-bottom:6px;">Monthly Revenue &amp; Booking Trend</div>
+              <svg viewBox="0 0 ${moSvgW} ${moSvgH}" style="width:100%; height:74px; display:block;">
+                ${moBarsSvg}
+                <polyline fill="none" stroke="#F97316" stroke-width="2.2" points="${moPolyline}" />
+                ${moDotsSvg}
+              </svg>
+              <div style="display:flex; justify-content:space-between; font-size:8.5px; color:#475569; margin-top:3px;">
+                ${monthNames.map(m => `<span>${m}</span>`).join('')}
+              </div>
             </div>
-            ${channelBarsHtml}
+            <div style="background:#FFF; border:1px solid #E2E8F0; border-radius:12px; padding:12px;">
+              <div style="font-size:12px; font-weight:800; color:#0F172A; margin-bottom:10px;">Monthly Expense Share</div>
+              <div style="display:flex; align-items:center; gap:14px;">
+                <div style="width:76px; height:76px; border-radius:50%; background:conic-gradient(${pieGradientStops}); flex-shrink:0;"></div>
+                <div style="flex:1;">${pieLegendHtml}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3) YEARLY BAND + COMPARISON TABLE -->
+      <div class="crm-white-card" style="padding:0; overflow:hidden; border:1px solid #CBD5E1;">
+        <div style="background:#1D4ED8; border-top:4px solid #F97316; padding:10px 16px; color:#FFF; font-weight:800; font-size:13.5px; letter-spacing:0.3px;">
+          &#128200; 3) YEARLY BOOKINGS, REVENUE &amp; EXPENSES
+        </div>
+        <div style="padding:14px;">
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
+            ${metricBox('&#127941;', '#1D4ED8', 'Yearly Bookings', `${yearlyB.length} Trips`, `${calcGrowth(yearlyRev, prevYrRev)} YoY &bull; Outstation &amp; Local`)}
+            ${metricBox('&#127942;', '#EA580C', 'Yearly Revenue', formatCompactInrWeb(yearlyRev, false), 'Total gross travel earnings')}
+            ${metricBox('&#128188;', '#EA580C', 'Yearly Expenses', formatCompactInrWeb(yearlyExp, false), 'Total operating expenses')}
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:12px;">
+            ${profitBox('Yearly Net Profit:', formatCompactInrWeb(yearlyNet, false), calcMargin(yearlyNet, yearlyRev))}
+            <div style="background:#FFF; border:1px solid #E2E8F0; border-radius:12px; padding:12px;">
+              <div style="font-size:12px; font-weight:800; color:#0F172A; margin-bottom:8px;">Yearly Travel Segment Revenue</div>
+              <div style="display:flex; gap:6px; align-items:flex-end;">${segBarsHtml}</div>
+            </div>
+            <div style="background:#FFF; border:1px solid #E2E8F0; border-radius:12px; padding:12px;">
+              <div style="font-size:12px; font-weight:800; color:#0F172A; margin-bottom:8px;">Annual YoY Revenue Growth: ${calcGrowth(yearlyRev, prevYrRev)}</div>
+              <svg viewBox="0 0 ${yoyW} ${yoyH}" style="width:100%; height:68px; display:block;">
+                <polygon points="${yoyArea}" fill="rgba(249,115,22,0.18)" />
+                <polyline fill="none" stroke="#EA580C" stroke-width="2.8" stroke-linecap="round" points="${yoyLine}" />
+                ${yoyDots}
+              </svg>
+              <div style="display:flex; justify-content:space-between; font-size:9.5px; color:#475569; margin-top:3px;">
+                ${yoyPts.map(p => `<span>${p.label}</span>`).join('')}
+              </div>
+            </div>
+          </div>
+
+          <!-- Summary Table -->
+          <div style="margin-top:16px; overflow-x:auto; border:1px solid #CBD5E1; border-radius:10px;">
+            <table style="width:100%; border-collapse:collapse; font-size:12px; min-width:540px;">
+              <thead>
+                <tr style="background:#1B367C; color:#FFFFFF;">
+                  <th style="text-align:left; padding:10px 12px; font-weight:800;">Period / Metric</th>
+                  <th style="text-align:center; padding:10px 8px; font-weight:800;">Bookings (Trips)</th>
+                  <th style="text-align:center; padding:10px 8px; font-weight:800;">Revenue (&#8377;)</th>
+                  <th style="text-align:center; padding:10px 8px; font-weight:800;">Expenses (&#8377;)</th>
+                  <th style="text-align:center; padding:10px 8px; font-weight:800;">Net Profit (&#8377;)</th>
+                  <th style="text-align:center; padding:10px 8px; font-weight:800;">Growth Rate</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr style="background:#FFFFFF; border-bottom:1px solid #E2E8F0;">
+                  <td style="padding:10px 12px; font-weight:700; color:#0F172A;">Daily (Today)</td>
+                  <td style="text-align:center; padding:10px 8px;">${dailyB.length}</td>
+                  <td style="text-align:center; padding:10px 8px;">${formatCompactInrWeb(dailyRev, true)}</td>
+                  <td style="text-align:center; padding:10px 8px;">${formatCompactInrWeb(dailyExp, true)}</td>
+                  <td style="text-align:center; padding:10px 8px; font-weight:800; color:#065F46;">${formatCompactInrWeb(dailyNet, true)}</td>
+                  <td style="text-align:center; padding:10px 8px;">${calcGrowth(dailyRev, prevDayRev)}</td>
+                </tr>
+                <tr style="background:#F8FAFC; border-bottom:1px solid #E2E8F0;">
+                  <td style="padding:10px 12px; font-weight:700; color:#0F172A;">Monthly Total</td>
+                  <td style="text-align:center; padding:10px 8px;">${monthlyB.length}</td>
+                  <td style="text-align:center; padding:10px 8px;">${formatCompactInrWeb(monthlyRev, true)}</td>
+                  <td style="text-align:center; padding:10px 8px;">${formatCompactInrWeb(monthlyExp, true)}</td>
+                  <td style="text-align:center; padding:10px 8px; font-weight:800; color:#065F46;">${formatCompactInrWeb(monthlyNet, true)}</td>
+                  <td style="text-align:center; padding:10px 8px;">${calcGrowth(monthlyRev, prevMoRev)}</td>
+                </tr>
+                <tr style="background:#FFFFFF;">
+                  <td style="padding:10px 12px; font-weight:700; color:#0F172A;">Yearly Total</td>
+                  <td style="text-align:center; padding:10px 8px;">${yearlyB.length}</td>
+                  <td style="text-align:center; padding:10px 8px;">${formatCompactInrWeb(yearlyRev, true)}</td>
+                  <td style="text-align:center; padding:10px 8px;">${formatCompactInrWeb(yearlyExp, true)}</td>
+                  <td style="text-align:center; padding:10px 8px; font-weight:800; color:#065F46;">${formatCompactInrWeb(yearlyNet, true)}</td>
+                  <td style="text-align:center; padding:10px 8px;">${calcGrowth(yearlyRev, prevYrRev)}</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
@@ -4343,11 +4742,259 @@ function setInflowCategory(cat) {
    2. CAB BOOKING FORM (MATCHING UPLOADED SCREENSHOT) + BOOKING HISTORY & INVOICES
    ========================================================================== */
 const CAB_OPTIONS = [
-  { category: 'Sedan', label: 'Sedan Cab - Swift Dzire / Amaze / Aura', model: 'Swift Dzire / Amaze / Aura', perKm: 14, hr4: 1200, hr8: 2200, hr10: 2700, hr12: 3200, dayPkg: 3500 },
-  { category: 'Compact SUVs', label: 'Compact SUV - Ertiga / Carens / Marazzo', model: 'Maruti Ertiga / Kia Carens', perKm: 18, hr4: 1600, hr8: 2800, hr10: 3400, hr12: 4000, dayPkg: 4500 },
-  { category: 'SUVs', label: 'SUV Cab - Innova Crysta / Hycross / Fortuner', model: 'Toyota Innova Crysta', perKm: 22, hr4: 2200, hr8: 3800, hr10: 4600, hr12: 5400, dayPkg: 6000 },
-  { category: 'Tourist Travellers', label: 'Tourist Traveller - Tempo Traveller (12/17 Seater)', model: 'Force Tempo Traveller', perKm: 28, hr4: 3000, hr8: 5200, hr10: 6400, hr12: 7500, dayPkg: 8500 }
+  { category: 'Sedan', label: 'Sedan Cab - Swift Dzire / Amaze / Aura', models: ['Swift Dzire', 'Amaze', 'Aura'], perKm: 14, hr4: 1200, hr8: 2200, hr10: 2700, dayPkg: 3500 },
+  { category: 'Compact SUVs', label: 'Compact SUV - Fronx / Brezza / Venue', models: ['Fronx', 'Brezza', 'Venue'], perKm: 16, hr4: 1500, hr8: 2600, hr10: 3200, dayPkg: 4200 },
+  { category: 'SUVs', label: 'SUV Cab - Ertiga / Carens / Innova / Innova Crysta', models: ['Ertiga', 'Carens', 'Innova', 'Innova Crysta'], perKm: 22, hr4: 2200, hr8: 3800, hr10: 4600, dayPkg: 6000 },
+  { category: 'Tourist Travellers', label: 'Tourist Traveller - Tempo Traveller (12/17 Seater)', models: ['Tempo Traveller 12 Seater', 'Tempo Traveller 17 Seater', 'Force Urbania'], perKm: 28, hr4: 3000, hr8: 5200, hr10: 6400, dayPkg: 8500 }
 ];
+
+const TRIP_DETAIL_PACKAGES = [
+  'Only Drop',
+  'Round Trip',
+  'Local Package',
+  '4 Hours Rental',
+  '8 Hours Rental',
+  '10 Hours Rental',
+  'Day Package'
+];
+
+const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+const REMINDER_REPEAT_MS = 30 * 60 * 1000;
+let bookingReminderIntervalId = null;
+
+function capitalizeFirstAlphabet(val) {
+  if (typeof val !== 'string' || !val) return val;
+  return val.replace(/^([^a-zA-Z]*)([a-z])/, (_, prefix, ch) => prefix + ch.toUpperCase());
+}
+
+function installGlobalAutoCapitalization() {
+  if (window.__autoCapInstalled) return;
+  window.__autoCapInstalled = true;
+  document.addEventListener('input', (ev) => {
+    const el = ev.target;
+    if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return;
+    if (el.readOnly || el.disabled) return;
+    const type = (el.getAttribute('type') || 'text').toLowerCase();
+    if (el.tagName === 'INPUT' && !['text', 'search', ''].includes(type)) return;
+    const idLower = (el.id || '').toLowerCase();
+    if (idLower.includes('email') || idLower.includes('pass') || idLower.includes('pwd') || idLower.includes('coupon')) return;
+
+    const prev = el.value;
+    if (!prev) return;
+    let next = prev;
+    if (idLower.endsWith('-veh-no') || idLower.endsWith('-reg') || idLower.includes('gstin') || idLower.endsWith('-lic')) {
+      next = prev.toUpperCase();
+    } else {
+      next = capitalizeFirstAlphabet(prev);
+    }
+    if (next !== prev) {
+      const start = el.selectionStart;
+      const end = el.selectionEnd;
+      el.value = next;
+      if (typeof start === 'number' && typeof end === 'number') {
+        try { el.setSelectionRange(start, end); } catch (_) {}
+      }
+    }
+  }, true);
+}
+
+function normalizeTripPackageWeb(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return 'Only Drop';
+  if (/12/i.test(s) && /hour|hr/i.test(s)) return 'Local Package';
+  return TRIP_DETAIL_PACKAGES.includes(s) ? s : 'Only Drop';
+}
+
+function getCabOptionByCategory(cat) {
+  const s = String(cat || '');
+  return CAB_OPTIONS.find(c => c.category === s)
+    || CAB_OPTIONS.find(c => c.label === s)
+    || CAB_OPTIONS[0];
+}
+
+function renderCabModelChipsHtml(category, currentModel, targetInputId, chipsContainerId) {
+  const spec = getCabOptionByCategory(category);
+  const curLower = String(currentModel || '').trim().toLowerCase();
+  return `
+    <div id="${chipsContainerId}" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;">
+      ${spec.models.map(m => {
+        const active = curLower === m.toLowerCase();
+        return `<button type="button" onclick="selectVehicleModelChip('${targetInputId}', '${chipsContainerId}', '${spec.category}', '${m.replace(/'/g, "\\'")}')" style="padding:4px 10px; border-radius:999px; font-size:11px; font-weight:700; cursor:pointer; border:1px solid ${active ? '#0058DF' : '#CBD5E1'}; background:${active ? '#0058DF' : '#EFF6FF'}; color:${active ? '#FFFFFF' : '#1E293B'};">${m}</button>`;
+      }).join('')}
+    </div>
+  `;
+}
+
+function selectVehicleModelChip(targetInputId, chipsContainerId, category, modelName) {
+  const input = document.getElementById(targetInputId);
+  if (input) input.value = modelName;
+  const container = document.getElementById(chipsContainerId);
+  if (container && container.parentElement) {
+    container.outerHTML = renderCabModelChipsHtml(category, modelName, targetInputId, chipsContainerId);
+  }
+}
+
+function defaultPickupTime24h() {
+  const d = new Date(Date.now() + 3 * 60 * 60 * 1000);
+  const hh = String(d.getHours()).padStart(2, '0');
+  return `${hh}:00`;
+}
+
+function formatPickupTime12h(hhmm) {
+  const parts = String(hhmm || '').trim().split(':');
+  if (parts.length < 2) return hhmm || '09:00 AM';
+  const h24 = parseInt(parts[0], 10);
+  const mins = parseInt(parts[1], 10) || 0;
+  if (isNaN(h24)) return hhmm;
+  const ampm = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 === 0 ? 12 : (h24 > 12 ? h24 - 12 : h24);
+  return `${String(h12).padStart(2, '0')}:${String(mins).padStart(2, '0')} ${ampm}`;
+}
+
+function parseBookingPickupMs(tripDate, pickupTime) {
+  const raw = String(tripDate || '').trim();
+  if (!raw) return null;
+  let day, month, year;
+  const m1 = raw.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  const m2 = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m1) {
+    day = parseInt(m1[1], 10); month = parseInt(m1[2], 10) - 1; year = parseInt(m1[3], 10);
+  } else if (m2) {
+    year = parseInt(m2[1], 10); month = parseInt(m2[2], 10) - 1; day = parseInt(m2[3], 10);
+  } else {
+    return null;
+  }
+  const tParts = String(pickupTime || '09:00').split(':');
+  const hh = Math.min(23, Math.max(0, parseInt(tParts[0], 10) || 9));
+  const mm = Math.min(59, Math.max(0, parseInt(tParts[1], 10) || 0));
+  const dt = new Date(year, month, day, hh, mm, 0, 0);
+  return isNaN(dt.getTime()) ? null : dt.getTime();
+}
+
+function formatReminderCountdown(pickupMs, nowMs = Date.now()) {
+  const diffMin = Math.floor((pickupMs - nowMs) / 60000);
+  if (diffMin > 60) {
+    const h = Math.floor(diffMin / 60);
+    const m = diffMin % 60;
+    return m > 0 ? `In ${h}h ${m}m` : `In ${h}h`;
+  }
+  if (diffMin > 0) return `In ${diffMin} min`;
+  if (diffMin === 0) return 'Pickup Now';
+  return `Pickup passed ${Math.abs(diffMin)} min ago`;
+}
+
+function getActiveDueBookingReminders(nowMs = Date.now()) {
+  const list = [];
+  (state.bookings || []).forEach(b => {
+    if (!b || b.tripStatus === 'Cancelled' || b.reminderDismissed) return;
+    if (!b.pickupTime) return;
+    const pickupMs = parseBookingPickupMs(b.tripDate, b.pickupTime);
+    if (!pickupMs) return;
+    if (nowMs >= pickupMs - TWO_HOURS_MS) {
+      list.push({ booking: b, pickupMs });
+    }
+  });
+  return list.sort((a, b) => a.pickupMs - b.pickupMs);
+}
+
+function requestBrowserNotificationPermission() {
+  if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+    try { Notification.requestPermission().then(() => renderApp()); } catch (_) {}
+  }
+}
+
+function checkAndTriggerBookingReminders() {
+  const nowMs = Date.now();
+  const due = getActiveDueBookingReminders(nowMs);
+  let changed = false;
+  due.forEach(({ booking, pickupMs }) => {
+    const last = Number(booking.lastRemindedAt) || 0;
+    if (last === 0 || (nowMs - last) >= REMINDER_REPEAT_MS) {
+      booking.lastRemindedAt = nowMs;
+      booking.reminderCount = (Number(booking.reminderCount) || 0) + 1;
+      changed = true;
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          const countdown = formatReminderCountdown(pickupMs, nowMs);
+          new Notification(`Upcoming Booking Reminder (${countdown})`, {
+            body: `${booking.customerName || 'Customer'} • ${booking.tripDate} at ${formatPickupTime12h(booking.pickupTime)} • ${booking.pickupLocation} → ${booking.dropLocation}. Repeats every 30 min until turned off manually.`
+          });
+        } catch (_) {}
+      }
+    }
+  });
+  if (changed) {
+    saveUserData();
+    if (state.activeEmail && !state.isFormOpen) {
+      renderApp();
+    }
+  }
+}
+
+function turnOffBookingReminder(bookingId) {
+  state.bookings = (state.bookings || []).map(b =>
+    b.id === bookingId ? { ...b, reminderDismissed: true } : b
+  );
+  saveUserData();
+  renderApp();
+}
+
+function enableBookingReminder(bookingId) {
+  state.bookings = (state.bookings || []).map(b =>
+    b.id === bookingId ? { ...b, reminderDismissed: false, lastRemindedAt: 0 } : b
+  );
+  saveUserData();
+  checkAndTriggerBookingReminders();
+  renderApp();
+}
+
+function startBookingReminderTicker() {
+  if (bookingReminderIntervalId) clearInterval(bookingReminderIntervalId);
+  checkAndTriggerBookingReminders();
+  bookingReminderIntervalId = setInterval(() => {
+    if (state.activeEmail) checkAndTriggerBookingReminders();
+  }, 30000);
+}
+
+function renderBookingReminderBannersHtml() {
+  const due = getActiveDueBookingReminders();
+  if (due.length === 0) return '';
+  const needNotifPerm = typeof Notification !== 'undefined' && Notification.permission === 'default';
+  return `
+    <div id="booking-reminder-banner-list" style="display:flex; flex-direction:column; gap:10px; margin-bottom:14px;">
+      ${due.map(({ booking: b, pickupMs }) => {
+        const countdown = formatReminderCountdown(pickupMs);
+        const vehText = [b.vehicleModel, b.vehicleNumber].filter(Boolean).join(' • ');
+        return `
+          <div style="background:#FFF7ED; border:2px solid #EA580C; border-radius:14px; padding:14px 16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; box-shadow:0 4px 14px rgba(234,88,12,0.14);">
+            <div style="display:flex; align-items:flex-start; gap:12px; flex:1; min-width:220px;">
+              <div style="width:38px; height:38px; border-radius:10px; background:#EA580C; color:#FFFFFF; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0;">&#128276;</div>
+              <div>
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                  <strong style="color:#9A3412; font-size:14px;">Upcoming Booking Reminder</strong>
+                  <span style="background:#FED7AA; color:#9A3412; font-size:11px; font-weight:800; padding:2px 8px; border-radius:999px;">${countdown}</span>
+                </div>
+                <div style="font-size:13px; font-weight:700; color:#1E293B; margin-top:2px;">
+                  ${b.customerName || 'Customer'} • ${b.tripDate} at ${formatPickupTime12h(b.pickupTime)}
+                </div>
+                <div style="font-size:12px; color:#475569; margin-top:2px;">
+                  ${b.pickupLocation || ''} → ${b.dropLocation || ''}${vehText ? ' • Vehicle: ' + vehText : ''}
+                </div>
+                <div style="font-size:11px; color:#C2410C; font-weight:600; margin-top:3px;">
+                  Starts 2 hours before pickup &amp; repeats every 30 minutes until turned off manually.
+                </div>
+              </div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+              ${needNotifPerm ? `<button type="button" onclick="requestBrowserNotificationPermission()" style="padding:8px 12px; border-radius:10px; border:1px solid #EA580C; background:#FFFFFF; color:#C2410C; font-size:12px; font-weight:700; cursor:pointer;">Enable Browser Alerts</button>` : ''}
+              <button type="button" onclick="turnOffBookingReminder('${b.id}')" style="padding:9px 14px; border-radius:10px; border:none; background:#DC2626; color:#FFFFFF; font-size:12.5px; font-weight:800; cursor:pointer;">&#128277; Turn Off Reminder</button>
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
 
 function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix = 'bk') {
   const currentRate = existing.gstPercent !== undefined ? Number(existing.gstPercent) : 0;
@@ -4358,21 +5005,31 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
   const initSubTotal = initBase + initToll + initParking;
   const initGst = existing.gstAmount !== undefined ? Number(existing.gstAmount) : Math.round((initSubTotal * currentRate) / 100);
   const initTotal = initSubTotal + initGst;
-  const activeTripPkg = existing.tripPackage || 'Only Drop';
+  const activeTripPkg = normalizeTripPackageWeb(existing.tripPackage);
+  const activeCabSpec = getCabOptionByCategory(existing.vehicleCategory);
+  const initPickupTime = existing.pickupTime || defaultPickupTime24h();
+
+  const hasSavedFuel = existing.id && (existing.fuelExpense !== undefined && existing.fuelExpense !== '' && existing.fuelExpense !== null);
+  const initFuelVal = hasSavedFuel
+    ? String(existing.fuelExpense)
+    : (existing.id && Number(existing.expenseAmount) > 0 ? String(existing.expenseAmount) : '');
+  const initBata = Number(existing.driverBata) || 0;
+  const initTollExp = Number(existing.tollExpense) || 0;
+  const initParkExp = Number(existing.parkingExpense) || 0;
+  const initOtherExp = Number(existing.otherExpense) || 0;
+  const initFuelNum = initFuelVal !== '' && !Number.isNaN(Number(initFuelVal)) ? Math.max(0, Number(initFuelVal)) : 0;
+  const initTotalExpenses = initFuelNum + initBata + initTollExp + initParkExp + initOtherExp;
+  const initNetProfit = initTotal - initTotalExpenses - initGst;
+  const isFuelValidInit = initFuelVal !== '' && !Number.isNaN(Number(initFuelVal)) && Number(initFuelVal) >= 0;
+  const canSaveInit = isInvoiceForm || isFuelValidInit;
 
   const cabSelectOptions = CAB_OPTIONS.map(c => `
-    <option value="${c.category}" ${existing.vehicleCategory === c.category ? 'selected' : ''}>${c.label}</option>
+    <option value="${c.category}" ${activeCabSpec.category === c.category ? 'selected' : ''}>${c.label}</option>
   `).join('');
 
-  const tripPackageOptions = [
-    'Only Drop',
-    'Round Trip',
-    '4 Hours Rental',
-    '8 Hours Rental',
-    '10 Hours Rental',
-    '12 Hours Rental',
-    'Day Package'
-  ].map(pkg => `<option value="${pkg}" ${activeTripPkg === pkg ? 'selected' : ''}>${pkg}</option>`).join('');
+  const tripPackageOptions = TRIP_DETAIL_PACKAGES.map(pkg =>
+    `<option value="${pkg}" ${activeTripPkg === pkg ? 'selected' : ''}>${pkg}</option>`
+  ).join('');
 
   const driverDatalistOptions = state.drivers.map(d =>
     `<option value="${d.name}">${d.phone ? d.phone : ''}${d.assignedVehicle ? ' • ' + d.assignedVehicle : ''}</option>`
@@ -4385,9 +5042,9 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
         <div>
           <div class="cbf-title-line">
             <span class="cbf-taxi-badge">${isInvoiceForm ? '&#129534;' : '&#128662;'}</span>
-            <span>${isInvoiceForm ? (existing.id ? 'Edit Invoice Form' : 'Generate New Invoice Form') : (existing.id ? 'Edit Cab Booking Form' : 'Cab Booking Form')}</span>
+            <span>${isInvoiceForm ? (existing.id ? 'Edit Invoice Form' : 'Generate New Invoice Form') : (existing.id ? 'Edit Booking & Trip Expenses' : 'New Booking — Booking Details & Trip Expenses')}</span>
           </div>
-          <div class="cbf-subtitle">${isInvoiceForm ? 'Fill customer, vehicle, driver, and fare details to generate and save an invoice.' : 'Book cabs for riders, select rental packages, and dispatch designated drivers instantly.'}</div>
+          <div class="cbf-subtitle">${isInvoiceForm ? 'Fill customer, vehicle, driver, and fare details to generate and save an invoice.' : 'Complete both the Booking Details Form and Trip Expenses Form below. Enter Fuel Expenses to display and enable Save Booking.'}</div>
         </div>
         <div class="cbf-header-btns">
           <button type="button" class="cbf-back-btn" onclick="downloadFormEntry('booking', '${prefix}')">&#11015; Download PDF</button>
@@ -4397,10 +5054,22 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
 
       <form autocomplete="off" onsubmit="submitBookingForm(event, '${existing.id || ''}', '${prefix}')">
         <input type="hidden" id="${prefix}-gst" value="${initGst}" />
-        <input type="hidden" id="${prefix}-expense" value="${existing.expenseAmount || 0}" />
+        <input type="hidden" id="${prefix}-expense" value="${isInvoiceForm ? (existing.expenseAmount || 0) : initTotalExpenses}" />
 
-        <!-- Row 1: Select Cab & Pickup Date -->
-        <div class="cbf-grid-2">
+        <div id="${prefix}-validation-error" style="display:none; margin-bottom:14px; padding:10px 14px; border-radius:10px; background:#FEE2E2; border:1px solid #F87171; color:#B91C1C; font-size:12.5px; font-weight:700;"></div>
+
+        ${!isInvoiceForm ? `
+          <div id="${prefix}-booking-details-header" style="margin-bottom:14px; padding:10px 14px; border-radius:10px; background:rgba(59,130,246,0.18); border:1px solid rgba(147,197,253,0.45); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+            <div>
+              <div style="font-size:14px; font-weight:800; color:#FFFFFF;">1. Booking Details Form</div>
+              <div style="font-size:11.5px; color:#DBEAFE;">Enter cab selection, customer details, pickup/drop locations, vehicle, driver, and fare details.</div>
+            </div>
+            <span style="font-size:11px; font-weight:800; color:#93C5FD; background:rgba(15,23,42,0.45); padding:4px 10px; border-radius:999px;">STEP 1 OF 2</span>
+          </div>
+        ` : ''}
+
+        <!-- Row 1: Select Cab | Pickup Date | Pickup Time -->
+        <div class="cbf-grid-3" style="margin-bottom:15px;">
           <div>
             <label class="cbf-label">Select Cab</label>
             <div class="cbf-input-wrap">
@@ -4415,7 +5084,13 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
             <div class="cbf-input-wrap">
               <span class="cbf-icon">&#128197;</span>
               <input type="text" id="${prefix}-date" placeholder="DD-MM-YYYY" value="${existing.tripDate || todayDdMmYyyy()}" required />
-              <span class="cbf-icon" style="margin-right:0; margin-left:6px;">&#128197;</span>
+            </div>
+          </div>
+          <div>
+            <label class="cbf-label">Pickup Time (2h Alert • Every 30m)</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128337;</span>
+              <input type="time" id="${prefix}-time" value="${initPickupTime}" required />
             </div>
           </div>
         </div>
@@ -4470,7 +5145,7 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
           </div>
         </div>
 
-        <!-- Row 4: Trip Details | Vehicle Model | Vehicle Reg. No. | Driver Name | Driver Phone Number (All Beside Trip Details) -->
+        <!-- Row 4: Trip Details | Vehicle Model | Vehicle Reg. No. | Driver Name | Driver Phone Number -->
         <div class="cbf-grid-5">
           <div>
             <label class="cbf-label">Trip Details</label>
@@ -4485,14 +5160,15 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
             <label class="cbf-label">Vehicle Model</label>
             <div class="cbf-input-wrap">
               <span class="cbf-icon">&#128663;</span>
-              <input type="text" id="${prefix}-veh-model" placeholder="e.g. Swift Dzire / Innova" value="${existing.vehicleModel || CAB_OPTIONS[0].model}" />
+              <input type="text" id="${prefix}-veh-model" placeholder="" value="${existing.vehicleModel || ''}" />
             </div>
+            ${renderCabModelChipsHtml(activeCabSpec.category, existing.vehicleModel || '', `${prefix}-veh-model`, `${prefix}-veh-model-chips`)}
           </div>
           <div>
             <label class="cbf-label">Vehicle Reg. No.</label>
             <div class="cbf-input-wrap">
               <span class="cbf-icon">&#128661;</span>
-              <input type="text" id="${prefix}-veh-no" placeholder="e.g. AP39Y8820" value="${existing.vehicleNumber || ''}" />
+              <input type="text" id="${prefix}-veh-no" placeholder="" value="${existing.vehicleNumber || ''}" />
             </div>
           </div>
           <div>
@@ -4597,9 +5273,83 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
           </div>
         </div>
 
-        <!-- Row 8: Bottom Action Bar (Note Removed) -->
+        ${!isInvoiceForm ? `
+          <!-- Form 2: Integrated Trip Expenses Form -->
+          <div id="${prefix}-trip-expenses-section" style="margin-top:18px; padding:16px; border-radius:14px; background:rgba(15,23,42,0.55); border:1.5px solid rgba(251,146,60,0.55);">
+            <div style="margin-bottom:14px; padding:10px 14px; border-radius:10px; background:rgba(249,115,22,0.2); border:1px solid rgba(251,146,60,0.45); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+              <div>
+                <div style="font-size:14px; font-weight:800; color:#FFEDD5;">2. Trip Expenses Form</div>
+                <div style="font-size:11.5px; color:#FED7AA;">Enter Fuel Expenses (required) and additional trip expenses. Both forms are saved together in a single submission.</div>
+              </div>
+              <span style="font-size:11px; font-weight:800; color:#FDBA74; background:rgba(15,23,42,0.55); padding:4px 10px; border-radius:999px;">STEP 2 OF 2</span>
+            </div>
+
+            <div class="cbf-grid-5" style="margin-bottom:12px;">
+              <div>
+                <label class="cbf-label amber">&#9981; Fuel Expenses (&#8377;) *</label>
+                <div class="cbf-input-wrap" style="border-color:#F97316;">
+                  <span class="cbf-icon">&#8377;</span>
+                  <input type="number" id="${prefix}-exp-fuel" min="0" placeholder="Enter fuel expense" value="${escapeHtml(initFuelVal)}" oninput="recalcBookingTripExpenses('${prefix}')" required />
+                </div>
+              </div>
+              <div>
+                <label class="cbf-label">Driver Bata / Allowance (&#8377;)</label>
+                <div class="cbf-input-wrap">
+                  <span class="cbf-icon">&#8377;</span>
+                  <input type="number" id="${prefix}-exp-bata" min="0" placeholder="0" value="${initBata || ''}" oninput="recalcBookingTripExpenses('${prefix}')" />
+                </div>
+              </div>
+              <div>
+                <label class="cbf-label">Toll / FASTag Expense (&#8377;)</label>
+                <div class="cbf-input-wrap">
+                  <span class="cbf-icon">&#8377;</span>
+                  <input type="number" id="${prefix}-exp-toll" min="0" placeholder="0" value="${initTollExp || ''}" oninput="recalcBookingTripExpenses('${prefix}')" />
+                </div>
+              </div>
+              <div>
+                <label class="cbf-label">Parking / Permit Expense (&#8377;)</label>
+                <div class="cbf-input-wrap">
+                  <span class="cbf-icon">&#8377;</span>
+                  <input type="number" id="${prefix}-exp-parking" min="0" placeholder="0" value="${initParkExp || ''}" oninput="recalcBookingTripExpenses('${prefix}')" />
+                </div>
+              </div>
+              <div>
+                <label class="cbf-label">Other / Misc Expense (&#8377;)</label>
+                <div class="cbf-input-wrap">
+                  <span class="cbf-icon">&#8377;</span>
+                  <input type="number" id="${prefix}-exp-other" min="0" placeholder="0" value="${initOtherExp || ''}" oninput="recalcBookingTripExpenses('${prefix}')" />
+                </div>
+              </div>
+            </div>
+
+            <div class="cbf-grid-2" style="margin-bottom:12px;">
+              <div>
+                <label class="cbf-label">Trip Expense Notes / Remarks</label>
+                <div class="cbf-input-wrap">
+                  <input type="text" id="${prefix}-exp-notes" placeholder="Optional fuel receipt / allowance remarks" value="${escapeHtml(existing.expenseNotes || '')}" />
+                </div>
+              </div>
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 14px; border-radius:10px; background:rgba(30,41,59,0.75); border:1px solid rgba(148,163,184,0.3);">
+                <div>
+                  <div style="font-size:11px; color:#94A3B8; font-weight:700;">Total Trip Expenses</div>
+                  <div style="font-size:15px; font-weight:800; color:#FDBA74;" id="${prefix}-sum-trip-exp">${formatRsDecimal(initTotalExpenses)}</div>
+                </div>
+                <div style="text-align:right;">
+                  <div style="font-size:11px; color:#94A3B8; font-weight:700;">Est. Net Trip Profit</div>
+                  <div style="font-size:15px; font-weight:800; color:${initNetProfit >= 0 ? '#4ADE80' : '#F87171'};" id="${prefix}-sum-net-profit">${formatRsDecimal(initNetProfit)}</div>
+                </div>
+              </div>
+            </div>
+
+            <div id="${prefix}-fuel-gate-notice" style="${canSaveInit ? 'display:none;' : ''} padding:10px 14px; border-radius:10px; background:rgba(249,115,22,0.2); border:1px solid rgba(251,146,60,0.6); color:#FFEDD5; font-size:12.5px; font-weight:700;">
+              &#9888; Enter Fuel Expenses in the Trip Expenses Form above to display and enable the Save Booking button.
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- Row 8: Bottom Action Bar -->
         <div class="cbf-bottom-actions">
-          <button type="submit" class="cbf-submit-yellow-btn">
+          <button type="submit" id="${prefix}-save-booking-btn" class="cbf-submit-yellow-btn" style="${canSaveInit ? '' : 'display:none;'}" ${canSaveInit ? '' : 'disabled'}>
             <span>&#10004;</span>
             <span>${isInvoiceForm ? (existing.id ? 'Update Invoice' : 'Save Invoice') : (existing.id ? 'Update Booking' : 'Save Booking')}</span>
           </button>
@@ -4625,12 +5375,29 @@ function scrollToBookingHistoryCards() {
 
 function onCabSelectionChange(prefix) {
   const cat = document.getElementById(`${prefix}-category`)?.value || 'Sedan';
-  const match = CAB_OPTIONS.find(c => c.category === cat);
+  const match = getCabOptionByCategory(cat);
   const modelEl = document.getElementById(`${prefix}-veh-model`);
-  if (match && modelEl) {
-    modelEl.value = match.model;
+  const chipsEl = document.getElementById(`${prefix}-veh-model-chips`);
+  if (modelEl && modelEl.value && !match.models.includes(modelEl.value)) {
+    modelEl.value = '';
+  }
+  if (chipsEl) {
+    chipsEl.outerHTML = renderCabModelChipsHtml(match.category, modelEl ? modelEl.value : '', `${prefix}-veh-model`, `${prefix}-veh-model-chips`);
   }
   recalcBookingGst(prefix);
+}
+
+function onVehicleFormCabChange(prefix) {
+  const cat = document.getElementById(`${prefix}-category`)?.value || 'Sedan';
+  const match = getCabOptionByCategory(cat);
+  const modelEl = document.getElementById(`${prefix}-model`);
+  const chipsEl = document.getElementById(`${prefix}-model-chips`);
+  if (modelEl && modelEl.value && !match.models.includes(modelEl.value)) {
+    modelEl.value = '';
+  }
+  if (chipsEl) {
+    chipsEl.outerHTML = renderCabModelChipsHtml(match.category, modelEl ? modelEl.value : '', `${prefix}-model`, `${prefix}-model-chips`);
+  }
 }
 
 function onDriverSelectionChange(prefix) {
@@ -4641,8 +5408,6 @@ function onDriverSelectionChange(prefix) {
   if (matched) {
     const phoneEl = document.getElementById(`${prefix}-driver-phone`);
     if (phoneEl && matched.phone) phoneEl.value = matched.phone;
-    const vehNoEl = document.getElementById(`${prefix}-veh-no`);
-    if (vehNoEl && !vehNoEl.value && matched.assignedVehicle) vehNoEl.value = matched.assignedVehicle;
   }
 }
 
@@ -4672,6 +5437,57 @@ function recalcBookingGst(prefix) {
   const gstInput = document.getElementById(`${prefix}-gst`);
   if (gstInput) gstInput.value = gst;
   updateLiveTotalDisplay(prefix, dist, subTotal, gst, rate);
+  recalcBookingTripExpenses(prefix);
+}
+
+function recalcBookingTripExpenses(prefix = 'bk') {
+  const fuelInput = document.getElementById(`${prefix}-exp-fuel`);
+  if (!fuelInput) return;
+
+  const fuelRaw = String(fuelInput.value ?? '').trim();
+  const fuelNum = Number(fuelRaw);
+  const isFuelEntered = fuelRaw !== '' && !Number.isNaN(fuelNum) && fuelNum >= 0;
+
+  const fuel = isFuelEntered ? fuelNum : 0;
+  const bata = Math.max(0, Number(document.getElementById(`${prefix}-exp-bata`)?.value) || 0);
+  const tollExp = Math.max(0, Number(document.getElementById(`${prefix}-exp-toll`)?.value) || 0);
+  const parkExp = Math.max(0, Number(document.getElementById(`${prefix}-exp-parking`)?.value) || 0);
+  const otherExp = Math.max(0, Number(document.getElementById(`${prefix}-exp-other`)?.value) || 0);
+  const totalTripExpenses = fuel + bata + tollExp + parkExp + otherExp;
+
+  const hiddenExpEl = document.getElementById(`${prefix}-expense`);
+  if (hiddenExpEl) hiddenExpEl.value = String(totalTripExpenses);
+
+  const base = Math.max(0, Number(document.getElementById(`${prefix}-base`)?.value) || 0);
+  const toll = Math.max(0, Number(document.getElementById(`${prefix}-toll`)?.value) || 0);
+  const parking = Math.max(0, Number(document.getElementById(`${prefix}-parking`)?.value) || 0);
+  const gst = Math.max(0, Number(document.getElementById(`${prefix}-gst`)?.value) || 0);
+  const gross = base + toll + parking + gst;
+  const netProfit = gross - totalTripExpenses - gst;
+
+  const expValEl = document.getElementById(`${prefix}-sum-trip-exp`);
+  const netValEl = document.getElementById(`${prefix}-sum-net-profit`);
+  if (expValEl) expValEl.textContent = formatRsDecimal(totalTripExpenses);
+  if (netValEl) {
+    netValEl.textContent = formatRsDecimal(netProfit);
+    if (netValEl.style) netValEl.style.color = netProfit >= 0 ? '#4ADE80' : '#F87171';
+  }
+
+  const saveBtn = document.getElementById(`${prefix}-save-booking-btn`);
+  const gateNotice = document.getElementById(`${prefix}-fuel-gate-notice`);
+  if (saveBtn) {
+    saveBtn.disabled = !isFuelEntered;
+    if (saveBtn.style) saveBtn.style.display = isFuelEntered ? '' : 'none';
+  }
+  if (gateNotice && gateNotice.style) {
+    gateNotice.style.display = isFuelEntered ? 'none' : '';
+  }
+
+  const errEl = document.getElementById(`${prefix}-validation-error`);
+  if (errEl && errEl.style && isFuelEntered) {
+    errEl.style.display = 'none';
+    errEl.textContent = '';
+  }
 }
 
 function recalcBookingTotalManual(prefix) {
@@ -4721,12 +5537,16 @@ function renderBookingHistorySection() {
           <div class="meta-info-item"><span class="icon">&#128205;</span>Customer Address: ${b.customerAddress || 'N/A'}</div>
           <div class="meta-info-item"><span class="icon">&#128100;</span>Driver: ${b.driverName || 'Auto Assigned'} ${b.driverPhone ? '(' + b.driverPhone + ')' : ''}</div>
           <div class="meta-info-item"><span class="icon">&#128663;</span>Vehicle: ${b.vehicleModel ? b.vehicleModel + ' - ' : ''}${b.vehicleNumber || 'N/A'}</div>
-          <div class="meta-info-item"><span class="icon">&#128197;</span>Date: ${b.tripDate}</div>
+          <div class="meta-info-item"><span class="icon">&#128197;</span>Date: ${b.tripDate}${b.pickupTime ? ' • Pickup: ' + formatPickupTime12h(b.pickupTime) : ''}</div>
+          ${b.pickupTime ? `<div class="meta-info-item" style="color:${b.reminderDismissed ? '#64748B' : '#C2410C'}; font-weight:600;"><span class="icon">${b.reminderDismissed ? '&#128277;' : '&#128276;'}</span>${b.reminderDismissed ? 'Reminder turned off manually' : 'Alert 2h before pickup • repeats every 30 min until turned off'}</div>` : ''}
         </div>
         <div class="icy-summary-box">
           <div>
             <div class="icy-total-text">Total: ${formatInr(b.totalAmount)}</div>
             <div class="icy-breakdown-text">Base: ${formatInr(b.baseAmount)} • Toll: ${formatInr(b.tollCharges)} • Parking: ${formatInr(b.parkingCharges || 0)} • GST (${b.gstPercent || 0}%): ${formatInr(b.gstAmount)}</div>
+            ${(Number(b.expenseAmount) > 0 || (b.fuelExpense !== undefined && b.fuelExpense !== ''))
+              ? `<div class="icy-breakdown-text" style="color:#B45309; font-weight:700;">Trip Expenses: ${formatInr(b.expenseAmount || 0)}${b.fuelExpense !== undefined && b.fuelExpense !== '' ? ` (Fuel: ${formatInr(b.fuelExpense)})` : ''} • Net Profit: ${formatInr((Number(b.totalAmount) || 0) - (Number(b.expenseAmount) || 0) - (Number(b.gstAmount) || 0))}</div>`
+              : ''}
           </div>
           <span class="status-badge ${b.paymentStatus === 'Paid' ? 'green' : 'amber'}" style="cursor:pointer;" onclick="toggleBookingPayment('${b.id}')">${b.paymentStatus} (${b.paymentChannel})</span>
         </div>
@@ -4736,6 +5556,9 @@ function renderBookingHistorySection() {
           ${b.tripStatus !== 'Completed'
             ? `<button class="btn-green-filled" onclick="setBookingStatus('${b.id}','Completed')">&#10003; Mark Completed</button>`
             : `<button class="btn-outlined" onclick="openTripExpenseEditor('${b.id}')">&#8645; View in Trip Details &amp; Edit Expenses</button>`}
+          ${b.pickupTime ? (!b.reminderDismissed
+            ? `<button class="btn-outlined" style="border-color:#EA580C; color:#EA580C;" onclick="turnOffBookingReminder('${b.id}')">&#128277; Turn Off Reminder</button>`
+            : `<button class="btn-outlined" onclick="enableBookingReminder('${b.id}')">&#128276; Enable Reminder</button>`) : ''}
           <button class="btn-outlined danger" onclick="deleteBooking('${b.id}')">&#128465; Delete</button>
         </div>
       </div>
@@ -4890,35 +5713,36 @@ function buildVehicleFormHtml(existing = {}, isMaint = false, prefix = 'vh') {
       </div>
 
       <form autocomplete="off" onsubmit="submitVehicleForm(event, '${existing.id || ''}', '${prefix}')">
-        <!-- Row 1: Registration No. | Vehicle Model | Mfg Year | Fleet Category -->
+        <!-- Row 1: Select Cab | Vehicle Model | Vehicle Reg. No. | Mfg Year -->
         <div class="cbf-grid-4" style="margin-bottom:15px;">
           <div>
-            <label class="cbf-label">Registration No. *</label>
+            <label class="cbf-label">Select Cab</label>
             <div class="cbf-input-wrap">
-              <span class="cbf-icon">&#128661;</span>
-              <input type="text" id="${prefix}-reg" placeholder="e.g. AP39Y8820" value="${existing.registrationNumber || ''}" required />
+              <select id="${prefix}-category" onchange="onVehicleFormCabChange('${prefix}')">
+                ${CAB_OPTIONS.map(c => `<option value="${c.category}" ${getCabOptionByCategory(existing.category).category === c.category ? 'selected' : ''}>${c.label}</option>`).join('')}
+              </select>
             </div>
           </div>
           <div>
             <label class="cbf-label">Vehicle Model *</label>
             <div class="cbf-input-wrap">
               <span class="cbf-icon">&#128663;</span>
-              <input type="text" id="${prefix}-model" placeholder="e.g. Swift Dzire / Innova" value="${existing.modelName || ''}" required />
+              <input type="text" id="${prefix}-model" placeholder="" value="${existing.modelName || ''}" required />
+            </div>
+            ${renderCabModelChipsHtml(getCabOptionByCategory(existing.category).category, existing.modelName || '', `${prefix}-model`, `${prefix}-model-chips`)}
+          </div>
+          <div>
+            <label class="cbf-label">Vehicle Reg. No. *</label>
+            <div class="cbf-input-wrap">
+              <span class="cbf-icon">&#128661;</span>
+              <input type="text" id="${prefix}-reg" placeholder="" value="${existing.registrationNumber || ''}" required />
             </div>
           </div>
           <div>
             <label class="cbf-label">Mfg Year</label>
             <div class="cbf-input-wrap">
               <span class="cbf-icon">&#128197;</span>
-              <input type="text" id="${prefix}-year" placeholder="e.g. 2024" value="${existing.manufacturingYear || ''}" />
-            </div>
-          </div>
-          <div>
-            <label class="cbf-label">Fleet Category</label>
-            <div class="cbf-input-wrap">
-              <select id="${prefix}-category">
-                ${['Sedan', 'Compact SUVs', 'SUVs', 'Tourist Travellers'].map(c => `<option value="${c}" ${existing.category === c ? 'selected' : ''}>${c}</option>`).join('')}
-              </select>
+              <input type="text" id="${prefix}-year" placeholder="YYYY" value="${existing.manufacturingYear || ''}" />
             </div>
           </div>
         </div>
@@ -5077,21 +5901,15 @@ function buildLeadFormHtml(prefix = 'ld', existing = {}) {
   const tripTypes = [
     'One-Way Cab',
     'Round Trip',
+    'Local Package',
     '4 Hours Rental',
     '8 Hours Rental',
     '10 Hours Rental',
-    '12 Hours Rental',
     'Day Package',
     'Airport Transfer',
     'Outstation Package'
   ];
-  const vehiclePrefs = [
-    'AC Sedan (Dzire / Aura / Amaze)',
-    'Compact SUV (Ertiga / Carens / Marazzo)',
-    'SUV Cab (Innova Crysta / Hycross / Fortuner)',
-    'Tourist Traveller (Tempo Traveller 12/17 Seater)',
-    'Hatchback'
-  ];
+  const vehiclePrefs = CAB_OPTIONS.map(c => c.label);
   const leadStatuses = [
     'New (Fresh Inquiry)',
     'Follow-Up Pending',
@@ -5122,8 +5940,11 @@ function buildLeadFormHtml(prefix = 'ld', existing = {}) {
     'Paid / Settled'
   ];
 
-  const selTripType = existing.tripType || 'One-Way Cab';
-  const selVehiclePref = existing.preferredCategory || 'AC Sedan (Dzire / Aura / Amaze)';
+  const rawLeadTripType = existing.tripType || 'One-Way Cab';
+  const selTripType = (/12/i.test(rawLeadTripType) && /hour|hr/i.test(rawLeadTripType))
+    ? 'Local Package'
+    : (tripTypes.includes(rawLeadTripType) ? rawLeadTripType : 'One-Way Cab');
+  const selVehiclePref = getCabOptionByCategory(existing.preferredCategory).label;
   const selStatus = existing.status || 'New (Fresh Inquiry)';
   const selPriority = existing.priority || 'Medium';
   const selSource = existing.source || 'Direct Phone Call';
@@ -5400,7 +6221,189 @@ function renderLeadsSection() {
   `).join('');
 }
 
+const DRIVER_DOC_UPLOAD_TYPES = [
+  { key: 'SELFIE', label: 'Driver Selfie / Photo', accept: 'image/*', icon: '&#128247;' },
+  { key: 'DL', label: 'Driving License (DL)', accept: 'application/pdf,image/*', icon: '&#128196;' },
+  { key: 'AADHAR', label: 'Aadhar Card', accept: 'application/pdf,image/*', icon: '&#128179;' },
+  { key: 'BADGE', label: 'Police Verification / Badge', accept: 'application/pdf,image/*', icon: '&#128737;' }
+];
+
+function summarizeDriverDocsWeb(docs) {
+  const list = Array.isArray(docs) ? docs : [];
+  const selfie = list.find(item => item.docKey === 'SELFIE');
+  const otherDocs = list.filter(item => item.docKey !== 'SELFIE');
+  return {
+    selfiePhotoUri: selfie ? `Selfie Uploaded (${selfie.fileName})` : '',
+    documentsUploaded: otherDocs.map(item => `${item.docLabel} (${item.fileName})`).join(', ')
+  };
+}
+
+function getDriverDocsListWeb(driver) {
+  if (!driver) return [];
+  if (Array.isArray(driver.uploadedDocs)) return driver.uploadedDocs;
+  const fallback = [];
+  if (driver.selfiePhotoUri) {
+    fallback.push({
+      id: 'legacy_selfie',
+      docKey: 'SELFIE',
+      docLabel: 'Driver Selfie / Photo',
+      fileName: driver.selfiePhotoUri,
+      uploadedAt: todayDdMmYyyy(),
+      dataUrl: ''
+    });
+  }
+  if (driver.documentsUploaded) {
+    String(driver.documentsUploaded).split(',').map(s => s.trim()).filter(Boolean).forEach((entry, idx) => {
+      fallback.push({
+        id: 'legacy_doc_' + idx,
+        docKey: 'BADGE',
+        docLabel: 'Driver Document',
+        fileName: entry,
+        uploadedAt: todayDdMmYyyy(),
+        dataUrl: ''
+      });
+    });
+  }
+  return fallback;
+}
+
+function selectDriverForDocUpload(driverId) {
+  state.selectedDriverDocUploadId = driverId || null;
+  renderApp();
+  const sectionEl = document.getElementById('driver-documents-upload-section');
+  if (sectionEl && typeof sectionEl.scrollIntoView === 'function') {
+    sectionEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function attachDriverDocRecordWeb(driverId, docRecord, isFormDraft = false) {
+  if (isFormDraft) {
+    if (!Array.isArray(state.driverFormDraftDocs)) state.driverFormDraftDocs = [];
+    if (docRecord.docKey === 'SELFIE') {
+      state.driverFormDraftDocs = state.driverFormDraftDocs.filter(d => d.docKey !== 'SELFIE');
+    }
+    state.driverFormDraftDocs.push(docRecord);
+    renderApp();
+    return;
+  }
+  const drv = state.drivers.find(d => d.id === driverId);
+  if (!drv) return;
+  let nextDocs = getDriverDocsListWeb(drv).slice();
+  if (docRecord.docKey === 'SELFIE') {
+    nextDocs = nextDocs.filter(d => d.docKey !== 'SELFIE');
+  }
+  nextDocs.push(docRecord);
+  const summary = summarizeDriverDocsWeb(nextDocs);
+  drv.uploadedDocs = nextDocs;
+  drv.selfiePhotoUri = summary.selfiePhotoUri;
+  drv.documentsUploaded = summary.documentsUploaded;
+  saveUserData();
+  renderApp();
+}
+
+function handleDriverDocFileUpload(driverId, docKey, inputEl, isFormDraft = false) {
+  const file = inputEl && inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const typeMeta = DRIVER_DOC_UPLOAD_TYPES.find(t => t.key === docKey) || DRIVER_DOC_UPLOAD_TYPES[3];
+  const baseRecord = {
+    id: 'ddoc_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    docKey: typeMeta.key,
+    docLabel: typeMeta.label,
+    fileName: file.name || 'document',
+    mimeType: file.type || '',
+    sizeKb: Math.max(1, Math.round((Number(file.size) || 0) / 1024)),
+    uploadedAt: todayDdMmYyyy(),
+    dataUrl: ''
+  };
+
+  if (typeof FileReader !== 'undefined' && (Number(file.size) || 0) <= 350 * 1024) {
+    const reader = new FileReader();
+    reader.onload = function () {
+      baseRecord.dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      attachDriverDocRecordWeb(driverId, baseRecord, isFormDraft);
+    };
+    reader.onerror = function () {
+      attachDriverDocRecordWeb(driverId, baseRecord, isFormDraft);
+    };
+    reader.readAsDataURL(file);
+  } else {
+    attachDriverDocRecordWeb(driverId, baseRecord, isFormDraft);
+  }
+  if (inputEl) inputEl.value = '';
+}
+
+function removeDriverUploadedDoc(driverId, docId, isFormDraft = false) {
+  if (isFormDraft) {
+    state.driverFormDraftDocs = (state.driverFormDraftDocs || []).filter(d => d.id !== docId);
+    renderApp();
+    return;
+  }
+  const drv = state.drivers.find(d => d.id === driverId);
+  if (!drv) return;
+  const nextDocs = getDriverDocsListWeb(drv).filter(d => d.id !== docId);
+  const summary = summarizeDriverDocsWeb(nextDocs);
+  drv.uploadedDocs = nextDocs;
+  drv.selfiePhotoUri = summary.selfiePhotoUri;
+  drv.documentsUploaded = summary.documentsUploaded;
+  saveUserData();
+  renderApp();
+}
+
+function viewOrDownloadDriverDoc(driverId, docId, isFormDraft = false) {
+  const list = isFormDraft
+    ? (state.driverFormDraftDocs || [])
+    : getDriverDocsListWeb(state.drivers.find(d => d.id === driverId));
+  const docItem = list.find(d => d.id === docId);
+  if (!docItem) return;
+  if (docItem.dataUrl) {
+    const link = document.createElement('a');
+    link.href = docItem.dataUrl;
+    link.download = docItem.fileName || 'driver_document';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  } else {
+    alert(`Document recorded: ${docItem.docLabel} — ${docItem.fileName} (${docItem.sizeKb || 1} KB, uploaded ${docItem.uploadedAt || ''})`);
+  }
+}
+
+function buildDriverDocsUploadPanelHtml(targetDriverId, docsList, isFormDraft = false) {
+  const safeId = escapeHtml(targetDriverId || 'draft');
+  const docs = Array.isArray(docsList) ? docsList : [];
+  const uploadedChipsHtml = docs.length === 0
+    ? `<div style="font-size:12px; color:#64748B;">No documents uploaded yet. Choose Selfie, Driving License (DL), Aadhar Card, or Badge / Police Verification files below.</div>`
+    : `<div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
+        ${docs.map(doc => `
+          <div style="display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:9px; background:${doc.docKey === 'SELFIE' ? '#ECFDF5' : '#EFF6FF'}; border:1px solid ${doc.docKey === 'SELFIE' ? '#A7F3D0' : '#BFDBFE'}; font-size:12px; color:#0F172A; font-weight:700;">
+            <span>${escapeHtml(doc.docLabel)}: ${escapeHtml(doc.fileName)}</span>
+            ${doc.dataUrl ? `<button type="button" onclick="viewOrDownloadDriverDoc('${safeId}', '${escapeHtml(doc.id)}', ${isFormDraft})" style="border:none; background:#1D4ED8; color:#FFFFFF; border-radius:6px; padding:2px 7px; font-size:11px; cursor:pointer; font-weight:700;">Download</button>` : ''}
+            <button type="button" onclick="removeDriverUploadedDoc('${safeId}', '${escapeHtml(doc.id)}', ${isFormDraft})" style="border:none; background:transparent; color:#DC2626; font-weight:900; font-size:14px; cursor:pointer; padding:0 3px;" title="Remove document">&times;</button>
+          </div>
+        `).join('')}
+      </div>`;
+
+  return `
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(185px, 1fr)); gap:10px; margin-top:10px;">
+      ${DRIVER_DOC_UPLOAD_TYPES.map(t => {
+        const inputId = `drv-doc-input-${isFormDraft ? 'draft' : safeId}-${t.key}`;
+        return `
+          <label for="${inputId}" style="display:flex; align-items:center; gap:8px; padding:10px 12px; border-radius:10px; border:1.5px dashed #3B82F6; background:#F8FAFC; color:#0F172A; font-size:12.5px; font-weight:700; cursor:pointer;">
+            <span style="font-size:16px;">${t.icon}</span>
+            <span style="flex:1;">Upload ${t.label}</span>
+            <input type="file" id="${inputId}" accept="${t.accept}" style="display:none;" onchange="handleDriverDocFileUpload('${safeId}', '${t.key}', this, ${isFormDraft})" />
+          </label>
+        `;
+      }).join('')}
+    </div>
+    <div style="margin-top:10px; padding:10px 12px; border-radius:10px; background:#F1F5F9; border:1px solid #CBD5E1;">
+      <div style="font-size:12px; font-weight:800; color:#1E293B;">Uploaded Driver Documents (${docs.length})</div>
+      ${uploadedChipsHtml}
+    </div>
+  `;
+}
+
 function buildDriverFormHtml(existing = {}, prefix = 'dr') {
+  const draftDocs = Array.isArray(state.driverFormDraftDocs) ? state.driverFormDraftDocs : getDriverDocsListWeb(existing);
   return `
     <div class="cab-booking-dark-card" id="${prefix}-form-root">
       <div class="cbf-header-row">
@@ -5409,7 +6412,7 @@ function buildDriverFormHtml(existing = {}, prefix = 'dr') {
             <span class="cbf-taxi-badge">&#129706;</span>
             <span>${existing.id ? 'Edit Driver Details' : 'Driver Details Form'}</span>
           </div>
-          <div class="cbf-subtitle">Enter driver name, mobile number, residential address, driving license, Aadhar card, and assigned vehicle in one form.</div>
+          <div class="cbf-subtitle">Enter driver name, mobile number, residential address, driving license, Aadhar card, assigned vehicle, and upload driver documents in one form.</div>
         </div>
         <div class="cbf-header-btns">
           <button type="button" class="cbf-back-btn" onclick="downloadFormEntry('driver', '${prefix}')">&#11015; Download Driver PDF</button>
@@ -5423,21 +6426,21 @@ function buildDriverFormHtml(existing = {}, prefix = 'dr') {
             <label class="cbf-label">Driver Full Name *</label>
             <div class="cbf-input-wrap">
               <span class="cbf-icon">&#128100;</span>
-              <input type="text" id="${prefix}-name" placeholder="Driver Full Name" value="${existing.name || ''}" required />
+              <input type="text" id="${prefix}-name" placeholder="Driver Full Name" value="${escapeHtml(existing.name || '')}" required />
             </div>
           </div>
           <div>
             <label class="cbf-label">Mobile Number *</label>
             <div class="cbf-input-wrap">
               <span class="cbf-icon">&#128222;</span>
-              <input type="tel" id="${prefix}-phone" placeholder="Mobile Number" value="${existing.phone || ''}" required />
+              <input type="tel" id="${prefix}-phone" placeholder="Mobile Number" value="${escapeHtml(existing.phone || '')}" required />
             </div>
           </div>
           <div>
             <label class="cbf-label">Assigned Vehicle (Model &amp; Reg No)</label>
             <div class="cbf-input-wrap">
               <span class="cbf-icon">&#128663;</span>
-              <input type="text" id="${prefix}-veh" placeholder="e.g. Swift Dzire - AP39Y8820" value="${existing.assignedVehicle || ''}" />
+              <input type="text" id="${prefix}-veh" placeholder="" value="${escapeHtml(existing.assignedVehicle || '')}" />
             </div>
           </div>
         </div>
@@ -5446,22 +6449,28 @@ function buildDriverFormHtml(existing = {}, prefix = 'dr') {
           <div>
             <label class="cbf-label">Driving License No.</label>
             <div class="cbf-input-wrap">
-              <input type="text" id="${prefix}-lic" placeholder="DL Number" value="${existing.licenseNumber || ''}" />
+              <input type="text" id="${prefix}-lic" placeholder="DL Number" value="${escapeHtml(existing.licenseNumber || '')}" />
             </div>
           </div>
           <div>
             <label class="cbf-label">Aadhar Card No.</label>
             <div class="cbf-input-wrap">
-              <input type="text" id="${prefix}-aadhar" placeholder="Aadhar Number" value="${existing.aadharNumber || ''}" />
+              <input type="text" id="${prefix}-aadhar" placeholder="Aadhar Number" value="${escapeHtml(existing.aadharNumber || '')}" />
             </div>
           </div>
           <div>
             <label class="cbf-label">Address</label>
             <div class="cbf-input-wrap">
               <span class="cbf-icon">&#128205;</span>
-              <input type="text" id="${prefix}-address" placeholder="Enter residential address" value="${existing.address || ''}" />
+              <input type="text" id="${prefix}-address" placeholder="Enter residential address" value="${escapeHtml(existing.address || '')}" />
             </div>
           </div>
+        </div>
+
+        <div style="margin-top:14px; padding:14px; border-radius:12px; background:#FFFFFF; border:1.5px solid #93C5FD;">
+          <div style="font-size:14px; font-weight:800; color:#0F172A;">&#128194; Driver Documents Upload Section</div>
+          <div style="font-size:12px; color:#475569; margin-top:2px;">Upload Driver Selfie / Photo, Driving License (DL), Aadhar Card, and Police Verification / Badge documents.</div>
+          ${buildDriverDocsUploadPanelHtml(existing.id || 'draft', draftDocs, true)}
         </div>
 
         <div class="cbf-bottom-actions">
@@ -5481,32 +6490,71 @@ function renderDriversSection() {
   const header = renderModuleHeader('Driver Roster', 'Add Driver', 'openDriverModal()');
   const editingObj = state.drivers.find(d => d.id === state.editingDriverId) || {};
   const inlineForm = state.isFormOpen ? buildDriverFormHtml(editingObj, 'dr') : '';
-  if (state.drivers.length === 0) {
-    return header + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved drivers yet. Click <strong>+ Add Driver</strong> at the top right to open the Driver Details form.</div>`;
-  }
-  return header + inlineForm + state.drivers.map(d => `
-    <div class="crm-white-card">
-      <div class="card-header-line">
+
+  const activeUploadDriver = state.drivers.find(d => d.id === state.selectedDriverDocUploadId) || state.drivers[0] || null;
+  const uploadSectionHtml = `
+    <div class="crm-white-card" id="driver-documents-upload-section" style="border:1.5px solid #93C5FD; margin-bottom:14px;">
+      <div class="card-header-line" style="margin-bottom:8px;">
         <div class="card-title-group">
-          <div class="blue-icon-tile">&#129706;</div>
+          <div class="blue-icon-tile">&#128194;</div>
           <div>
-            <div class="card-main-heading">${d.name}</div>
-            <div class="card-route-sub">${d.phone} • Address: ${d.address || 'N/A'}</div>
+            <div class="card-main-heading">Driver Documents Upload Section</div>
+            <div class="card-route-sub">Upload and manage Driver Selfie, Driving License (DL), Aadhar Card, and Police Verification / Badge documents directly in Driver Roster.</div>
           </div>
         </div>
-        <span class="status-badge green">${d.status}</span>
       </div>
-      <div class="icy-summary-box" style="flex-direction:column; align-items:flex-start;">
-        <div>DL No: ${d.licenseNumber || 'N/A'} • Aadhar: ${d.aadharNumber || 'N/A'}</div>
-        <div>Assigned Vehicle: ${d.assignedVehicle || 'Unassigned'} (${d.vehicleCategory || 'Sedan'})</div>
-      </div>
-      <div class="card-actions-row">
-        <button class="btn-blue-filled" onclick="downloadSingleDriverDoc('${d.id}')">&#11015; Download Driver PDF</button>
-        <button class="btn-outlined" onclick="openDriverModal('${d.id}')">&#9998; Edit Driver</button>
-        <button class="btn-outlined danger" onclick="deleteDriver('${d.id}')">&#128465; Delete</button>
-      </div>
+      ${activeUploadDriver ? `
+        <div style="margin-top:8px;">
+          <label style="display:block; font-size:12px; font-weight:800; color:#334155; margin-bottom:5px;">Select Driver for Document Upload</label>
+          <select id="roster-upload-driver-select" onchange="selectDriverForDocUpload(this.value)" style="width:100%; max-width:420px; padding:9px 12px; border-radius:9px; border:1px solid #CBD5E1; font-size:13px; font-weight:700; color:#0F172A; background:#FFFFFF;">
+            ${state.drivers.map(d => `<option value="${escapeHtml(d.id)}" ${d.id === activeUploadDriver.id ? 'selected' : ''}>${escapeHtml(d.name || 'Unnamed Driver')} (${escapeHtml(d.phone || 'N/A')})</option>`).join('')}
+          </select>
+        </div>
+        ${buildDriverDocsUploadPanelHtml(activeUploadDriver.id, getDriverDocsListWeb(activeUploadDriver), false)}
+      ` : `
+        <div style="padding:12px; border-radius:10px; background:#EFF6FF; color:#1E293B; font-size:12.5px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+          <span>Add a driver first to upload Driving License (DL), Aadhar Card, Selfie Photo, and Badge documents.</span>
+          <button type="button" class="btn-blue-filled" onclick="openDriverModal()">+ Add Driver &amp; Upload Docs</button>
+        </div>
+      `}
     </div>
-  `).join('');
+  `;
+
+  if (state.drivers.length === 0) {
+    return header + inlineForm + uploadSectionHtml + `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved drivers yet. Click <strong>+ Add Driver</strong> at the top right to open the Driver Details form.</div>`;
+  }
+  return header + inlineForm + uploadSectionHtml + state.drivers.map(d => {
+    const driverDocs = getDriverDocsListWeb(d);
+    const summary = summarizeDriverDocsWeb(driverDocs);
+    const selfieText = d.selfiePhotoUri || summary.selfiePhotoUri || 'Not uploaded';
+    const docsText = d.documentsUploaded || summary.documentsUploaded || 'No documents uploaded';
+    return `
+      <div class="crm-white-card">
+        <div class="card-header-line">
+          <div class="card-title-group">
+            <div class="blue-icon-tile">&#129706;</div>
+            <div>
+              <div class="card-main-heading">${escapeHtml(d.name)}</div>
+              <div class="card-route-sub">${escapeHtml(d.phone)} • Address: ${escapeHtml(d.address || 'N/A')}</div>
+            </div>
+          </div>
+          <span class="status-badge green">${escapeHtml(d.status)}</span>
+        </div>
+        <div class="icy-summary-box" style="flex-direction:column; align-items:flex-start;">
+          <div>DL No: ${escapeHtml(d.licenseNumber || 'N/A')} • Aadhar: ${escapeHtml(d.aadharNumber || 'N/A')}</div>
+          <div>Selfie: ${escapeHtml(selfieText)}</div>
+          <div>Uploaded Documents (${driverDocs.length}): ${escapeHtml(docsText)}</div>
+          <div>Assigned Vehicle: ${escapeHtml(d.assignedVehicle || 'Unassigned')} (${escapeHtml(d.vehicleCategory || 'Sedan')})</div>
+        </div>
+        <div class="card-actions-row">
+          <button class="btn-outlined" onclick="selectDriverForDocUpload('${escapeHtml(d.id)}')">&#128194; Upload Docs</button>
+          <button class="btn-blue-filled" onclick="downloadSingleDriverDoc('${escapeHtml(d.id)}')">&#11015; Download Driver PDF</button>
+          <button class="btn-outlined" onclick="openDriverModal('${escapeHtml(d.id)}')">&#9998; Edit Driver</button>
+          <button class="btn-outlined danger" onclick="deleteDriver('${escapeHtml(d.id)}')">&#128465; Delete</button>
+        </div>
+      </div>
+    `;
+  }).join('');
 }
 
 function openTripExpenseEditor(bookingId = null) {
@@ -6275,29 +7323,37 @@ function renderCustomersSection() {
   if (state.customers.length === 0) {
     return header + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved customer records yet. Click <strong>+ Add Customer</strong> at the top right to open the Customer Details form.</div>`;
   }
-  return header + inlineForm + state.customers.map(c => `
-    <div class="crm-white-card">
-      <div class="card-header-line">
-        <div class="card-title-group">
-          <div class="blue-icon-tile">&#128101;</div>
-          <div>
-            <div class="card-main-heading">${c.name}</div>
-            <div class="card-route-sub">${c.companyName || 'Individual Client'}</div>
+  return header + inlineForm + state.customers.map(c => {
+    const linkedBookings = state.bookings.filter(b => bookingMatchesCustomerWeb(b, c));
+    const tripsCount = Math.max(Number(c.totalBookings) || 0, linkedBookings.length);
+    const billedTotal = Math.max(
+      Number(c.totalBilled) || 0,
+      linkedBookings.filter(b => b.tripStatus !== 'Cancelled').reduce((sum, b) => sum + (Number(b.totalAmount) || 0), 0)
+    );
+    return `
+      <div class="crm-white-card">
+        <div class="card-header-line">
+          <div class="card-title-group">
+            <div class="blue-icon-tile">&#128101;</div>
+            <div>
+              <div class="card-main-heading">${escapeHtml(c.name)}</div>
+              <div class="card-route-sub">${escapeHtml(c.companyName || 'Individual Client')}</div>
+            </div>
           </div>
+          <span class="status-badge blue">${tripsCount || 1} Trips</span>
         </div>
-        <span class="status-badge blue">${c.totalBookings || 1} Trips</span>
+        <div class="icy-summary-box" style="flex-direction:column; align-items:flex-start;">
+          <div>Mobile Number: ${escapeHtml(c.phone || 'N/A')}</div>
+          <div>Customer Address: ${escapeHtml(c.address || 'N/A')} • Total Billed: ${formatInr(billedTotal)}</div>
+        </div>
+        <div class="card-actions-row">
+          <button class="btn-blue-filled" onclick="downloadCustomerDataDoc('${escapeHtml(c.id)}')">&#11015; Download Customer PDF</button>
+          <button class="btn-outlined" onclick="openCustomerModal('${escapeHtml(c.id)}')">&#9998; Edit Customer</button>
+          <button class="btn-outlined danger" onclick="deleteCustomer('${escapeHtml(c.id)}')">&#128465; Delete</button>
+        </div>
       </div>
-      <div class="icy-summary-box" style="flex-direction:column; align-items:flex-start;">
-        <div>Mobile Number: ${c.phone}</div>
-        <div>Customer Address: ${c.address || 'N/A'} • Total Billed: ${formatInr(c.totalBilled)}</div>
-      </div>
-      <div class="card-actions-row">
-        <button class="btn-blue-filled" onclick="downloadCustomerDataDoc('${c.id}')">&#11015; Download Customer PDF</button>
-        <button class="btn-outlined" onclick="openCustomerModal('${c.id}')">&#9998; Edit Customer</button>
-        <button class="btn-outlined danger" onclick="deleteCustomer('${c.id}')">&#128465; Delete</button>
-      </div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
 function renderUserRolesSection() {
@@ -6419,8 +7475,10 @@ function renderSubscriptionSection() {
     </div>
   `;
 
+  const selectedPlan = SUBSCRIPTION_PLANS.find(p => p.id === state.selectedSubscriptionPlanId) || SUBSCRIPTION_PLANS[0];
   const plansHtml = SUBSCRIPTION_PLANS.map(plan => {
     const isCurrent = active && sub && sub.planId === plan.id;
+    const isSelected = selectedPlan.id === plan.id;
     const badgeHtml = isCurrent
       ? `<span class="sub-plan-badge" style="background:#059669;">CURRENT PLAN</span>`
       : plan.badge
@@ -6429,8 +7487,13 @@ function renderSubscriptionSection() {
     const featuresHtml = plan.features.map(f =>
       `<li><span style="color:${plan.accent}; font-weight:800;">&#10004;</span><span>${escapeHtml(f)}</span></li>`
     ).join('');
+    const btnText = isSelected
+      ? `Selected for Registration — ₹${plan.priceInr}`
+      : isCurrent
+        ? `Select to Renew ${plan.name} (₹${plan.priceInr})`
+        : `Select ${plan.name} — ₹${plan.priceInr}`;
     return `
-      <div class="sub-plan-card ${plan.cardClass}">
+      <div class="sub-plan-card ${plan.cardClass}" style="${isSelected ? `border:2px solid ${plan.accent}; box-shadow:0 8px 22px rgba(2,132,232,0.14);` : ''}">
         <div>
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
             <div class="card-main-heading" style="font-size:17px;">${escapeHtml(plan.name)}</div>
@@ -6445,11 +7508,141 @@ function renderSubscriptionSection() {
           type="button"
           class="btn-blue-filled"
           style="width:100%; background:${plan.accent}; padding:12px 16px;"
-          onclick="activateSubscriptionPlan('${plan.id}')"
-        >${isCurrent ? `Renew ${plan.name} (₹${plan.priceInr})` : `Choose ${plan.name} — ₹${plan.priceInr}`}</button>
+          onclick="selectSubscriptionPlanForRegistration('${plan.id}', true)"
+        >${escapeHtml(btnText)}</button>
       </div>
     `;
   }).join('');
+
+  const reg = state.companyRegistration || {};
+  const defaultCompanyName = reg.companyName || (state.settings && state.settings.agencyName) || '';
+  const defaultOwnerName = reg.ownerName || '';
+  const defaultBusinessEmail = reg.businessEmail || state.activeEmail || '';
+  const defaultMobile = reg.mobileNumber || state.activeMobile || '';
+  const defaultGstin = reg.gstin || (state.settings && state.settings.agencyGstin) || '';
+  const defaultAddress = reg.companyAddress || '';
+  const defaultCityState = reg.cityState || '';
+  const activePaymentMethod = state.selectedPaymentMethod || reg.paymentMethod || 'UPI';
+  const paymentMethods = ['UPI', 'Card', 'Net Banking'];
+
+  const planSelectorPills = SUBSCRIPTION_PLANS.map(plan => {
+    const isSel = plan.id === selectedPlan.id;
+    return `
+      <button
+        type="button"
+        onclick="selectSubscriptionPlanForRegistration('${plan.id}', false)"
+        style="flex:1; min-width:110px; padding:10px 12px; border-radius:12px; cursor:pointer; font-weight:800; font-size:13px; border:1.5px solid ${isSel ? '#0284E8' : '#CBD9F3'}; background:${isSel ? '#0284E8' : '#F6F9FF'}; color:${isSel ? '#FFFFFF' : '#0F172A'};"
+      >${escapeHtml(plan.name.replace(' Plan', ''))} &bull; &#8377;${plan.priceInr}</button>
+    `;
+  }).join('');
+
+  const paymentMethodPills = paymentMethods.map(method => {
+    const isSel = activePaymentMethod === method;
+    return `
+      <button
+        type="button"
+        onclick="selectRegistrationPaymentMethod('${method}')"
+        style="flex:1; min-width:100px; padding:10px 12px; border-radius:10px; cursor:pointer; font-weight:800; font-size:12.5px; border:1.5px solid ${isSel ? '#059669' : '#CBD9F3'}; background:${isSel ? '#059669' : '#F6F9FF'}; color:${isSel ? '#FFFFFF' : '#0F172A'};"
+      >${escapeHtml(method)}</button>
+    `;
+  }).join('');
+
+  const regErrorHtml = state.companyRegistrationError
+    ? `<div class="sub-gate-alert" id="company-reg-error" style="margin-top:8px;">${escapeHtml(state.companyRegistrationError)}</div>`
+    : '';
+
+  const companyRegistrationCard = `
+    <div id="company-registration-form-card" class="crm-white-card" style="margin-top:18px; border:2px solid #0284E8; padding:20px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+        <div>
+          <div class="card-main-heading" style="font-size:18px;">&#127970; Company Registration Form</div>
+          <div style="font-size:12.5px; color:var(--text-secondary); margin-top:3px;">
+            Register your travel company details and complete payment to activate your subscription.
+          </div>
+        </div>
+        ${state.companyRegistration ? `<span class="sub-plan-badge" style="background:#059669;">REGISTERED</span>` : `<span class="sub-plan-badge" style="background:#0284E8;">COMPANY DETAILS</span>`}
+      </div>
+
+      <form id="company-registration-form" onsubmit="submitCompanyRegistrationAndPay(event)" autocomplete="off">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:12px;">
+          <div class="field-group">
+            <label class="field-label" for="reg-company-name">Company / Travel Agency Name *</label>
+            <div class="input-box">
+              <input type="text" id="reg-company-name" value="${escapeHtml(defaultCompanyName)}" placeholder="e.g. Royal Travels &amp; Fleet Pvt. Ltd." required />
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="reg-owner-name">Owner / Contact Person Name *</label>
+            <div class="input-box">
+              <input type="text" id="reg-owner-name" value="${escapeHtml(defaultOwnerName)}" placeholder="Enter full name" required />
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="reg-business-email">Business Email Address *</label>
+            <div class="input-box">
+              <input type="email" id="reg-business-email" value="${escapeHtml(defaultBusinessEmail)}" placeholder="company@domain.com" required />
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="reg-mobile-number">Mobile / Contact Number *</label>
+            <div class="input-box">
+              <input type="tel" id="reg-mobile-number" value="${escapeHtml(defaultMobile)}" placeholder="Enter 10-digit mobile number" required />
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="reg-gstin">GSTIN / Tax Number (Optional)</label>
+            <div class="input-box">
+              <input type="text" id="reg-gstin" value="${escapeHtml(defaultGstin)}" placeholder="e.g. 27AABCU9603R1ZM" maxlength="15" />
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="reg-city-state">City &amp; State</label>
+            <div class="input-box">
+              <input type="text" id="reg-city-state" value="${escapeHtml(defaultCityState)}" placeholder="e.g. Hyderabad, Telangana" />
+            </div>
+          </div>
+        </div>
+
+        <div class="field-group" style="margin-top:12px;">
+          <label class="field-label" for="reg-company-address">Company Address *</label>
+          <div class="input-box">
+            <input type="text" id="reg-company-address" value="${escapeHtml(defaultAddress)}" placeholder="Office / Garage Street Address" required />
+          </div>
+        </div>
+
+        <div style="margin-top:14px;">
+          <div class="field-label" style="margin-bottom:6px;">Selected Subscription Plan</div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            ${planSelectorPills}
+          </div>
+        </div>
+
+        <div style="margin-top:14px;">
+          <div class="field-label" style="margin-bottom:6px;">Payment Method</div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            ${paymentMethodPills}
+          </div>
+        </div>
+
+        <div style="margin-top:14px; padding:12px 14px; border-radius:12px; background:#F0F6FF; border:1px solid #BFDBFE; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+          <div>
+            <div style="font-size:14px; font-weight:800; color:#0F172A;">${escapeHtml(selectedPlan.name)} (${selectedPlan.durationDays} days)</div>
+            <div style="font-size:12px; color:var(--text-secondary);">Payment Method: ${escapeHtml(activePaymentMethod)}</div>
+          </div>
+          <div style="font-size:24px; font-weight:800; color:#059669;">&#8377;${selectedPlan.priceInr}</div>
+        </div>
+
+        ${regErrorHtml}
+
+        <button
+          type="submit"
+          id="company-register-pay-btn"
+          class="btn-save-green"
+          style="width:100%; margin-top:14px; padding:14px 18px; font-size:15px; font-weight:800;"
+        >&#128179; Register &amp; Pay &mdash; &#8377;${selectedPlan.priceInr}</button>
+      </form>
+    </div>
+  `;
 
   return header + statusBanner + errorBanner + successBanner + couponCard + `
     <div style="font-size:16px; font-weight:800; color:var(--text-primary); margin-bottom:12px;">
@@ -6458,7 +7651,7 @@ function renderSubscriptionSection() {
     <div class="sub-plans-grid">
       ${plansHtml}
     </div>
-  `;
+  ` + companyRegistrationCard;
 }
 
 function selectSettingsGstTab(rate) {
@@ -7167,45 +8360,253 @@ function openBookingModal(bookingId = null, isInvoiceForm = false) {
   }
 }
 
+function normalizeCustomerTextWeb(value) {
+  return String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function normalizeCustomerPhoneWeb(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+  if (digits.length > 10 && digits.startsWith('91')) {
+    return digits.slice(-10);
+  }
+  return digits;
+}
+
+/**
+ * Checks whether an existing customer matches using the exact 3 priority conditions:
+ * 1. Customer Name + Address + Phone Number match
+ * 2. Customer Name + Address match
+ * 3. Customer Name + Phone Number match
+ * Returns the matched customer object, or null if none of the 3 conditions match.
+ */
+function findMatchingCustomerWeb(customers, customerName, customerAddress, customerPhone) {
+  const list = Array.isArray(customers) ? customers : [];
+  const bName = normalizeCustomerTextWeb(customerName);
+  if (!bName) return null;
+  const bAddr = normalizeCustomerTextWeb(customerAddress);
+  const bPhone = normalizeCustomerPhoneWeb(customerPhone);
+
+  // Condition 1: Customer Name + Address + Phone Number match
+  if (bAddr && bPhone) {
+    const exactAll = list.find(c =>
+      normalizeCustomerTextWeb(c.name) === bName &&
+      normalizeCustomerTextWeb(c.address) === bAddr &&
+      normalizeCustomerPhoneWeb(c.phone) === bPhone
+    );
+    if (exactAll) return exactAll;
+  }
+
+  // Condition 2: Customer Name + Address match
+  if (bAddr) {
+    const nameAndAddr = list.find(c =>
+      normalizeCustomerTextWeb(c.name) === bName &&
+      normalizeCustomerTextWeb(c.address) === bAddr
+    );
+    if (nameAndAddr) return nameAndAddr;
+  }
+
+  // Condition 3: Customer Name + Phone Number match
+  if (bPhone) {
+    const nameAndPhone = list.find(c =>
+      normalizeCustomerTextWeb(c.name) === bName &&
+      normalizeCustomerPhoneWeb(c.phone) === bPhone
+    );
+    if (nameAndPhone) return nameAndPhone;
+  }
+
+  return null;
+}
+
+function bookingMatchesCustomerWeb(booking, customer) {
+  if (!booking || !customer) return false;
+  if (booking.customerId && customer.id && booking.customerId === customer.id) return true;
+  const bName = normalizeCustomerTextWeb(booking.customerName);
+  const cName = normalizeCustomerTextWeb(customer.name);
+  if (!bName || bName !== cName) return false;
+
+  const bAddr = normalizeCustomerTextWeb(booking.customerAddress);
+  const cAddr = normalizeCustomerTextWeb(customer.address);
+  const bPhone = normalizeCustomerPhoneWeb(booking.customerPhone);
+  const cPhone = normalizeCustomerPhoneWeb(customer.phone);
+
+  const addrMatch = Boolean(bAddr && cAddr && bAddr === cAddr);
+  const phoneMatch = Boolean(bPhone && cPhone && bPhone === cPhone);
+  return (addrMatch && phoneMatch) || addrMatch || phoneMatch;
+}
+
+/**
+ * Resolves and links the customer BEFORE saving a booking across all booking types.
+ * Never creates duplicate customer records when Conditions 1, 2, or 3 match.
+ */
+function resolveAndSyncCustomerForBookingWeb(bookingPayload, isNewBooking = true) {
+  if (!bookingPayload || !String(bookingPayload.customerName || '').trim()) {
+    return bookingPayload;
+  }
+  const resolvedName = String(bookingPayload.customerName || '').trim();
+  const resolvedAddress = String(bookingPayload.customerAddress || '').trim();
+  const resolvedPhone = String(bookingPayload.customerPhone || '').trim();
+  const resolvedCompany = String(bookingPayload.companyName || '').trim();
+
+  const existingCust = findMatchingCustomerWeb(
+    state.customers,
+    resolvedName,
+    resolvedAddress,
+    resolvedPhone
+  );
+
+  if (existingCust) {
+    if (!existingCust.address && resolvedAddress) existingCust.address = resolvedAddress;
+    if (!existingCust.phone && resolvedPhone) existingCust.phone = resolvedPhone;
+    if (!existingCust.companyName && resolvedCompany) existingCust.companyName = resolvedCompany;
+
+    const linkedBooking = {
+      ...bookingPayload,
+      customerId: existingCust.id,
+      customerName: existingCust.name || resolvedName,
+      customerAddress: resolvedAddress || existingCust.address || '',
+      customerPhone: resolvedPhone || existingCust.phone || '',
+      companyName: resolvedCompany || existingCust.companyName || ''
+    };
+
+    const otherLinkedBookings = state.bookings.filter(b =>
+      b.id !== linkedBooking.id && bookingMatchesCustomerWeb(b, existingCust)
+    );
+    const allLinkedBookings = [...otherLinkedBookings, linkedBooking];
+    const computedBilled = allLinkedBookings
+      .filter(b => b.tripStatus !== 'Cancelled')
+      .reduce((sum, b) => sum + (Number(b.totalAmount) || 0), 0);
+
+    existingCust.totalBookings = Math.max(
+      allLinkedBookings.length,
+      (Number(existingCust.totalBookings) || 0) + (isNewBooking ? 1 : 0)
+    );
+    existingCust.totalBilled = Math.max(computedBilled, Number(existingCust.totalBilled) || 0);
+    return linkedBooking;
+  }
+
+  const newCustomer = {
+    id: 'cust_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    name: resolvedName,
+    companyName: resolvedCompany,
+    phone: resolvedPhone,
+    address: resolvedAddress,
+    totalBookings: 1,
+    totalBilled: bookingPayload.tripStatus !== 'Cancelled' ? (Number(bookingPayload.totalAmount) || 0) : 0
+  };
+  state.customers.unshift(newCustomer);
+  return {
+    ...bookingPayload,
+    customerId: newCustomer.id
+  };
+}
+
 function submitBookingForm(e, existingId, prefix = 'bk') {
   e.preventDefault();
   recalcBookingGst(prefix);
-  const base = Math.max(0, Number(document.getElementById(`${prefix}-base`).value) || 0);
-  const toll = Math.max(0, Number(document.getElementById(`${prefix}-toll`).value) || 0);
-  const parking = Math.max(0, Number(document.getElementById(`${prefix}-parking`).value) || 0);
+
+  const showFormError = (msg) => {
+    const errEl = document.getElementById(`${prefix}-validation-error`);
+    if (errEl) {
+      errEl.textContent = msg;
+      if (errEl.style) errEl.style.display = 'block';
+    }
+  };
+
+  const customerNameRaw = document.getElementById(`${prefix}-customer`)?.value?.trim() || '';
+  const customerPhoneRaw = document.getElementById(`${prefix}-phone`)?.value?.trim() || '';
+  const pickupRaw = document.getElementById(`${prefix}-pickup`)?.value?.trim() || '';
+  const dropRaw = document.getElementById(`${prefix}-drop`)?.value?.trim() || '';
+
+  if (!customerNameRaw || !pickupRaw || !dropRaw) {
+    showFormError('Please enter Customer Name, Pickup Location, and Drop-off Location in the Booking Details Form.');
+    return;
+  }
+
+  const baseRaw = document.getElementById(`${prefix}-base`)?.value;
+  const base = Number(baseRaw || 0);
+  const toll = Number(document.getElementById(`${prefix}-toll`)?.value || 0);
+  const parking = Number(document.getElementById(`${prefix}-parking`)?.value || 0);
+  if (Number.isNaN(base) || base < 0 || Number.isNaN(toll) || toll < 0 || Number.isNaN(parking) || parking < 0) {
+    showFormError('Fare, toll, and parking values must be valid non-negative numbers.');
+    return;
+  }
+
+  // Validate integrated Trip Expenses Form when present (Booking History New Booking screen)
+  const fuelInputEl = document.getElementById(`${prefix}-exp-fuel`);
+  let fuelExpenseVal = undefined;
+  let driverBataVal = undefined;
+  let tollExpenseVal = undefined;
+  let parkingExpenseVal = undefined;
+  let otherExpenseVal = undefined;
+  let expenseNotesVal = undefined;
+  let resolvedExpenseAmount = null;
+
+  if (fuelInputEl) {
+    const fuelRaw = String(fuelInputEl.value ?? '').trim();
+    const parsedFuel = Number(fuelRaw);
+    if (fuelRaw === '' || Number.isNaN(parsedFuel) || parsedFuel < 0) {
+      showFormError('Please enter valid Fuel Expenses in the Trip Expenses Form before saving the booking.');
+      return;
+    }
+    const parsedBata = Number(document.getElementById(`${prefix}-exp-bata`)?.value || 0);
+    const parsedTollExp = Number(document.getElementById(`${prefix}-exp-toll`)?.value || 0);
+    const parsedParkExp = Number(document.getElementById(`${prefix}-exp-parking`)?.value || 0);
+    const parsedOtherExp = Number(document.getElementById(`${prefix}-exp-other`)?.value || 0);
+    if (
+      Number.isNaN(parsedBata) || parsedBata < 0 ||
+      Number.isNaN(parsedTollExp) || parsedTollExp < 0 ||
+      Number.isNaN(parsedParkExp) || parsedParkExp < 0 ||
+      Number.isNaN(parsedOtherExp) || parsedOtherExp < 0
+    ) {
+      showFormError('All Trip Expenses values must be valid non-negative numbers.');
+      return;
+    }
+    fuelExpenseVal = parsedFuel;
+    driverBataVal = parsedBata;
+    tollExpenseVal = parsedTollExp;
+    parkingExpenseVal = parsedParkExp;
+    otherExpenseVal = parsedOtherExp;
+    expenseNotesVal = capitalizeFirstAlphabet(document.getElementById(`${prefix}-exp-notes`)?.value?.trim() || '');
+    resolvedExpenseAmount = parsedFuel + parsedBata + parsedTollExp + parsedParkExp + parsedOtherExp;
+  }
+
   const gstPercent = Math.max(0, Number(document.getElementById(`${prefix}-gst-percent`)?.value) || 0);
-  const gst = Math.max(0, Number(document.getElementById(`${prefix}-gst`).value) || 0);
+  const gst = Math.max(0, Number(document.getElementById(`${prefix}-gst`)?.value) || 0);
   const total = base + toll + parking + gst;
 
-  let driverName = document.getElementById(`${prefix}-driver`).value.trim();
-  let driverPhone = document.getElementById(`${prefix}-driver-phone`).value.trim();
-  let vehNo = document.getElementById(`${prefix}-veh-no`).value.trim();
+  let driverName = document.getElementById(`${prefix}-driver`)?.value?.trim() || '';
+  let driverPhone = document.getElementById(`${prefix}-driver-phone`)?.value?.trim() || '';
+  const vehNo = (document.getElementById(`${prefix}-veh-no`)?.value || '').trim().toUpperCase();
+  const pickupTime = document.getElementById(`${prefix}-time`)?.value?.trim() || defaultPickupTime24h();
   if (!driverName && state.drivers && state.drivers.length > 0) {
     const availDriver = state.drivers.find(d => d.status !== 'On Trip') || state.drivers[0];
     if (availDriver) {
       driverName = availDriver.name || '';
       driverPhone = driverPhone || availDriver.phone || '';
-      vehNo = vehNo || availDriver.assignedVehicle || '';
     }
   }
 
   const prevBooking = existingId ? state.bookings.find(b => b.id === existingId) : null;
-  const payload = {
+  const rawPayload = {
     ...(prevBooking || {}),
     id: existingId || ('bk_' + Date.now()),
-    customerName: document.getElementById(`${prefix}-customer`).value.trim(),
-    companyName: document.getElementById(`${prefix}-company`).value.trim(),
-    customerAddress: document.getElementById(`${prefix}-address`)?.value.trim() || '',
-    customerPhone: document.getElementById(`${prefix}-phone`).value.trim(),
-    tripDate: document.getElementById(`${prefix}-date`).value.trim(),
-    pickupLocation: document.getElementById(`${prefix}-pickup`).value.trim(),
-    dropLocation: document.getElementById(`${prefix}-drop`).value.trim(),
-    tripPackage: document.getElementById(`${prefix}-trip-package`)?.value || 'Only Drop',
-    distanceKm: Number(document.getElementById(`${prefix}-distance`).value) || 0,
-    vehicleCategory: document.getElementById(`${prefix}-category`).value,
-    vehicleModel: document.getElementById(`${prefix}-veh-model`).value.trim() || 'Swift Dzire / Amaze / Aura',
+    customerName: capitalizeFirstAlphabet(customerNameRaw),
+    companyName: capitalizeFirstAlphabet(document.getElementById(`${prefix}-company`)?.value?.trim() || ''),
+    customerAddress: capitalizeFirstAlphabet(document.getElementById(`${prefix}-address`)?.value?.trim() || ''),
+    customerPhone: customerPhoneRaw,
+    tripDate: document.getElementById(`${prefix}-date`)?.value?.trim() || todayDdMmYyyy(),
+    pickupTime: pickupTime,
+    reminderDismissed: false,
+    lastRemindedAt: 0,
+    reminderCount: 0,
+    pickupLocation: capitalizeFirstAlphabet(pickupRaw),
+    dropLocation: capitalizeFirstAlphabet(dropRaw),
+    tripPackage: normalizeTripPackageWeb(document.getElementById(`${prefix}-trip-package`)?.value),
+    distanceKm: Math.max(0, Number(document.getElementById(`${prefix}-distance`)?.value) || 0),
+    vehicleCategory: document.getElementById(`${prefix}-category`)?.value || 'Sedan',
+    vehicleModel: capitalizeFirstAlphabet(document.getElementById(`${prefix}-veh-model`)?.value?.trim() || ''),
     vehicleNumber: vehNo,
-    driverName: driverName,
+    driverName: capitalizeFirstAlphabet(driverName),
     driverPhone: driverPhone,
     baseAmount: base,
     tollCharges: toll,
@@ -7213,11 +8614,24 @@ function submitBookingForm(e, existingId, prefix = 'bk') {
     gstPercent: gstPercent,
     gstAmount: gst,
     totalAmount: total,
-    expenseAmount: prevBooking ? (Number(prevBooking.expenseAmount) || 0) : (Number(document.getElementById(`${prefix}-expense`).value) || 0),
-    paymentStatus: document.getElementById(`${prefix}-pay-status`).value,
-    paymentChannel: document.getElementById(`${prefix}-pay-channel`).value,
-    tripStatus: prevBooking?.tripStatus || 'Active'
+    expenseAmount: resolvedExpenseAmount !== null
+      ? resolvedExpenseAmount
+      : (prevBooking ? (Number(prevBooking.expenseAmount) || 0) : (Number(document.getElementById(`${prefix}-expense`)?.value) || 0)),
+    ...(fuelExpenseVal !== undefined ? {
+      fuelExpense: fuelExpenseVal,
+      driverBata: driverBataVal,
+      tollExpense: tollExpenseVal,
+      parkingExpense: parkingExpenseVal,
+      otherExpense: otherExpenseVal,
+      expenseNotes: expenseNotesVal
+    } : {}),
+    paymentStatus: document.getElementById(`${prefix}-pay-status`)?.value || 'Paid',
+    paymentChannel: document.getElementById(`${prefix}-pay-channel`)?.value || 'UPI',
+    tripStatus: prevBooking?.tripStatus === 'Cancelled' ? 'Cancelled' : 'Completed'
   };
+
+  // Before saving booking, match existing customer (Conditions 1, 2, 3) or create a new customer
+  const payload = resolveAndSyncCustomerForBookingWeb(rawPayload, !existingId);
 
   if (existingId) {
     state.bookings = state.bookings.map(b => b.id === existingId ? payload : b);
@@ -7225,30 +8639,11 @@ function submitBookingForm(e, existingId, prefix = 'bk') {
     state.bookings.unshift(payload);
   }
 
-  // Auto-sync Customer Data
-  if (payload.customerName) {
-    const existingCust = state.customers.find(c => c.name.toLowerCase() === payload.customerName.toLowerCase() || (payload.customerPhone && c.phone === payload.customerPhone));
-    if (existingCust) {
-      existingCust.totalBookings = (Number(existingCust.totalBookings) || 1) + (existingId ? 0 : 1);
-      existingCust.totalBilled = (Number(existingCust.totalBilled) || 0) + total;
-      if (payload.companyName) existingCust.companyName = payload.companyName;
-      if (payload.customerAddress) existingCust.address = payload.customerAddress;
-    } else {
-      state.customers.unshift({
-        id: 'cust_' + Date.now(),
-        name: payload.customerName,
-        companyName: payload.companyName,
-        phone: payload.customerPhone,
-        address: payload.customerAddress || `${payload.pickupLocation} → ${payload.dropLocation}`,
-        totalBookings: 1,
-        totalBilled: total
-      });
-    }
-  }
-
   state.editingBookingId = null;
   state.isFormOpen = false;
   saveUserData();
+  requestBrowserNotificationPermission();
+  checkAndTriggerBookingReminders();
   closeModal();
   renderApp();
 }
@@ -7333,6 +8728,8 @@ function openDriverModal(drvId = null) {
   closeModal();
   state.isFormOpen = true;
   state.editingDriverId = drvId;
+  const existingDrv = drvId ? state.drivers.find(d => d.id === drvId) : null;
+  state.driverFormDraftDocs = existingDrv ? getDriverDocsListWeb(existingDrv).map(item => ({ ...item })) : [];
   state.selectedSection = 'DRIVER_ROSTER';
   renderApp();
   const root = document.getElementById('dr-form-root');
@@ -7345,23 +8742,34 @@ function openDriverModal(drvId = null) {
 
 function submitDriverForm(e, existingId, prefix = 'dr') {
   e.preventDefault();
+  const prevDriver = existingId ? state.drivers.find(d => d.id === existingId) : null;
+  const draftDocs = Array.isArray(state.driverFormDraftDocs)
+    ? state.driverFormDraftDocs.slice()
+    : getDriverDocsListWeb(prevDriver);
+  const docSummary = summarizeDriverDocsWeb(draftDocs);
   const payload = {
+    ...(prevDriver || {}),
     id: existingId || ('drv_' + Date.now()),
-    name: document.getElementById(`${prefix}-name`).value.trim(),
+    name: capitalizeFirstAlphabet(document.getElementById(`${prefix}-name`).value.trim()),
     phone: document.getElementById(`${prefix}-phone`).value.trim(),
-    address: document.getElementById(`${prefix}-address`).value.trim(),
-    licenseNumber: document.getElementById(`${prefix}-lic`).value.trim(),
+    address: capitalizeFirstAlphabet(document.getElementById(`${prefix}-address`).value.trim()),
+    licenseNumber: document.getElementById(`${prefix}-lic`).value.trim().toUpperCase(),
     aadharNumber: document.getElementById(`${prefix}-aadhar`).value.trim(),
-    assignedVehicle: document.getElementById(`${prefix}-veh`).value.trim(),
-    vehicleCategory: 'Sedan',
-    status: 'Available'
+    assignedVehicle: capitalizeFirstAlphabet(document.getElementById(`${prefix}-veh`).value.trim()),
+    vehicleCategory: prevDriver?.vehicleCategory || 'Sedan',
+    status: prevDriver?.status || 'Available',
+    uploadedDocs: draftDocs,
+    selfiePhotoUri: docSummary.selfiePhotoUri,
+    documentsUploaded: docSummary.documentsUploaded
   };
   if (existingId) {
     state.drivers = state.drivers.map(d => d.id === existingId ? payload : d);
   } else {
     state.drivers.unshift(payload);
   }
+  state.selectedDriverDocUploadId = payload.id;
   state.editingDriverId = null;
+  state.driverFormDraftDocs = [];
   state.isFormOpen = false;
   saveUserData();
   closeModal();
@@ -7370,6 +8778,9 @@ function submitDriverForm(e, existingId, prefix = 'dr') {
 
 function deleteDriver(id) {
   state.drivers = state.drivers.filter(d => d.id !== id);
+  if (state.selectedDriverDocUploadId === id) {
+    state.selectedDriverDocUploadId = state.drivers[0]?.id || null;
+  }
   saveUserData();
   renderApp();
 }
@@ -7436,17 +8847,18 @@ function convertLeadToBooking(leadId) {
   lead.status = 'Confirmed / Converted';
   const pickup = lead.pickupLocation || (lead.routeSummary ? lead.routeSummary.split(' to ')[0] : '') || '';
   const drop = lead.dropLocation || (lead.routeSummary && lead.routeSummary.includes(' to ') ? lead.routeSummary.split(' to ')[1] : lead.routeSummary) || '';
-  state.bookings.unshift({
+  const mappedCabSpec = getCabOptionByCategory(lead.preferredCategory);
+  const rawBooking = {
     id: 'bk_' + Date.now(),
-    customerName: lead.clientName,
-    companyName: lead.referrerOrganization || '',
-    customerAddress: lead.customerAddress || '',
+    customerName: capitalizeFirstAlphabet(lead.clientName || ''),
+    companyName: capitalizeFirstAlphabet(lead.referrerOrganization || ''),
+    customerAddress: capitalizeFirstAlphabet(lead.customerAddress || ''),
     customerPhone: lead.clientPhone,
-    pickupLocation: pickup,
-    dropLocation: drop,
-    tripPackage: lead.tripType || 'Only Drop',
-    vehicleCategory: lead.preferredCategory && lead.preferredCategory.includes('SUV') ? 'SUVs' : 'Sedan',
-    vehicleModel: lead.preferredCategory || 'Swift Dzire / Amaze / Aura',
+    pickupLocation: capitalizeFirstAlphabet(pickup),
+    dropLocation: capitalizeFirstAlphabet(drop),
+    tripPackage: normalizeTripPackageWeb(lead.tripType === 'One-Way Cab' ? 'Only Drop' : lead.tripType),
+    vehicleCategory: mappedCabSpec.category,
+    vehicleModel: '',
     vehicleNumber: '',
     driverName: '',
     driverPhone: '',
@@ -7460,10 +8872,18 @@ function convertLeadToBooking(leadId) {
     distanceKm: 0,
     paymentStatus: 'Pending',
     paymentChannel: 'UPI',
-    tripStatus: 'Active',
-    tripDate: (lead.travelDateTime ? lead.travelDateTime.split(' ')[0] : '') || todayDdMmYyyy()
-  });
+    tripStatus: 'Completed',
+    tripDate: (lead.travelDateTime ? lead.travelDateTime.split(' ')[0] : '') || todayDdMmYyyy(),
+    pickupTime: defaultPickupTime24h(),
+    reminderDismissed: false,
+    lastRemindedAt: 0,
+    reminderCount: 0
+  };
+  // Apply exact 3-condition customer matching BEFORE saving the converted booking
+  const linkedBooking = resolveAndSyncCustomerForBookingWeb(rawBooking, true);
+  state.bookings.unshift(linkedBooking);
   saveUserData();
+  checkAndTriggerBookingReminders();
   renderApp();
 }
 
@@ -7491,17 +8911,24 @@ function submitCustomerForm(e, existingId, prefix = 'cu') {
   e.preventDefault();
   const payload = {
     id: existingId || ('cust_' + Date.now()),
-    name: document.getElementById(`${prefix}-name`).value.trim(),
-    companyName: document.getElementById(`${prefix}-company`).value.trim(),
+    name: capitalizeFirstAlphabet(document.getElementById(`${prefix}-name`).value.trim()),
+    companyName: capitalizeFirstAlphabet(document.getElementById(`${prefix}-company`).value.trim()),
     phone: document.getElementById(`${prefix}-phone`).value.trim(),
-    address: document.getElementById(`${prefix}-address`).value.trim(),
+    address: capitalizeFirstAlphabet(document.getElementById(`${prefix}-address`).value.trim()),
     totalBookings: 1,
     totalBilled: 0
   };
   if (existingId) {
     state.customers = state.customers.map(c => c.id === existingId ? { ...c, ...payload } : c);
   } else {
-    state.customers.unshift(payload);
+    const matched = findMatchingCustomerWeb(state.customers, payload.name, payload.address, payload.phone);
+    if (matched) {
+      if (payload.address && !matched.address) matched.address = payload.address;
+      if (payload.phone && !matched.phone) matched.phone = payload.phone;
+      if (payload.companyName && !matched.companyName) matched.companyName = payload.companyName;
+    } else {
+      state.customers.unshift(payload);
+    }
   }
   state.editingCustomerId = null;
   state.isFormOpen = false;
@@ -7569,6 +8996,8 @@ function openInvoicePreviewModal(bookingId) {
 
 /* Initialize Session on Page Load */
 window.addEventListener('DOMContentLoaded', () => {
+  installGlobalAutoCapitalization();
+  startBookingReminderTicker();
   const rawSession = localStorage.getItem(STORAGE_KEYS.SESSION);
   const accounts = getAccounts();
   if (rawSession) {
@@ -7576,6 +9005,7 @@ window.addEventListener('DOMContentLoaded', () => {
       const parsed = JSON.parse(rawSession);
       if (parsed && parsed.email && (parsed.provider === 'google' || accounts[parsed.email])) {
         completeAccountLogin(parsed.email, parsed.provider || 'email');
+        checkAndTriggerBookingReminders();
         return;
       }
     } catch (_) {}
@@ -7584,6 +9014,6 @@ window.addEventListener('DOMContentLoaded', () => {
   switchAuthTab(hasAnyAccount ? 'login' : 'register');
 });
 
-</script>
+  </script>
 </body>
 </html>

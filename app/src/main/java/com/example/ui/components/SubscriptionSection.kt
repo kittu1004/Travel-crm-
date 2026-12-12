@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.auth.CompanyRegistration
 import com.example.auth.SubscriptionPlan
 import com.example.auth.SubscriptionStatus
 import com.example.auth.SubscriptionStore
@@ -68,14 +69,27 @@ fun SubscriptionModuleContent(
   hasActiveAccess: Boolean,
   gateErrorMessage: String?,
   userLabel: String,
+  companyRegistration: CompanyRegistration? = null,
+  defaultAgencyName: String = "",
+  defaultAgencyGstin: String = "",
   onBackToDashboard: () -> Unit,
   onRedeemTrialCoupon: (String) -> String?,
   onActivatePlan: (String) -> Unit,
+  onRegisterCompanyAndPay: (CompanyRegistration, String) -> Unit = { _, planId -> onActivatePlan(planId) },
   onSignOut: () -> Unit,
 ) {
   var couponInput by remember { mutableStateOf("") }
   var localCouponError by remember { mutableStateOf<String?>(null) }
   var localSuccessBanner by remember { mutableStateOf<String?>(null) }
+  var selectedPlanId by remember(companyRegistration, subscriptionStatus) {
+    val initialPlan = companyRegistration?.selectedPlanId
+      ?.takeIf { id -> SubscriptionStore.PLANS.any { it.id == id } }
+      ?: subscriptionStatus?.planId?.takeIf { id -> SubscriptionStore.PLANS.any { it.id == id } }
+      ?: SubscriptionStore.PLANS.first().id
+    mutableStateOf(initialPlan)
+  }
+  val selectedPlan = SubscriptionStore.PLANS.firstOrNull { it.id == selectedPlanId }
+    ?: SubscriptionStore.PLANS.first()
 
   if (hasActiveAccess) {
     CrmModuleSectionHeader(
@@ -413,16 +427,34 @@ fun SubscriptionModuleContent(
 
     SubscriptionStore.PLANS.forEach { plan ->
       val isCurrentPlan = hasActiveAccess && subscriptionStatus?.planId == plan.id
+      val isSelectedForCheckout = selectedPlan.id == plan.id
       SubscriptionPlanCard(
         plan = plan,
         isCurrentPlan = isCurrentPlan,
-        onActivate = {
-          onActivatePlan(plan.id)
+        isSelectedForCheckout = isSelectedForCheckout,
+        onSelectPlan = {
+          selectedPlanId = plan.id
           localCouponError = null
-          localSuccessBanner = "${plan.name} (₹${plan.priceInr}) activated!"
+          localSuccessBanner = "${plan.name} (₹${plan.priceInr}) selected. Complete the Company Registration Form below and tap Register & Pay."
         }
       )
     }
+
+    // Company Registration Form + Register & Pay button
+    CompanyRegistrationFormCard(
+      existingRegistration = companyRegistration,
+      defaultAgencyName = defaultAgencyName,
+      defaultAgencyGstin = defaultAgencyGstin,
+      userEmail = userLabel,
+      selectedPlan = selectedPlan,
+      onSelectPlan = { planId -> selectedPlanId = planId },
+      onRegisterAndPay = { registration, planId ->
+        onRegisterCompanyAndPay(registration, planId)
+        localCouponError = null
+        val plan = SubscriptionStore.PLANS.firstOrNull { it.id == planId }
+        localSuccessBanner = "Company '${registration.companyName}' registered & ${plan?.name ?: "plan"} (₹${plan?.priceInr ?: 0}) activated!"
+      }
+    )
 
     if (hasActiveAccess) {
       OutlinedButton(
@@ -448,7 +480,8 @@ fun SubscriptionModuleContent(
 private fun SubscriptionPlanCard(
   plan: SubscriptionPlan,
   isCurrentPlan: Boolean,
-  onActivate: () -> Unit,
+  isSelectedForCheckout: Boolean,
+  onSelectPlan: () -> Unit,
 ) {
   val accentColor = when (plan.id) {
     "SIX_MONTHS_599" -> Color(0xFF7C3AED)
@@ -460,8 +493,13 @@ private fun SubscriptionPlanCard(
     shape = RoundedCornerShape(18.dp),
     colors = CardDefaults.cardColors(containerColor = CardSurface),
     border = BorderStroke(
-      width = if (plan.badge != null || isCurrentPlan) 2.dp else 1.dp,
-      color = if (isCurrentPlan) KpiGreenIcon else if (plan.badge != null) accentColor.copy(alpha = 0.65f) else CardBorder
+      width = if (isSelectedForCheckout || plan.badge != null || isCurrentPlan) 2.dp else 1.dp,
+      color = when {
+        isCurrentPlan -> KpiGreenIcon
+        isSelectedForCheckout -> accentColor
+        plan.badge != null -> accentColor.copy(alpha = 0.65f)
+        else -> CardBorder
+      }
     ),
     elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
     modifier = Modifier
@@ -582,7 +620,7 @@ private fun SubscriptionPlanCard(
       Spacer(modifier = Modifier.height(2.dp))
 
       Button(
-        onClick = onActivate,
+        onClick = onSelectPlan,
         colors = ButtonDefaults.buttonColors(containerColor = accentColor),
         shape = RoundedCornerShape(12.dp),
         contentPadding = PaddingValues(vertical = 13.dp),
@@ -591,7 +629,11 @@ private fun SubscriptionPlanCard(
           .testTag("activate_plan_${plan.id.lowercase()}")
       ) {
         Text(
-          text = if (isCurrentPlan) "Renew ${plan.name} (₹${plan.priceInr})" else "Choose ${plan.name} — ₹${plan.priceInr}",
+          text = when {
+            isSelectedForCheckout -> "Selected for Registration — ₹${plan.priceInr}"
+            isCurrentPlan -> "Select to Renew ${plan.name} (₹${plan.priceInr})"
+            else -> "Select ${plan.name} — ₹${plan.priceInr}"
+          },
           fontWeight = FontWeight.ExtraBold,
           color = Color.White
         )

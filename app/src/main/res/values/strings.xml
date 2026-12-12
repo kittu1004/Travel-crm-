@@ -20,4 +20,22 @@
     <string name="confirm_password_placeholder">Re-enter password</string>
     <string name="login_button">Login</string>
     <string name="register_login_button">Register &amp; Login</string>
+    <string name="company_registration_title">Company Registration Form</string>
+    <string name="company_registration_subtitle">Register your travel company details and complete payment to activate your plan.</string>
+    <string name="company_name_label">Company / Travel Agency Name *</string>
+    <string name="owner_name_label">Owner / Contact Person Name *</string>
+    <string name="business_email_label">Business Email Address *</string>
+    <string name="company_phone_label">Mobile / Contact Number *</string>
+    <string name="company_gstin_label">GSTIN / Tax Number (Optional)</string>
+    <string name="company_address_label">Company Address *</string>
+    <string name="company_city_state_label">City &amp; State</string>
+    <string name="register_and_pay_button">Register &amp; Pay</string>
+    <string name="pickup_time_label">Pickup Time</string>
+    <string name="booking_reminder_channel_name">Booking Pickup Reminders</string>
+    <string name="booking_reminder_channel_desc">Alerts 2 hours before booking pickup and repeats every 30 minutes until turned off manually.</string>
+    <string name="booking_reminder_title">Upcoming Booking Reminder</string>
+    <string name="turn_off_reminder">Turn Off Reminder</string>
+    <string name="enable_reminder">Enable Reminder</string>
+    <string name="reminder_active_badge">Reminder Active (2h before • every 30m)</string>
+    <string name="reminder_off_badge">Reminder Off</string>
 </resources>

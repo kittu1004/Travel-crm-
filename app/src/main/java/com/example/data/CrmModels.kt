@@ -52,6 +52,93 @@ fun formatToDdMmYyyy(rawDate: String): String {
   return trimmed
 }
 
+/**
+ * Normalizes customer text fields (name or address) for exact case-insensitive and whitespace-normalized matching.
+ */
+fun normalizeCustomerText(value: String): String {
+  return value.trim().lowercase().replace(Regex("\\s+"), " ")
+}
+
+/**
+ * Normalizes phone numbers to comparable digits (strips formatting and leading Indian 91 country code if > 10 digits).
+ */
+fun normalizeCustomerPhone(value: String): String {
+  val digits = value.replace(Regex("\\D"), "")
+  return if (digits.length > 10 && digits.startsWith("91")) {
+    digits.takeLast(10)
+  } else {
+    digits
+  }
+}
+
+/**
+ * Checks whether a customer record matches the given booking customer details using the 3 priority conditions:
+ * 1. Customer Name + Address + Phone Number match
+ * 2. Customer Name + Address match
+ * 3. Customer Name + Phone Number match
+ * Returns the first matching existing Customer, or null if none of the 3 conditions match.
+ */
+fun findMatchingCustomer(
+  customers: List<Customer>,
+  customerName: String,
+  customerAddress: String,
+  customerPhone: String,
+): Customer? {
+  val bName = normalizeCustomerText(customerName)
+  if (bName.isEmpty()) return null
+  val bAddr = normalizeCustomerText(customerAddress)
+  val bPhone = normalizeCustomerPhone(customerPhone)
+
+  // Condition 1: Customer Name + Address + Phone Number match
+  if (bAddr.isNotEmpty() && bPhone.isNotEmpty()) {
+    val exactAll = customers.firstOrNull { c ->
+      normalizeCustomerText(c.name) == bName &&
+        normalizeCustomerText(c.address) == bAddr &&
+        normalizeCustomerPhone(c.phone) == bPhone
+    }
+    if (exactAll != null) return exactAll
+  }
+
+  // Condition 2: Customer Name + Address match
+  if (bAddr.isNotEmpty()) {
+    val nameAndAddr = customers.firstOrNull { c ->
+      normalizeCustomerText(c.name) == bName &&
+        normalizeCustomerText(c.address) == bAddr
+    }
+    if (nameAndAddr != null) return nameAndAddr
+  }
+
+  // Condition 3: Customer Name + Phone Number match
+  if (bPhone.isNotEmpty()) {
+    val nameAndPhone = customers.firstOrNull { c ->
+      normalizeCustomerText(c.name) == bName &&
+        normalizeCustomerPhone(c.phone) == bPhone
+    }
+    if (nameAndPhone != null) return nameAndPhone
+  }
+
+  return null
+}
+
+/**
+ * Returns true if a booking belongs to the given customer according to the 3 matching conditions.
+ */
+fun bookingMatchesCustomer(booking: Booking, customer: Customer): Boolean {
+  val bName = normalizeCustomerText(booking.customerName)
+  val cName = normalizeCustomerText(customer.name)
+  if (bName.isEmpty() || bName != cName) return false
+
+  val bAddr = normalizeCustomerText(booking.customerAddress)
+  val cAddr = normalizeCustomerText(customer.address)
+  val bPhone = normalizeCustomerPhone(booking.customerPhone)
+  val cPhone = normalizeCustomerPhone(customer.phone)
+
+  val addrMatch = bAddr.isNotEmpty() && cAddr.isNotEmpty() && bAddr == cAddr
+  val phoneMatch = bPhone.isNotEmpty() && cPhone.isNotEmpty() && bPhone == cPhone
+
+  return (addrMatch && phoneMatch) || addrMatch || phoneMatch
+}
+
 @IgnoreExtraProperties
 data class Booking(
   @DocumentId val id: String = "",
@@ -68,7 +155,7 @@ data class Booking(
   val vehicleNumber: String = "",
   val driverName: String = "",
   val driverPhone: String = "",
-  val tripStatus: String = "Active",
+  val tripStatus: String = "Completed",
   val paymentStatus: String = "Pending",
   val paymentChannel: String = "UPI",
   val baseAmount: Long = 0L,

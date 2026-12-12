@@ -1,6 +1,9 @@
 package com.example.ui.components
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,25 +22,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -65,9 +74,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.auth.SubscriptionStatus
+import com.example.notifications.BookingReminderManager
 import com.example.data.Booking
 import com.example.data.CrmSection
 import com.example.data.Customer
@@ -75,6 +86,8 @@ import com.example.data.Driver
 import com.example.data.Lead
 import com.example.data.PaymentRecord
 import com.example.data.Vehicle
+import com.example.data.bookingMatchesCustomer
+import com.example.data.findMatchingCustomer
 import com.example.data.formatToDdMmYyyy
 import com.example.ui.formatInr
 import com.example.ui.theme.CardBorder
@@ -208,6 +221,7 @@ fun CrmModuleDispatcher(
   onEditInvoice: (Booking) -> Unit = onEditBooking,
   onEditLead: (Lead) -> Unit = {},
   onEditDriver: (Driver) -> Unit = {},
+  onUpdateDriverDocuments: (Driver, String, String) -> Unit = { _, _, _ -> },
   onEditVehicle: (Vehicle) -> Unit = {},
   onEditVehicleMaintenance: (Vehicle) -> Unit = onEditVehicle,
   onEditCustomer: (Customer) -> Unit = {},
@@ -220,8 +234,13 @@ fun CrmModuleDispatcher(
   subscriptionStatus: SubscriptionStatus? = null,
   hasSubscriptionAccess: Boolean = true,
   subscriptionGateError: String? = null,
+  companyRegistration: com.example.auth.CompanyRegistration? = null,
   onRedeemTrialCoupon: (String) -> String? = { null },
   onActivateSubscriptionPlan: (String) -> Unit = {},
+  onRegisterCompanyAndPay: (com.example.auth.CompanyRegistration, String) -> Unit = { _, planId -> onActivateSubscriptionPlan(planId) },
+  reminderRefreshTick: Int = 0,
+  onTurnOffBookingReminder: (String) -> Unit = {},
+  onEnableBookingReminder: (String) -> Unit = {},
 ) {
   when (section) {
     CrmSection.LEADS -> {
@@ -450,6 +469,10 @@ fun CrmModuleDispatcher(
                   )
                 }
 
+                val cardContext = LocalContext.current
+                val bookingReminder = remember(booking.id, reminderRefreshTick) {
+                  BookingReminderManager.getReminderForBooking(cardContext, booking.id)
+                }
                 val driverPhoneInfo = if (booking.driverPhone.isNotBlank()) " (${booking.driverPhone})" else ""
                 val modelInfo = if (booking.vehicleModel.isNotBlank()) "${booking.vehicleModel} - " else ""
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -472,7 +495,33 @@ fun CrmModuleDispatcher(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                   ) {
                     Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = SidebarActiveBlue, modifier = Modifier.size(15.dp))
-                    Text("Date: ${formatToDdMmYyyy(booking.tripDate)}", fontSize = 12.5.sp, color = TextPrimaryDark)
+                    val pickupTimeLabel = bookingReminder?.pickupTime?.takeIf { it.isNotBlank() }?.let {
+                      " • Pickup: ${BookingReminderManager.formatDisplayTime(it)}"
+                    } ?: ""
+                    Text("Date: ${formatToDdMmYyyy(booking.tripDate)}$pickupTimeLabel", fontSize = 12.5.sp, color = TextPrimaryDark)
+                  }
+                  if (bookingReminder != null) {
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                      Icon(
+                        imageVector = if (bookingReminder.manuallyDismissed) Icons.Default.NotificationsOff else Icons.Default.NotificationsActive,
+                        contentDescription = null,
+                        tint = if (bookingReminder.manuallyDismissed) TextSecondarySlate else Color(0xFFEA580C),
+                        modifier = Modifier.size(15.dp)
+                      )
+                      Text(
+                        text = if (bookingReminder.manuallyDismissed) {
+                          "Reminder turned off manually"
+                        } else {
+                          "Alert 2h before pickup • repeats every 30 min until turned off"
+                        },
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (bookingReminder.manuallyDismissed) TextSecondarySlate else Color(0xFFC2410C)
+                      )
+                    }
                   }
                 }
 
@@ -558,6 +607,33 @@ fun CrmModuleDispatcher(
                       shape = RoundedCornerShape(10.dp)
                     ) {
                       Text("Cancel", fontSize = 12.sp, color = KpiRedIcon, fontWeight = FontWeight.Bold)
+                    }
+                  }
+                  if (bookingReminder != null) {
+                    if (!bookingReminder.manuallyDismissed) {
+                      OutlinedButton(
+                        onClick = { onTurnOffBookingReminder(booking.id) },
+                        border = BorderStroke(1.dp, Color(0xFFEA580C)),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("card_turn_off_reminder_${booking.id}")
+                      ) {
+                        Icon(Icons.Default.NotificationsOff, contentDescription = null, tint = Color(0xFFEA580C), modifier = Modifier.size(13.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Turn Off Reminder", fontSize = 12.sp, color = Color(0xFFEA580C), fontWeight = FontWeight.Bold)
+                      }
+                    } else {
+                      OutlinedButton(
+                        onClick = { onEnableBookingReminder(booking.id) },
+                        border = BorderStroke(1.dp, SidebarActiveBlue.copy(alpha = 0.45f)),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("card_enable_reminder_${booking.id}")
+                      ) {
+                        Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = SidebarActiveBlue, modifier = Modifier.size(13.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Enable Reminder", fontSize = 12.sp, color = SidebarActiveBlue, fontWeight = FontWeight.Bold)
+                      }
                     }
                   }
                   IconButton(
@@ -1068,6 +1144,72 @@ fun CrmModuleDispatcher(
     }
 
     CrmSection.DRIVER_ROSTER -> {
+      var selectedUploadDriverId by remember(drivers) {
+        mutableStateOf(drivers.firstOrNull()?.id ?: "")
+      }
+      val activeUploadDriver = remember(drivers, selectedUploadDriverId) {
+        drivers.firstOrNull { it.id == selectedUploadDriverId } ?: drivers.firstOrNull()
+      }
+
+      fun appendRosterDocument(driver: Driver, label: String, fileName: String) {
+        val item = "$label ($fileName)"
+        val existingItems = driver.documentsUploaded
+          .split(",")
+          .map { it.trim() }
+          .filter { it.isNotBlank() }
+        val updatedDocs = (existingItems + item).distinct().joinToString(", ").take(480)
+        onUpdateDriverDocuments(driver, driver.selfiePhotoUri, updatedDocs)
+      }
+
+      val rosterSelfieGalleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+      ) { uri ->
+        val target = activeUploadDriver
+        if (uri != null && target != null) {
+          val fileName = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "selfie.jpg" } ?: "selfie.jpg"
+          onUpdateDriverDocuments(target, "Selfie Photo Uploaded ($fileName)".take(480), target.documentsUploaded)
+        }
+      }
+
+      val rosterSelfieCameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicturePreview()
+      ) { bitmap ->
+        val target = activeUploadDriver
+        if (bitmap != null && target != null) {
+          onUpdateDriverDocuments(target, "Driver Selfie Captured (${bitmap.width}x${bitmap.height})".take(480), target.documentsUploaded)
+        }
+      }
+
+      val rosterDlDocLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+      ) { uri ->
+        val target = activeUploadDriver
+        if (uri != null && target != null) {
+          val fileName = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "driving_license.pdf" } ?: "driving_license.pdf"
+          appendRosterDocument(target, "DL Document", fileName)
+        }
+      }
+
+      val rosterAadharDocLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+      ) { uri ->
+        val target = activeUploadDriver
+        if (uri != null && target != null) {
+          val fileName = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "aadhar_card.pdf" } ?: "aadhar_card.pdf"
+          appendRosterDocument(target, "Aadhar Card", fileName)
+        }
+      }
+
+      val rosterOtherDocLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+      ) { uri ->
+        val target = activeUploadDriver
+        if (uri != null && target != null) {
+          val fileName = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "driver_doc.pdf" } ?: "driver_doc.pdf"
+          appendRosterDocument(target, "Badge / Verification Doc", fileName)
+        }
+      }
+
       CrmModuleSectionHeader(
         title = "Driver Roster (${drivers.size} Saved)",
         subtitle = "Driver name, phone, address, driving license, Aadhar number, selfie photo, and uploaded documents.",
@@ -1075,6 +1217,282 @@ fun CrmModuleDispatcher(
         onActionClick = onOpenAddDriver,
         onBackToDashboard = onBackToDashboard
       )
+
+      // Dedicated Driver Documents Upload Section directly in Driver Roster
+      Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
+        border = BorderStroke(1.2.dp, SidebarActiveBlue.copy(alpha = 0.35f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(bottom = 14.dp)
+          .testTag("driver_documents_upload_section")
+      ) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            Box(
+              modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(SidebarActiveBlue),
+              contentAlignment = Alignment.Center
+            ) {
+              Icon(Icons.Default.UploadFile, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Driver Documents Upload Section",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 15.5.sp,
+                color = TextPrimaryDark
+              )
+              Text(
+                text = "Upload and manage Driver Selfie, Driving License (DL), Aadhar Card, and Police Verification / Badge documents.",
+                fontSize = 12.sp,
+                color = TextSecondarySlate
+              )
+            }
+          }
+
+          if (activeUploadDriver == null) {
+            Surface(
+              color = Color(0xFFECF3FF),
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                Text(
+                  text = "Add a driver first to upload their Driving License, Aadhar Card, Selfie, and Badge documents.",
+                  fontSize = 12.sp,
+                  color = TextPrimaryDark,
+                  fontWeight = FontWeight.Medium
+                )
+                Button(
+                  onClick = onOpenAddDriver,
+                  colors = ButtonDefaults.buttonColors(containerColor = SidebarActiveBlue),
+                  shape = RoundedCornerShape(10.dp),
+                  modifier = Modifier.testTag("add_driver_for_docs_button")
+                ) {
+                  Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text("Add Driver & Upload Documents", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                }
+              }
+            }
+          } else {
+            Text(
+              text = "Select Driver for Document Upload:",
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Bold,
+              color = TextSecondarySlate
+            )
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              drivers.forEach { drv ->
+                val isSelected = drv.id == activeUploadDriver.id
+                FilterChip(
+                  selected = isSelected,
+                  onClick = { selectedUploadDriverId = drv.id },
+                  label = {
+                    Text(
+                      text = drv.name.ifBlank { "Unnamed Driver" },
+                      fontSize = 12.sp,
+                      fontWeight = FontWeight.Bold
+                    )
+                  },
+                  colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = SidebarActiveBlue,
+                    selectedLabelColor = Color.White,
+                    containerColor = Color(0xFFECF3FF),
+                    labelColor = TextPrimaryDark
+                  )
+                )
+              }
+            }
+
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              Button(
+                onClick = {
+                  rosterSelfieGalleryLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                  )
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = SidebarActiveBlue),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.testTag("roster_upload_selfie_button")
+              ) {
+                Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Selfie Photo", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+              }
+              OutlinedButton(
+                onClick = { rosterSelfieCameraLauncher.launch(null) },
+                border = BorderStroke(1.dp, SidebarActiveBlue),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.testTag("roster_camera_selfie_button")
+              ) {
+                Icon(Icons.Default.CameraAlt, contentDescription = null, tint = SidebarActiveBlue, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Camera Selfie", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SidebarActiveBlue)
+              }
+              OutlinedButton(
+                onClick = { rosterDlDocLauncher.launch(arrayOf("application/pdf", "image/*")) },
+                border = BorderStroke(1.dp, KpiTealIcon),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.testTag("roster_upload_dl_button")
+              ) {
+                Icon(Icons.Default.UploadFile, contentDescription = null, tint = KpiTealIcon, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Upload DL", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = KpiTealIcon)
+              }
+              OutlinedButton(
+                onClick = { rosterAadharDocLauncher.launch(arrayOf("application/pdf", "image/*")) },
+                border = BorderStroke(1.dp, KpiTealIcon),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.testTag("roster_upload_aadhar_button")
+              ) {
+                Icon(Icons.Default.UploadFile, contentDescription = null, tint = KpiTealIcon, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Upload Aadhar", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = KpiTealIcon)
+              }
+              OutlinedButton(
+                onClick = { rosterOtherDocLauncher.launch(arrayOf("application/pdf", "image/*")) },
+                border = BorderStroke(1.dp, KpiPurpleIcon),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.testTag("roster_upload_other_doc_button")
+              ) {
+                Icon(Icons.Default.UploadFile, contentDescription = null, tint = KpiPurpleIcon, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Upload Badge / Other", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = KpiPurpleIcon)
+              }
+            }
+
+            val uploadedDocItems = remember(activeUploadDriver.documentsUploaded) {
+              activeUploadDriver.documentsUploaded
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+            }
+            Surface(
+              color = Color(0xFFF5F8FF),
+              shape = RoundedCornerShape(12.dp),
+              border = BorderStroke(1.dp, CardBorder),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                Text(
+                  text = "Uploaded Documents for ${activeUploadDriver.name.ifBlank { "Driver" }}:",
+                  fontSize = 12.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = TextPrimaryDark
+                )
+                if (activeUploadDriver.selfiePhotoUri.isBlank() && uploadedDocItems.isEmpty()) {
+                  Text(
+                    text = "No documents uploaded yet. Tap any upload button above to attach files.",
+                    fontSize = 11.5.sp,
+                    color = TextSecondarySlate
+                  )
+                } else {
+                  FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                  ) {
+                    if (activeUploadDriver.selfiePhotoUri.isNotBlank()) {
+                      Surface(
+                        color = KpiGreenBg,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, KpiGreenIcon.copy(alpha = 0.35f))
+                      ) {
+                        Row(
+                          verticalAlignment = Alignment.CenterVertically,
+                          modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                          Text(
+                            text = activeUploadDriver.selfiePhotoUri,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = KpiGreenIcon
+                          )
+                          Spacer(modifier = Modifier.width(5.dp))
+                          Text(
+                            text = "×",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = KpiRedIcon,
+                            modifier = Modifier.clickable {
+                              onUpdateDriverDocuments(activeUploadDriver, "", activeUploadDriver.documentsUploaded)
+                            }
+                          )
+                        }
+                      }
+                    }
+                    uploadedDocItems.forEach { docLabel ->
+                      Surface(
+                        color = Color(0xFFECF3FF),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, SidebarActiveBlue.copy(alpha = 0.3f))
+                      ) {
+                        Row(
+                          verticalAlignment = Alignment.CenterVertically,
+                          modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                          Text(
+                            text = docLabel,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = SidebarActiveBlue
+                          )
+                          Spacer(modifier = Modifier.width(5.dp))
+                          Text(
+                            text = "×",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = KpiRedIcon,
+                            modifier = Modifier.clickable {
+                              val remaining = uploadedDocItems.filterNot { it == docLabel }.joinToString(", ")
+                              onUpdateDriverDocuments(activeUploadDriver, activeUploadDriver.selfiePhotoUri, remaining)
+                            }
+                          )
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
       if (drivers.isEmpty()) {
         EmptyModuleCard("No saved drivers yet. Tap 'Add Driver' to add a driver.")
       } else {
@@ -1190,6 +1608,18 @@ fun CrmModuleDispatcher(
                   horizontalArrangement = Arrangement.End,
                   verticalAlignment = Alignment.CenterVertically
                 ) {
+                  OutlinedButton(
+                    onClick = { selectedUploadDriverId = d.id },
+                    border = BorderStroke(1.dp, KpiTealIcon),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.testTag("select_driver_for_upload_${d.id}")
+                  ) {
+                    Icon(Icons.Default.UploadFile, contentDescription = null, tint = KpiTealIcon, modifier = Modifier.size(13.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("Upload Docs", fontSize = 12.sp, color = KpiTealIcon, fontWeight = FontWeight.Bold)
+                  }
+                  Spacer(modifier = Modifier.width(6.dp))
                   OutlinedButton(
                     onClick = { onEditDriver(d) },
                     border = BorderStroke(1.dp, Color(0xFFBFD6F6)),
@@ -1622,56 +2052,65 @@ fun CrmModuleDispatcher(
     }
 
     CrmSection.CUSTOMERS_ACCOUNTS -> {
-      // Combine saved Customer Data with any customers present in Booking History
+      // Combine saved Customer Data with any unlinked bookings using the exact 3-condition matching logic
       val mergedCustomers = remember(customers, bookings) {
         val result = mutableListOf<Customer>()
-        val seenKeys = mutableSetOf<String>()
 
         customers.forEach { c ->
-          val matchingBookings = bookings.filter {
-            it.customerName.equals(c.name, ignoreCase = true) ||
-              (c.phone.isNotBlank() && it.customerPhone == c.phone)
-          }
+          val matchingBookings = bookings.filter { bookingMatchesCustomer(it, c) }
           val resolvedAddress = c.address.ifBlank {
-            matchingBookings.firstOrNull { it.customerAddress.isNotBlank() }?.customerAddress
-              ?: matchingBookings.firstOrNull()?.let { "${it.pickupLocation} → ${it.dropLocation}" }
-              ?: c.companyName
+            matchingBookings.firstOrNull { it.customerAddress.isNotBlank() }?.customerAddress ?: ""
+          }
+          val resolvedPhone = c.phone.ifBlank {
+            matchingBookings.firstOrNull { it.customerPhone.isNotBlank() }?.customerPhone ?: ""
           }
           val resolvedTrips = maxOf(c.totalBookings, matchingBookings.size.toLong())
+          val resolvedBilled = maxOf(
+            c.totalBilled,
+            matchingBookings.filter { !it.tripStatus.equals("Cancelled", ignoreCase = true) }.sumOf { it.totalAmount }
+          )
           result.add(
             c.copy(
               address = resolvedAddress,
-              totalBookings = resolvedTrips
+              phone = resolvedPhone,
+              totalBookings = resolvedTrips,
+              totalBilled = resolvedBilled
             )
           )
-          seenKeys.add(c.name.lowercase().trim())
-          if (c.phone.isNotBlank()) seenKeys.add(c.phone.trim())
         }
 
-        bookings
-          .groupBy { it.customerName.lowercase().trim() }
-          .forEach { (key, customerBookings) ->
-            val first = customerBookings.first()
-            val phoneKey = first.customerPhone.trim()
-            if (key.isNotBlank() && key !in seenKeys && (phoneKey.isBlank() || phoneKey !in seenKeys)) {
-              result.add(
-                Customer(
-                  id = "booking_cust_${first.id}",
-                  name = first.customerName,
-                  address = first.customerAddress.ifBlank { "${first.pickupLocation} → ${first.dropLocation}" },
-                  phone = first.customerPhone,
-                  email = "",
-                  companyName = first.companyName.ifBlank { first.pickupLocation },
-                  gstin = "",
-                  totalBookings = customerBookings.size.toLong(),
-                  totalBilled = customerBookings.sumOf { it.totalAmount },
-                  pendingBalance = customerBookings.filter { it.paymentStatus != "Paid" }.sumOf { it.totalAmount }
-                )
-              )
-              seenKeys.add(key)
-              if (phoneKey.isNotBlank()) seenKeys.add(phoneKey)
-            }
+        bookings.forEach { b ->
+          if (b.customerName.isBlank()) return@forEach
+          val matchedIdx = result.indexOfFirst { existing ->
+            findMatchingCustomer(listOf(existing), b.customerName, b.customerAddress, b.customerPhone) != null
           }
+          if (matchedIdx == -1) {
+            result.add(
+              Customer(
+                id = "booking_cust_${b.id}",
+                name = b.customerName.trim(),
+                address = b.customerAddress.trim(),
+                phone = b.customerPhone.trim(),
+                email = "",
+                companyName = b.companyName.trim(),
+                gstin = "",
+                totalBookings = 1L,
+                totalBilled = if (!b.tripStatus.equals("Cancelled", ignoreCase = true)) b.totalAmount else 0L,
+                pendingBalance = if (!b.tripStatus.equals("Cancelled", ignoreCase = true) && b.paymentStatus != "Paid") b.totalAmount else 0L
+              )
+            )
+          } else if (result[matchedIdx].id.startsWith("booking_cust_")) {
+            val prev = result[matchedIdx]
+            result[matchedIdx] = prev.copy(
+              address = prev.address.ifBlank { b.customerAddress.trim() },
+              phone = prev.phone.ifBlank { b.customerPhone.trim() },
+              companyName = prev.companyName.ifBlank { b.companyName.trim() },
+              totalBookings = prev.totalBookings + 1L,
+              totalBilled = prev.totalBilled + if (!b.tripStatus.equals("Cancelled", ignoreCase = true)) b.totalAmount else 0L,
+              pendingBalance = prev.pendingBalance + if (!b.tripStatus.equals("Cancelled", ignoreCase = true) && b.paymentStatus != "Paid") b.totalAmount else 0L
+            )
+          }
+        }
         result
       }
 
@@ -2454,8 +2893,9 @@ fun CrmModuleDispatcher(
           )
           OutlinedTextField(
             value = nameInput,
-            onValueChange = { nameInput = it },
+            onValueChange = { nameInput = capitalizeFirstAlphabet(it) },
             label = { Text("Travel Agency / Company Name") },
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
             shape = RoundedCornerShape(12.dp),
             colors = fieldColors,
             singleLine = true,
@@ -2463,8 +2903,9 @@ fun CrmModuleDispatcher(
           )
           OutlinedTextField(
             value = gstinInput,
-            onValueChange = { gstinInput = it },
+            onValueChange = { gstinInput = it.uppercase() },
             label = { Text("Company GSTIN") },
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
             shape = RoundedCornerShape(12.dp),
             colors = fieldColors,
             singleLine = true,
@@ -2527,9 +2968,13 @@ fun CrmModuleDispatcher(
         hasActiveAccess = hasSubscriptionAccess,
         gateErrorMessage = subscriptionGateError,
         userLabel = userEmail,
+        companyRegistration = companyRegistration,
+        defaultAgencyName = agencyName,
+        defaultAgencyGstin = agencyGstin,
         onBackToDashboard = onBackToDashboard,
         onRedeemTrialCoupon = onRedeemTrialCoupon,
         onActivatePlan = onActivateSubscriptionPlan,
+        onRegisterCompanyAndPay = onRegisterCompanyAndPay,
         onSignOut = onSignOut
       )
     }

@@ -1,10 +1,16 @@
 package com.example
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -37,6 +43,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,6 +90,7 @@ import com.example.ui.components.AddPaymentDialog
 import com.example.ui.components.AddVehicleDetailsDialog
 import com.example.ui.components.AddVehicleMaintenanceDialog
 import com.example.ui.components.ApkDownloadCenterDialog
+import com.example.ui.components.BookingReminderBannerList
 import com.example.ui.components.CommandCenterHeader
 import com.example.ui.components.CrmDarkSidebar
 import com.example.ui.components.CrmModuleDispatcher
@@ -94,6 +102,8 @@ import com.example.ui.components.KpiDetailsDialog
 import com.example.ui.components.NewBookingDialog
 import com.example.ui.components.TripExpenseEntryDialog
 import com.example.data.MasterAdminSyncClient
+import com.example.notifications.BookingReminderItem
+import com.example.notifications.BookingReminderManager
 import com.example.ui.theme.CanvasBackground
 import com.example.ui.theme.FleetCRMTheme
 import com.example.ui.theme.SidebarNavy
@@ -114,48 +124,40 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun AppNavigation() {
-  var isWindowReady by remember { mutableStateOf(false) }
-  androidx.compose.runtime.LaunchedEffect(Unit) {
-    androidx.compose.runtime.withFrameNanos { }
-    isWindowReady = true
-  }
-
-  if (!isWindowReady) {
-    Box(
-      modifier = Modifier
-        .fillMaxSize()
-        .background(CanvasBackground)
-    )
-    return
-  }
-
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val credentialManager = remember(context) { CredentialManager.create(context) }
 
-  var firebaseUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+  var firebaseUser by remember {
+    mutableStateOf(runCatching { Firebase.auth.currentUser }.getOrNull())
+  }
   var isEmailLoggedIn by remember { mutableStateOf(EmailAuthStore.isLoggedIn(context)) }
   var activeEmail by remember { mutableStateOf(EmailAuthStore.getLastEmail(context)) }
   var autoSignInChecked by remember { mutableStateOf(false) }
 
   DisposableEffect(Unit) {
+    val authInstance = runCatching { Firebase.auth }.getOrNull()
     val listener = FirebaseAuth.AuthStateListener { auth ->
       firebaseUser = auth.currentUser
     }
-    Firebase.auth.addAuthStateListener(listener)
-    onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    runCatching { authInstance?.addAuthStateListener(listener) }
+    onDispose {
+      runCatching { authInstance?.removeAuthStateListener(listener) }
+    }
   }
 
   LaunchedEffect(Unit) {
     if (!autoSignInChecked && firebaseUser == null && !isEmailLoggedIn) {
       autoSignInChecked = true
-      attemptAutoSignIn(
-        context = context,
-        credentialManager = credentialManager,
-        onAuthSuccess = { firebaseUser = Firebase.auth.currentUser },
-        onUnauthenticated = { },
-        scope = scope
-      )
+      runCatching {
+        attemptAutoSignIn(
+          context = context,
+          credentialManager = credentialManager,
+          onAuthSuccess = { firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull() },
+          onUnauthenticated = { },
+          scope = scope
+        )
+      }
     }
   }
 
@@ -170,7 +172,7 @@ fun AppNavigation() {
         userEmail = googleEmail,
         useCloudFirestore = true,
         onSignedOut = {
-          firebaseUser = Firebase.auth.currentUser
+          firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
           isEmailLoggedIn = EmailAuthStore.isLoggedIn(context)
         }
       )
@@ -184,14 +186,14 @@ fun AppNavigation() {
         useCloudFirestore = false,
         onSignedOut = {
           isEmailLoggedIn = false
-          firebaseUser = Firebase.auth.currentUser
+          firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
         }
       )
     }
   } else {
     AuthScreen(
       onAuthSuccess = {
-        firebaseUser = Firebase.auth.currentUser
+        firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
         activeEmail = EmailAuthStore.getLastEmail(context)
         isEmailLoggedIn = EmailAuthStore.isLoggedIn(context)
       }
@@ -251,9 +253,33 @@ fun FleetCrmCommandCenterScreen(
   var subscriptionStatus by remember(currentUserId) {
     mutableStateOf(SubscriptionStore.getStatus(context, currentUserId))
   }
+  var companyRegistration by remember(currentUserId) {
+    mutableStateOf(SubscriptionStore.getCompanyRegistration(context, currentUserId))
+  }
   var subscriptionGateError by remember(currentUserId) { mutableStateOf<String?>(null) }
   val hasSubscriptionAccess = subscriptionStatus?.isActive() == true
   val effectiveSection = if (hasSubscriptionAccess) selectedSection else CrmSection.SUBSCRIPTION
+
+  var reminderRefreshTick by remember { mutableIntStateOf(0) }
+  var dueReminders by remember { mutableStateOf<List<BookingReminderItem>>(emptyList()) }
+  val notificationPermissionLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.RequestPermission()
+  ) { _ ->
+    reminderRefreshTick++
+  }
+
+  LaunchedEffect(Unit) {
+    runCatching { BookingReminderManager.ensureNotificationChannel(context) }
+  }
+
+  LaunchedEffect(bookings, reminderRefreshTick) {
+    while (true) {
+      dueReminders = runCatching {
+        BookingReminderManager.checkDueRemindersInForeground(context)
+      }.getOrDefault(emptyList())
+      delay(30_000L)
+    }
+  }
 
   LaunchedEffect(currentUserId, hasSubscriptionAccess) {
     if (!hasSubscriptionAccess && selectedSection != CrmSection.SUBSCRIPTION) {
@@ -267,6 +293,7 @@ fun FleetCrmCommandCenterScreen(
     userEmail,
     agencyName,
     agencyGstin,
+    companyRegistration,
     subscriptionStatus,
     bookings,
     customers.size,
@@ -276,19 +303,31 @@ fun FleetCrmCommandCenterScreen(
     payments.size
   ) {
     delay(800)
+    val resolvedCompanyName = companyRegistration?.companyName?.ifBlank { agencyName } ?: agencyName
+    val resolvedOwnerName = companyRegistration?.ownerName?.ifBlank {
+      resolvedCompanyName.ifBlank { userEmail.substringBefore("@") }
+    } ?: resolvedCompanyName.ifBlank { userEmail.substringBefore("@") }
+    val resolvedGstin = companyRegistration?.gstin?.ifBlank { agencyGstin } ?: agencyGstin
+    val resolvedAddress = listOfNotNull(
+      companyRegistration?.companyAddress?.takeIf { it.isNotBlank() },
+      companyRegistration?.cityState?.takeIf { it.isNotBlank() }
+    ).joinToString(", ")
+
     MasterAdminSyncClient.syncSnapshot(
       context = context,
-      userEmail = userEmail,
-      ownerName = agencyName.ifBlank { userEmail.substringBefore("@") },
-      companyName = agencyName,
-      agencyGstin = agencyGstin,
+      userEmail = companyRegistration?.businessEmail?.ifBlank { userEmail } ?: userEmail,
+      ownerName = resolvedOwnerName,
+      companyName = resolvedCompanyName,
+      agencyGstin = resolvedGstin,
       subscription = subscriptionStatus,
       bookings = bookings,
       customersCount = customers.size,
       vehiclesCount = vehicles.size,
       driversCount = drivers.size,
       leadsCount = leads.size,
-      paymentsCount = payments.size
+      paymentsCount = payments.size,
+      mobileNumber = companyRegistration?.mobileNumber.orEmpty(),
+      companyAddress = resolvedAddress
     )
   }
 
@@ -489,6 +528,15 @@ fun FleetCrmCommandCenterScreen(
             }
           )
 
+          BookingReminderBannerList(
+            dueReminders = dueReminders,
+            onTurnOffReminder = { bookingId ->
+              BookingReminderManager.turnOffReminderManually(context, bookingId)
+              dueReminders = BookingReminderManager.checkDueRemindersInForeground(context)
+              reminderRefreshTick++
+            }
+          )
+
           if (effectiveSection == CrmSection.DASHBOARD) {
             DashboardOverviewContent(
               bookings = bookings,
@@ -496,6 +544,7 @@ fun FleetCrmCommandCenterScreen(
               vehicles = vehicles,
               customers = customers,
               leads = leads,
+              payments = payments,
               todayDate = viewModel.todayDateString(),
               selectedCategory = selectedInflowCategory,
               columnsPerRow = kpiColumns,
@@ -560,7 +609,12 @@ fun FleetCrmCommandCenterScreen(
               onDeleteLead = { viewModel.deleteLead(it) },
               onUpdateBookingStatus = { b, st -> viewModel.updateBookingStatus(b, st) },
               onToggleBookingPayment = { viewModel.toggleBookingPaymentStatus(it) },
-              onDeleteBooking = { viewModel.deleteBooking(it) },
+              onDeleteBooking = { bookingId ->
+                BookingReminderManager.removeReminderForBooking(context, bookingId)
+                dueReminders = BookingReminderManager.checkDueRemindersInForeground(context)
+                reminderRefreshTick++
+                viewModel.deleteBooking(bookingId)
+              },
               onCycleDriverStatus = { viewModel.cycleDriverStatus(it) },
               onDeleteDriver = { viewModel.deleteDriver(it) },
               onCycleVehicleStatus = { viewModel.cycleVehicleStatus(it) },
@@ -590,6 +644,23 @@ fun FleetCrmCommandCenterScreen(
               onEditDriver = { driver ->
                 editingDriver = driver
                 showAddDriverDialog = true
+              },
+              onUpdateDriverDocuments = { driver, newSelfieUri, newDocumentsUploaded ->
+                viewModel.saveDriverDetails(
+                  existingDriver = driver,
+                  name = driver.name,
+                  phone = driver.phone,
+                  address = driver.address,
+                  licenseNumber = driver.licenseNumber,
+                  aadharNumber = driver.aadharNumber,
+                  selfiePhotoUri = newSelfieUri.take(480),
+                  documentsUploaded = newDocumentsUploaded.take(480),
+                  assignedVehicle = driver.assignedVehicle,
+                  vehicleCategory = driver.vehicleCategory,
+                  status = driver.status,
+                  tripsCompleted = driver.tripsCompleted,
+                  earningsTotal = driver.earningsTotal
+                )
               },
               onEditVehicle = { vehicle ->
                 editingVehicleDetails = vehicle
@@ -630,6 +701,7 @@ fun FleetCrmCommandCenterScreen(
               subscriptionStatus = subscriptionStatus,
               hasSubscriptionAccess = hasSubscriptionAccess,
               subscriptionGateError = subscriptionGateError,
+              companyRegistration = companyRegistration,
               onRedeemTrialCoupon = { rawCode ->
                 val (newStatus, err) = SubscriptionStore.redeemTrialCoupon(context, currentUserId, rawCode)
                 if (newStatus != null) {
@@ -646,6 +718,32 @@ fun FleetCrmCommandCenterScreen(
                   subscriptionGateError = null
                   viewModel.selectSection(CrmSection.DASHBOARD)
                 }
+              },
+              onRegisterCompanyAndPay = { registration, planId ->
+                SubscriptionStore.saveCompanyRegistration(context, currentUserId, registration)
+                companyRegistration = registration
+                viewModel.updateSystemSettings(
+                  agency = registration.companyName,
+                  gstin = registration.gstin.ifBlank { agencyGstin },
+                  gstSlab = defaultGstPercent
+                )
+                val newStatus = SubscriptionStore.activatePlan(context, currentUserId, planId)
+                if (newStatus != null) {
+                  subscriptionStatus = newStatus
+                  subscriptionGateError = null
+                  viewModel.selectSection(CrmSection.DASHBOARD)
+                }
+              },
+              reminderRefreshTick = reminderRefreshTick,
+              onTurnOffBookingReminder = { bookingId ->
+                BookingReminderManager.turnOffReminderManually(context, bookingId)
+                dueReminders = BookingReminderManager.checkDueRemindersInForeground(context)
+                reminderRefreshTick++
+              },
+              onEnableBookingReminder = { bookingId ->
+                BookingReminderManager.enableReminderAgain(context, bookingId)
+                dueReminders = BookingReminderManager.checkDueRemindersInForeground(context)
+                reminderRefreshTick++
               }
             )
           }
@@ -712,9 +810,15 @@ fun FleetCrmCommandCenterScreen(
   }
 
   if (showNewBookingDialog) {
+    val existingPickupTime = remember(editingBooking) {
+      editingBooking?.id?.takeIf { it.isNotBlank() }?.let {
+        BookingReminderManager.getReminderForBooking(context, it)?.pickupTime
+      }.orEmpty()
+    }
     NewBookingDialog(
       defaultDate = viewModel.todayDateString(),
       initialBooking = editingBooking,
+      initialPickupTime = existingPickupTime,
       isInvoiceForm = isInvoiceFormMode,
       availableDrivers = drivers,
       availableVehicles = vehicles,
@@ -726,7 +830,18 @@ fun FleetCrmCommandCenterScreen(
         editingBooking = null
         isInvoiceFormMode = false
       },
-      onConfirm = { name, compName, custAddr, phone, pickup, drop, tripPkg, cat, vehModel, vehNo, driver, drvPhone, tStat, pStat, chan, base, toll, parking, gst, exp, dist, date ->
+      onConfirm = { name, compName, custAddr, phone, pickup, drop, tripPkg, cat, vehModel, vehNo, driver, drvPhone, tStat, pStat, chan, base, toll, parking, gst, exp, dist, date, pickupTime ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+          ) == PackageManager.PERMISSION_GRANTED
+          if (!granted) {
+            runCatching {
+              notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+          }
+        }
         viewModel.saveBookingDetails(
           existingBooking = editingBooking,
           customerName = name,
@@ -750,7 +865,24 @@ fun FleetCrmCommandCenterScreen(
           gstAmount = gst,
           expenseAmount = exp,
           distanceKm = dist,
-          tripDate = date
+          tripDate = date,
+          onSaved = { savedBooking ->
+            BookingReminderManager.scheduleBookingReminder(
+              context = context,
+              bookingId = savedBooking.id,
+              customerName = savedBooking.customerName,
+              customerPhone = savedBooking.customerPhone,
+              pickupLocation = savedBooking.pickupLocation,
+              dropLocation = savedBooking.dropLocation,
+              vehicleModel = savedBooking.vehicleModel,
+              vehicleNumber = savedBooking.vehicleNumber,
+              tripDate = savedBooking.tripDate,
+              pickupTime24h = pickupTime,
+              resetDismissed = true
+            )
+            dueReminders = BookingReminderManager.checkDueRemindersInForeground(context)
+            reminderRefreshTick++
+          }
         )
         editingBooking = null
         isInvoiceFormMode = false

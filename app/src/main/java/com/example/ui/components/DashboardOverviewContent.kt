@@ -112,6 +112,7 @@ fun DashboardOverviewContent(
   vehicles: List<Vehicle>,
   customers: List<Customer>,
   leads: List<com.example.data.Lead> = emptyList(),
+  payments: List<com.example.data.PaymentRecord> = emptyList(),
   todayDate: String,
   selectedCategory: InflowCategory,
   columnsPerRow: Int,
@@ -276,6 +277,16 @@ fun DashboardOverviewContent(
         }
       }
     }
+
+    Spacer(modifier = Modifier.height(6.dp))
+
+    // Daily, Monthly & Yearly Travel Revenue & Performance Report
+    RevenuePerformanceReportSection(
+      bookings = bookings,
+      vehicles = vehicles,
+      payments = payments,
+      todayDate = todayDate
+    )
   }
 }
 

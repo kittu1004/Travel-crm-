@@ -55,18 +55,27 @@ object MasterAdminSyncClient {
     driversCount: Int,
     leadsCount: Int,
     paymentsCount: Int,
+    mobileNumber: String = "",
+    companyAddress: String = "",
   ) = withContext(Dispatchers.IO) {
     val cleanEmail = userEmail.trim().lowercase()
     if (!cleanEmail.contains("@")) return@withContext
 
     try {
+      val resolvedPhone = mobileNumber.trim().ifBlank {
+        bookings.firstOrNull { it.customerPhone.isNotBlank() }?.customerPhone ?: ""
+      }
+      val resolvedAddress = buildList {
+        if (companyAddress.isNotBlank()) add(companyAddress.trim())
+        if (agencyGstin.isNotBlank()) add("GSTIN: ${agencyGstin.trim()}")
+      }.joinToString(" | ")
       val payload = JSONObject().apply {
         put("source", "travel_crm_android")
         put("email", cleanEmail)
         put("owner_name", ownerName.ifBlank { cleanEmail.substringBefore("@") })
         put("company_name", companyName)
-        put("mobile_number", bookings.firstOrNull { it.customerPhone.isNotBlank() }?.customerPhone ?: "")
-        put("address", if (agencyGstin.isNotBlank()) "GSTIN: $agencyGstin" else "")
+        put("mobile_number", resolvedPhone)
+        put("address", resolvedAddress)
 
         if (subscription != null) {
           put(

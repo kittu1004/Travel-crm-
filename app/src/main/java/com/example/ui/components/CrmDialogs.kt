@@ -7,11 +7,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,8 +47,10 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
@@ -67,7 +72,9 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,12 +89,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.notifications.BookingReminderManager
 import com.example.data.Booking
 import com.example.data.CrmSection
 import com.example.data.Customer
@@ -108,6 +117,7 @@ import com.example.ui.theme.KpiOrangeBg
 import com.example.ui.theme.KpiOrangeIcon
 import com.example.ui.theme.KpiPurpleBg
 import com.example.ui.theme.KpiPurpleIcon
+import com.example.ui.theme.KpiRedIcon
 import com.example.ui.theme.KpiTealBg
 import com.example.ui.theme.KpiTealIcon
 import com.example.ui.theme.NewBookingGreen
@@ -119,34 +129,11 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-private val VEHICLE_CATEGORIES = listOf("Sedan", "Compact SUVs", "SUVs", "Tourist Travellers")
-private val TRIP_DETAIL_PACKAGES = listOf(
-  "Only Drop",
-  "Round Trip",
-  "4 Hours Rental",
-  "8 Hours Rental",
-  "10 Hours Rental",
-  "12 Hours Rental",
-  "Day Package"
-)
-private val LEAD_TRIP_TYPES = listOf(
-  "One-Way Cab",
-  "Round Trip",
-  "4 Hours Rental",
-  "8 Hours Rental",
-  "10 Hours Rental",
-  "12 Hours Rental",
-  "Day Package",
-  "Airport Transfer",
-  "Outstation Package"
-)
-private val LEAD_VEHICLE_PREFERENCES = listOf(
-  "AC Sedan (Dzire / Aura / Amaze)",
-  "Compact SUV (Ertiga / Carens / Marazzo)",
-  "SUV Cab (Innova Crysta / Hycross / Fortuner)",
-  "Tourist Traveller (Tempo Traveller 12/17 Seater)",
-  "Hatchback"
-)
+private val VEHICLE_CATEGORIES = CAB_OPTION_SPECS.map { it.category }
+private val CAB_SELECT_LABELS = CAB_OPTION_SPECS.map { it.label }
+private val TRIP_DETAIL_PACKAGES = SHARED_TRIP_DETAIL_PACKAGES
+private val LEAD_TRIP_TYPES = SHARED_LEAD_TRIP_TYPES
+private val LEAD_VEHICLE_PREFERENCES = SHARED_LEAD_VEHICLE_PREFERENCES
 private val LEAD_PRIORITIES = listOf("Medium", "High (Urgent)", "Low")
 private val PAYMENT_STATUSES = listOf("Paid", "Pending")
 private val PAYMENT_CHANNELS = listOf("UPI", "Bank NEFT", "Cash", "Corporate Card")
@@ -179,13 +166,7 @@ private val COMMISSION_STATUSES = listOf(
 private fun normalizeLeadVehiclePref(raw: String?): String {
   if (raw.isNullOrBlank()) return LEAD_VEHICLE_PREFERENCES.first()
   if (raw in LEAD_VEHICLE_PREFERENCES) return raw
-  return when {
-    raw.contains("Compact", ignoreCase = true) -> LEAD_VEHICLE_PREFERENCES[1]
-    raw.contains("Traveller", ignoreCase = true) || raw.contains("Tempo", ignoreCase = true) -> LEAD_VEHICLE_PREFERENCES[3]
-    raw.contains("SUV", ignoreCase = true) -> LEAD_VEHICLE_PREFERENCES[2]
-    raw.contains("Hatch", ignoreCase = true) -> LEAD_VEHICLE_PREFERENCES[4]
-    else -> LEAD_VEHICLE_PREFERENCES[0]
-  }
+  return cabOptionForCategory(raw).label
 }
 
 private fun normalizeLeadStatus(raw: String?): String {
@@ -227,6 +208,9 @@ fun CrmFormModalShell(
   subtitle: String,
   primaryButtonText: String,
   primaryButtonColor: Color = SidebarActiveBlue,
+  showPrimaryButton: Boolean = true,
+  primaryButtonEnabled: Boolean = true,
+  primaryButtonHelperText: String? = null,
   activeSection: CrmSection = CrmSection.BOOKING_HISTORY,
   driverCount: Int = 0,
   onSelectSection: ((CrmSection) -> Unit)? = null,
@@ -397,21 +381,43 @@ fun CrmFormModalShell(
                   .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
               ) {
-                Button(
-                  onClick = onConfirm,
-                  colors = ButtonDefaults.buttonColors(containerColor = primaryButtonColor),
-                  shape = RoundedCornerShape(10.dp),
-                  contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("modal_confirm_submit_button")
-                ) {
-                  Text(
-                    text = primaryButtonText,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.White,
-                    fontSize = 12.sp
-                  )
+                if (!primaryButtonHelperText.isNullOrBlank()) {
+                  Surface(
+                    color = KpiOrangeBg,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, KpiOrangeIcon.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .testTag("modal_primary_button_hint")
+                  ) {
+                    Text(
+                      text = primaryButtonHelperText,
+                      color = KpiOrangeIcon,
+                      fontWeight = FontWeight.Bold,
+                      fontSize = 11.5.sp,
+                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                  }
+                }
+
+                if (showPrimaryButton) {
+                  Button(
+                    onClick = onConfirm,
+                    enabled = primaryButtonEnabled,
+                    colors = ButtonDefaults.buttonColors(containerColor = primaryButtonColor),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .testTag("modal_confirm_submit_button")
+                  ) {
+                    Text(
+                      text = primaryButtonText,
+                      fontWeight = FontWeight.ExtraBold,
+                      color = Color.White,
+                      fontSize = 12.sp
+                    )
+                  }
                 }
 
                 if (onClearFields != null) {
@@ -470,19 +476,27 @@ private fun FormFieldInput(
   icon: ImageVector,
   modifier: Modifier = Modifier,
   isNumeric: Boolean = false,
+  isEmail: Boolean = false,
+  allCaps: Boolean = false,
+  autoCapitalizeFirst: Boolean = true,
   singleLine: Boolean = true,
 ) {
   OutlinedTextField(
     value = value,
     onValueChange = { next ->
-      if (isNumeric) {
-        onValueChange(next.filter { ch -> ch.isDigit() })
-      } else {
-        onValueChange(next)
+      val transformed = when {
+        isNumeric -> next.filter { ch -> ch.isDigit() }
+        allCaps -> next.uppercase()
+        isEmail -> next
+        autoCapitalizeFirst -> capitalizeFirstAlphabet(next)
+        else -> next
       }
+      onValueChange(transformed)
     },
     label = { Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-    placeholder = { Text(placeholder, fontSize = 11.sp, color = TextSecondarySlate.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    placeholder = if (placeholder.isNotEmpty()) {
+      { Text(placeholder, fontSize = 11.sp, color = TextSecondarySlate.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    } else null,
     leadingIcon = {
       Icon(
         imageVector = icon,
@@ -493,7 +507,17 @@ private fun FormFieldInput(
     },
     singleLine = singleLine,
     keyboardOptions = KeyboardOptions(
-      keyboardType = if (isNumeric) KeyboardType.Number else KeyboardType.Text
+      keyboardType = when {
+        isNumeric -> KeyboardType.Number
+        isEmail -> KeyboardType.Email
+        else -> KeyboardType.Text
+      },
+      capitalization = when {
+        isNumeric || isEmail -> KeyboardCapitalization.None
+        allCaps -> KeyboardCapitalization.Characters
+        autoCapitalizeFirst -> KeyboardCapitalization.Sentences
+        else -> KeyboardCapitalization.None
+      }
     ),
     shape = RoundedCornerShape(10.dp),
     colors = OutlinedTextFieldDefaults.colors(
@@ -663,10 +687,100 @@ private fun FormCalendarDateField(
   }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FormPickupTimeField(
+  timeValue24h: String,
+  onTimeChange24h: (String) -> Unit,
+  label: String = "Pickup Time (2h Reminder Alert)",
+  modifier: Modifier = Modifier,
+) {
+  var showTimeDialog by remember { mutableStateOf(false) }
+  val displayText = BookingReminderManager.formatDisplayTime(timeValue24h)
+
+  Box(modifier = modifier) {
+    OutlinedTextField(
+      value = displayText,
+      onValueChange = {},
+      readOnly = true,
+      label = { Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+      leadingIcon = {
+        IconButton(
+          onClick = { showTimeDialog = true },
+          modifier = Modifier.size(24.dp)
+        ) {
+          Icon(
+            imageVector = Icons.Default.Schedule,
+            contentDescription = "Select Pickup Time",
+            tint = SidebarActiveBlue,
+            modifier = Modifier.size(16.dp)
+          )
+        }
+      },
+      trailingIcon = {
+        TextButton(onClick = { showTimeDialog = true }) {
+          Text("Change", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SidebarActiveBlue)
+        }
+      },
+      singleLine = true,
+      shape = RoundedCornerShape(10.dp),
+      colors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = SidebarActiveBlue,
+        unfocusedBorderColor = Color(0xFFCBD9F3),
+        focusedContainerColor = Color.White,
+        unfocusedContainerColor = Color(0xFFF6F9FF)
+      ),
+      modifier = Modifier
+        .fillMaxWidth()
+        .testTag("pickup_time_input_field")
+    )
+  }
+
+  if (showTimeDialog) {
+    val parts = timeValue24h.split(":")
+    val initHour = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 9
+    val initMinute = parts.getOrNull(1)?.filter { it.isDigit() }?.toIntOrNull()?.coerceIn(0, 59) ?: 0
+    val timePickerState = rememberTimePickerState(
+      initialHour = initHour,
+      initialMinute = initMinute,
+      is24Hour = false
+    )
+
+    AlertDialog(
+      onDismissRequest = { showTimeDialog = false },
+      title = { Text("Select Pickup Time", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) },
+      text = {
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+          TimePicker(state = timePickerState)
+        }
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            val formatted24h = String.format(Locale.US, "%02d:%02d", timePickerState.hour, timePickerState.minute)
+            onTimeChange24h(formatted24h)
+            showTimeDialog = false
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = SidebarActiveBlue)
+        ) {
+          Text("Set Time", color = Color.White, fontWeight = FontWeight.Bold)
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showTimeDialog = false }) {
+          Text("Cancel", color = TextSecondarySlate, fontWeight = FontWeight.Bold)
+        }
+      }
+    )
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NewBookingDialog(
   defaultDate: String,
   initialBooking: Booking? = null,
+  initialPickupTime: String = "",
   isInvoiceForm: Boolean = false,
   availableDrivers: List<Driver> = emptyList(),
   availableVehicles: List<Vehicle> = emptyList(),
@@ -697,6 +811,7 @@ fun NewBookingDialog(
     expenseAmount: Long,
     distanceKm: Long,
     tripDate: String,
+    pickupTime: String,
   ) -> Unit,
 ) {
   val isEditMode = initialBooking != null
@@ -709,16 +824,16 @@ fun NewBookingDialog(
   var pickup by remember(initialBooking) { mutableStateOf(initialBooking?.pickupLocation ?: "") }
   var drop by remember(initialBooking) { mutableStateOf(initialBooking?.dropLocation ?: "") }
   var tripPackage by remember(initialBooking) {
-    mutableStateOf(initialBooking?.tripPackage?.ifBlank { "Only Drop" } ?: "Only Drop")
+    mutableStateOf(normalizeTripDetailPackage(initialBooking?.tripPackage))
   }
   var category by remember(initialBooking) {
-    mutableStateOf(normalizeFleetCategory(initialBooking?.vehicleCategory))
+    mutableStateOf(cabOptionForCategory(initialBooking?.vehicleCategory).category)
   }
   var vehicleModel by remember(initialBooking) { mutableStateOf(initialBooking?.vehicleModel ?: "") }
   var vehicleNumber by remember(initialBooking) { mutableStateOf(initialBooking?.vehicleNumber ?: "") }
   var driverName by remember(initialBooking) { mutableStateOf(initialBooking?.driverName ?: "") }
   var driverPhone by remember(initialBooking) { mutableStateOf(initialBooking?.driverPhone ?: "") }
-  val tripStatus = initialBooking?.tripStatus ?: "Active"
+  val tripStatus = if (initialBooking?.tripStatus == "Cancelled") "Cancelled" else "Completed"
   var paymentStatus by remember(initialBooking) { mutableStateOf(initialBooking?.paymentStatus ?: "Paid") }
   var paymentChannel by remember(initialBooking) { mutableStateOf(initialBooking?.paymentChannel ?: "UPI") }
   var baseAmountText by remember(initialBooking) {
@@ -750,35 +865,73 @@ fun NewBookingDialog(
     val raw = initialBooking?.tripDate?.ifBlank { normalizedDefaultDate } ?: normalizedDefaultDate
     mutableStateOf(formatToDdMmYyyy(raw))
   }
+  var pickupTime by remember(initialBooking, initialPickupTime) {
+    mutableStateOf(initialPickupTime.ifBlank { BookingReminderManager.defaultPickupTime24h() })
+  }
 
-  val liveBase = baseAmountText.toLongOrNull() ?: 0L
-  val liveToll = tollChargesText.toLongOrNull() ?: 0L
-  val liveParking = parkingChargesText.toLongOrNull() ?: 0L
+  // Integrated Trip Expenses Form state (Booking History New Booking screen)
+  var fuelExpenseText by remember(initialBooking) {
+    mutableStateOf(
+      if (initialBooking != null && initialBooking.expenseAmount > 0L) initialBooking.expenseAmount.toString() else ""
+    )
+  }
+  var driverBataExpenseText by remember(initialBooking) { mutableStateOf("") }
+  var tollExpenseText by remember(initialBooking) { mutableStateOf("") }
+  var permitParkingExpenseText by remember(initialBooking) { mutableStateOf("") }
+  var otherExpenseText by remember(initialBooking) { mutableStateOf("") }
+  var validationError by remember(initialBooking) { mutableStateOf<String?>(null) }
+
+  val liveBase = (baseAmountText.trim().toLongOrNull() ?: 0L).coerceAtLeast(0L)
+  val liveToll = (tollChargesText.trim().toLongOrNull() ?: 0L).coerceAtLeast(0L)
+  val liveParking = (parkingChargesText.trim().toLongOrNull() ?: 0L).coerceAtLeast(0L)
   val liveGst = if (includeOptionalGst) (liveBase * selectedGstSlab) / 100L else 0L
   val liveTotal = liveBase + liveToll + liveParking + liveGst
+
+  val parsedFuelExpense = fuelExpenseText.trim().toLongOrNull()
+  val isFuelExpenseEntered = fuelExpenseText.trim().isNotEmpty() && parsedFuelExpense != null && parsedFuelExpense >= 0L
+  val liveFuelExpense = (parsedFuelExpense ?: 0L).coerceAtLeast(0L)
+  val liveDriverBataExpense = (driverBataExpenseText.trim().toLongOrNull() ?: 0L).coerceAtLeast(0L)
+  val liveTollExpense = (tollExpenseText.trim().toLongOrNull() ?: 0L).coerceAtLeast(0L)
+  val livePermitParkingExpense = (permitParkingExpenseText.trim().toLongOrNull() ?: 0L).coerceAtLeast(0L)
+  val liveOtherExpense = (otherExpenseText.trim().toLongOrNull() ?: 0L).coerceAtLeast(0L)
+  val liveTotalTripExpenses = liveFuelExpense + liveDriverBataExpense + liveTollExpense + livePermitParkingExpense + liveOtherExpense
+  val liveNetTripProfit = liveTotal - liveTotalTripExpenses - liveGst
+
+  val canShowAndEnableSave = isInvoiceForm || isFuelExpenseEntered
 
   CrmFormModalShell(
     badgeText = when {
       isInvoiceForm && isEditMode -> "EDIT INVOICE DETAILS"
       isInvoiceForm -> "NEW INVOICE GENERATION"
-      isEditMode -> "UPDATE BOOKING DETAILS"
-      else -> "BOOKING ENTRY FORM"
+      isEditMode -> "UPDATE BOOKING & TRIP EXPENSES"
+      else -> "NEW BOOKING • DETAILS + TRIP EXPENSES"
     },
     badgeBg = KpiGreenBg,
     badgeFg = NewBookingGreen,
     title = when {
       isInvoiceForm && isEditMode -> "Edit Invoice Details"
       isInvoiceForm -> "Generate New Invoice"
-      isEditMode -> "Edit Booking Details"
-      else -> "New Booking Form"
+      isEditMode -> "Edit Booking & Trip Expenses"
+      else -> "New Booking (Details & Trip Expenses)"
     },
-    subtitle = if (isInvoiceForm) "Complete all invoice details in one form." else "Complete all booking details in one form.",
+    subtitle = if (isInvoiceForm) {
+      "Complete all invoice details in one form."
+    } else {
+      "Complete both Booking Details and Trip Expenses (Fuel Expenses required to save)."
+    },
     primaryButtonText = when {
       isInvoiceForm -> "Save Invoice & PDF"
       isEditMode -> "Update Booking"
-      else -> "Save Booking & PDF"
+      else -> "Save Booking"
     },
     primaryButtonColor = NewBookingGreen,
+    showPrimaryButton = canShowAndEnableSave,
+    primaryButtonEnabled = canShowAndEnableSave,
+    primaryButtonHelperText = if (!canShowAndEnableSave) {
+      "Enter Fuel Expenses in the Trip Expenses Form below to display and enable the Save Booking button."
+    } else {
+      null
+    },
     activeSection = if (isInvoiceForm) CrmSection.INVOICES_BILLING else CrmSection.BOOKING_HISTORY,
     driverCount = availableDrivers.size,
     onSelectSection = onSelectSection,
@@ -800,20 +953,66 @@ fun NewBookingDialog(
       parkingChargesText = ""
       includeOptionalGst = false
       distanceText = ""
+      fuelExpenseText = ""
+      driverBataExpenseText = ""
+      tollExpenseText = ""
+      permitParkingExpenseText = ""
+      otherExpenseText = ""
+      validationError = null
     },
     onDismiss = onDismiss,
     onConfirm = {
-      val resolvedBase = baseAmountText.toLongOrNull() ?: 0L
-      val resolvedToll = tollChargesText.toLongOrNull() ?: 0L
-      val resolvedParking = parkingChargesText.toLongOrNull() ?: 0L
+      val cleanCustomer = customerName.trim()
+      val cleanPickup = pickup.trim()
+      val cleanDrop = drop.trim()
+      val parsedBase = baseAmountText.trim().toLongOrNull()
+      val parsedToll = if (tollChargesText.isBlank()) 0L else tollChargesText.trim().toLongOrNull()
+      val parsedParking = if (parkingChargesText.isBlank()) 0L else parkingChargesText.trim().toLongOrNull()
+      val parsedBata = if (driverBataExpenseText.isBlank()) 0L else driverBataExpenseText.trim().toLongOrNull()
+      val parsedTollExp = if (tollExpenseText.isBlank()) 0L else tollExpenseText.trim().toLongOrNull()
+      val parsedPermitExp = if (permitParkingExpenseText.isBlank()) 0L else permitParkingExpenseText.trim().toLongOrNull()
+      val parsedOtherExp = if (otherExpenseText.isBlank()) 0L else otherExpenseText.trim().toLongOrNull()
+
+      val errorMsg = when {
+        cleanCustomer.isEmpty() -> "Please enter Customer Name in the Booking Details Form."
+        cleanPickup.isEmpty() -> "Please enter Pickup Location in the Booking Details Form."
+        cleanDrop.isEmpty() -> "Please enter Drop Location in the Booking Details Form."
+        baseAmountText.trim().isNotEmpty() && (parsedBase == null || parsedBase < 0L) -> "Base Fare must be a valid non-negative number."
+        parsedToll == null || parsedToll < 0L -> "Toll charges must be a valid non-negative number."
+        parsedParking == null || parsedParking < 0L -> "Parking charges must be a valid non-negative number."
+        !isInvoiceForm && !isFuelExpenseEntered -> "Please enter Fuel Expenses in the Trip Expenses Form before saving."
+        !isInvoiceForm && (parsedBata == null || parsedBata < 0L || parsedTollExp == null || parsedTollExp < 0L || parsedPermitExp == null || parsedPermitExp < 0L || parsedOtherExp == null || parsedOtherExp < 0L) ->
+          "All Trip Expenses fields must be valid non-negative numbers."
+        else -> null
+      }
+
+      if (errorMsg != null) {
+        validationError = errorMsg
+        return@CrmFormModalShell
+      }
+
+      validationError = null
+      val resolvedBase = (parsedBase ?: 0L).coerceAtLeast(0L)
+      val resolvedToll = parsedToll!!.coerceAtLeast(0L)
+      val resolvedParking = parsedParking!!.coerceAtLeast(0L)
       val resolvedGst = if (includeOptionalGst) (resolvedBase * selectedGstSlab) / 100L else 0L
+      val resolvedExpenseAmount = if (isInvoiceForm) {
+        initialBooking?.expenseAmount ?: 0L
+      } else {
+        (parsedFuelExpense ?: 0L).coerceAtLeast(0L) +
+          parsedBata!!.coerceAtLeast(0L) +
+          parsedTollExp!!.coerceAtLeast(0L) +
+          parsedPermitExp!!.coerceAtLeast(0L) +
+          parsedOtherExp!!.coerceAtLeast(0L)
+      }
+
       onConfirm(
-        customerName.trim(),
+        cleanCustomer,
         companyName.trim(),
         customerAddress.trim(),
         customerPhone.trim(),
-        pickup.trim(),
-        drop.trim(),
+        cleanPickup,
+        cleanDrop,
         tripPackage,
         category,
         vehicleModel.trim(),
@@ -827,14 +1026,58 @@ fun NewBookingDialog(
         resolvedToll,
         resolvedParking,
         resolvedGst,
-        initialBooking?.expenseAmount ?: 0L,
-        distanceText.toLongOrNull() ?: 0L,
-        formatToDdMmYyyy(tripDate.ifBlank { normalizedDefaultDate })
+        resolvedExpenseAmount,
+        (distanceText.trim().toLongOrNull() ?: 0L).coerceAtLeast(0L),
+        formatToDdMmYyyy(tripDate.ifBlank { normalizedDefaultDate }),
+        pickupTime.ifBlank { BookingReminderManager.defaultPickupTime24h() }
       )
       onDismiss()
     }
   ) {
+    if (!validationError.isNullOrBlank()) {
+      Surface(
+        color = Color(0xFFFEE2E2),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, KpiRedIcon.copy(alpha = 0.5f)),
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("booking_form_validation_error")
+      ) {
+        Text(
+          text = validationError.orEmpty(),
+          color = KpiRedIcon,
+          fontSize = 12.sp,
+          fontWeight = FontWeight.Bold,
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+        )
+      }
+    }
+
     UnifiedFormContainer {
+      if (!isInvoiceForm) {
+        Surface(
+          color = Color(0xFFECF3FF),
+          shape = RoundedCornerShape(10.dp),
+          border = BorderStroke(1.dp, SidebarActiveBlue.copy(alpha = 0.25f)),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("booking_details_form_section")
+        ) {
+          Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Text(
+              text = "1. Booking Details Form",
+              fontSize = 13.5.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = SidebarActiveBlue
+            )
+            Text(
+              text = "Enter customer, trip route, cab & vehicle model, driver, and billing details.",
+              fontSize = 11.sp,
+              color = TextSecondarySlate
+            )
+          }
+        }
+      }
       if (availableCustomers.isNotEmpty()) {
         val customerOptions = listOf("Enter New Customer") + availableCustomers.map { "${it.name} (${it.phone})" }
         var selectedCustomerLabel by remember { mutableStateOf("Enter New Customer") }
@@ -892,7 +1135,13 @@ fun NewBookingDialog(
       FormCalendarDateField(
         dateValue = tripDate,
         onDateChange = { tripDate = it },
-        label = "Date (DD-MM-YYYY)",
+        label = "Pickup Date (DD-MM-YYYY)",
+        modifier = Modifier.fillMaxWidth()
+      )
+      FormPickupTimeField(
+        timeValue24h = pickupTime,
+        onTimeChange24h = { pickupTime = it },
+        label = "Pickup Time (2h Before Alert • Every 30m)",
         modifier = Modifier.fillMaxWidth()
       )
       HorizontalDivider(color = CardBorder.copy(alpha = 0.65f), modifier = Modifier.padding(vertical = 2.dp))
@@ -921,11 +1170,18 @@ fun NewBookingDialog(
         isNumeric = true,
         modifier = Modifier.fillMaxWidth()
       )
+      val activeCabSpec = cabOptionForCategory(category)
       FormSelectDropdown(
-        selectedValue = category,
-        options = VEHICLE_CATEGORIES,
-        onValueSelected = { category = it },
-        label = "Fleet Category",
+        selectedValue = activeCabSpec.label,
+        options = CAB_SELECT_LABELS,
+        onValueSelected = { selectedLabel ->
+          val spec = cabOptionForLabel(selectedLabel)
+          category = spec.category
+          if (vehicleModel.isNotBlank() && vehicleModel !in spec.models) {
+            vehicleModel = ""
+          }
+        },
+        label = "Select Cab",
         icon = Icons.Default.DirectionsCar,
         modifier = Modifier.fillMaxWidth(),
         testTagName = "select_fleet_category"
@@ -952,7 +1208,7 @@ fun NewBookingDialog(
             if (matched != null) {
               vehicleModel = matched.modelName
               vehicleNumber = matched.registrationNumber
-              category = normalizeFleetCategory(matched.category)
+              category = cabOptionForCategory(matched.category).category
             }
           },
           label = "Select Saved Fleet Vehicle",
@@ -961,21 +1217,51 @@ fun NewBookingDialog(
         )
       }
 
+      // Quick-pick Vehicle Model chips matching selected cab (no default pre-fill)
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+          text = "Select Vehicle Model (${activeCabSpec.category}):",
+          fontSize = 11.sp,
+          fontWeight = FontWeight.Bold,
+          color = TextSecondarySlate
+        )
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+          activeCabSpec.models.forEach { modelOption ->
+            val isSelected = vehicleModel.equals(modelOption, ignoreCase = true)
+            FilterChip(
+              selected = isSelected,
+              onClick = { vehicleModel = modelOption },
+              label = { Text(modelOption, fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+              colors = FilterChipDefaults.filterChipColors(
+                selectedContainerColor = SidebarActiveBlue,
+                selectedLabelColor = Color.White,
+                containerColor = Color(0xFFF0F6FF),
+                labelColor = TextPrimaryDark
+              )
+            )
+          }
+        }
+      }
+
       FormFieldInput(
         value = vehicleModel,
         onValueChange = { vehicleModel = it },
         label = "Vehicle Model",
-        placeholder = "e.g. Swift Dzire / Innova Crysta",
+        placeholder = "",
         icon = Icons.Default.DirectionsCar,
         modifier = Modifier.fillMaxWidth().testTag("booking_vehicle_model_input")
       )
       FormFieldInput(
         value = vehicleNumber,
-        onValueChange = { vehicleNumber = it.uppercase() },
-        label = "Vehicle Number",
-        placeholder = "e.g. AP39Y8820",
+        onValueChange = { vehicleNumber = it },
+        label = "Vehicle Reg. No.",
+        placeholder = "",
         icon = Icons.Default.DirectionsCar,
-        modifier = Modifier.fillMaxWidth()
+        allCaps = true,
+        modifier = Modifier.fillMaxWidth().testTag("booking_vehicle_reg_no_input")
       )
 
       if (availableDrivers.isNotEmpty()) {
@@ -1139,9 +1425,141 @@ fun NewBookingDialog(
         }
       }
     }
+
+    // Form 2: Integrated Trip Expenses Form (Booking History New Booking screen)
+    if (!isInvoiceForm) {
+      UnifiedFormContainer {
+        Surface(
+          color = KpiOrangeBg,
+          shape = RoundedCornerShape(10.dp),
+          border = BorderStroke(1.dp, KpiOrangeIcon.copy(alpha = 0.35f)),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("trip_expenses_form_section")
+        ) {
+          Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Text(
+              text = "2. Trip Expenses Form",
+              fontSize = 13.5.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = KpiOrangeIcon
+            )
+            Text(
+              text = "Enter Fuel Expenses (required) and optional trip expenses. Both forms save together in one submission.",
+              fontSize = 11.sp,
+              color = TextPrimaryDark
+            )
+          }
+        }
+
+        FormFieldInput(
+          value = fuelExpenseText,
+          onValueChange = {
+            fuelExpenseText = it
+            validationError = null
+          },
+          label = "Fuel Expenses (₹) *",
+          placeholder = "Enter fuel expenses to enable Save Booking",
+          icon = Icons.Default.LocalGasStation,
+          isNumeric = true,
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("booking_fuel_expense_input")
+        )
+
+        FormFieldInput(
+          value = driverBataExpenseText,
+          onValueChange = { driverBataExpenseText = it },
+          label = "Driver Bata / Allowance (₹)",
+          placeholder = "0",
+          icon = Icons.Default.Badge,
+          isNumeric = true,
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("booking_driver_bata_input")
+        )
+
+        FormFieldInput(
+          value = tollExpenseText,
+          onValueChange = { tollExpenseText = it },
+          label = "FASTag / Toll Expense (₹)",
+          placeholder = "0",
+          icon = Icons.Default.Route,
+          isNumeric = true,
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("booking_toll_expense_input")
+        )
+
+        FormFieldInput(
+          value = permitParkingExpenseText,
+          onValueChange = { permitParkingExpenseText = it },
+          label = "Permit & Parking Expense (₹)",
+          placeholder = "0",
+          icon = Icons.Default.LocationOn,
+          isNumeric = true,
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("booking_permit_expense_input")
+        )
+
+        FormFieldInput(
+          value = otherExpenseText,
+          onValueChange = { otherExpenseText = it },
+          label = "Other / Misc Expense (₹)",
+          placeholder = "0",
+          icon = Icons.Default.CurrencyRupee,
+          isNumeric = true,
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("booking_other_expense_input")
+        )
+
+        Surface(
+          color = if (isFuelExpenseEntered) KpiGreenBg else KpiOrangeBg,
+          shape = RoundedCornerShape(10.dp),
+          border = BorderStroke(
+            1.dp,
+            if (isFuelExpenseEntered) KpiGreenIcon.copy(alpha = 0.35f) else KpiOrangeIcon.copy(alpha = 0.35f)
+          ),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Column(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+          ) {
+            Text(
+              text = "Total Trip Expenses: ${formatInr(liveTotalTripExpenses)}",
+              fontSize = 12.5.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = TextPrimaryDark
+            )
+            Text(
+              text = "Estimated Net Profit: ${formatInr(liveNetTripProfit)}",
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Bold,
+              color = if (liveNetTripProfit >= 0L) KpiGreenIcon else KpiRedIcon
+            )
+            Text(
+              text = if (isFuelExpenseEntered) {
+                "Fuel Expenses entered — Save Booking is now ready."
+              } else {
+                "Enter Fuel Expenses above to display and enable the Save Booking button."
+              },
+              fontSize = 11.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = if (isFuelExpenseEntered) KpiGreenIcon else KpiOrangeIcon
+            )
+          }
+        }
+      }
+    }
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddDriverDialog(
   initialDriver: Driver? = null,
@@ -1183,11 +1601,22 @@ fun AddDriverDialog(
     mutableStateOf(if (initialDriver != null && initialDriver.earningsTotal > 0L) initialDriver.earningsTotal.toString() else "0")
   }
 
+  fun appendDriverDocumentItem(label: String, fileName: String) {
+    val item = "$label ($fileName)"
+    val existingItems = documentsUploaded
+      .split(",")
+      .map { it.trim() }
+      .filter { it.isNotBlank() }
+    val updated = (existingItems + item).distinct().joinToString(", ")
+    documentsUploaded = updated.take(480)
+  }
+
   val selfiePhotoPickerLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.PickVisualMedia()
   ) { uri ->
     if (uri != null) {
-      selfiePhotoUri = "Selfie Photo Uploaded (${uri.lastPathSegment ?: "photo.jpg"})"
+      val fileName = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "photo.jpg" } ?: "photo.jpg"
+      selfiePhotoUri = "Selfie Photo Uploaded ($fileName)".take(480)
     }
   }
 
@@ -1195,7 +1624,7 @@ fun AddDriverDialog(
     contract = ActivityResultContracts.TakePicturePreview()
   ) { bitmap ->
     if (bitmap != null) {
-      selfiePhotoUri = "Driver Selfie Captured (${bitmap.width}x${bitmap.height})"
+      selfiePhotoUri = "Driver Selfie Captured (${bitmap.width}x${bitmap.height})".take(480)
     }
   }
 
@@ -1203,8 +1632,8 @@ fun AddDriverDialog(
     contract = ActivityResultContracts.OpenDocument()
   ) { uri ->
     if (uri != null) {
-      val item = "DL Document (${uri.lastPathSegment ?: "license.pdf"})"
-      documentsUploaded = listOf(documentsUploaded, item).filter { it.isNotBlank() }.joinToString(", ")
+      val fileName = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "license.pdf" } ?: "license.pdf"
+      appendDriverDocumentItem("DL Document", fileName)
     }
   }
 
@@ -1212,8 +1641,8 @@ fun AddDriverDialog(
     contract = ActivityResultContracts.OpenDocument()
   ) { uri ->
     if (uri != null) {
-      val item = "Aadhar Document (${uri.lastPathSegment ?: "aadhar.pdf"})"
-      documentsUploaded = listOf(documentsUploaded, item).filter { it.isNotBlank() }.joinToString(", ")
+      val fileName = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "aadhar.pdf" } ?: "aadhar.pdf"
+      appendDriverDocumentItem("Aadhar Card", fileName)
     }
   }
 
@@ -1221,8 +1650,8 @@ fun AddDriverDialog(
     contract = ActivityResultContracts.OpenDocument()
   ) { uri ->
     if (uri != null) {
-      val item = "Driver Document (${uri.lastPathSegment ?: "document.pdf"})"
-      documentsUploaded = listOf(documentsUploaded, item).filter { it.isNotBlank() }.joinToString(", ")
+      val fileName = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "document.pdf" } ?: "document.pdf"
+      appendDriverDocumentItem("Badge / Verification Doc", fileName)
     }
   }
 
@@ -1312,88 +1741,195 @@ fun AddDriverDialog(
         modifier = Modifier.fillMaxWidth().testTag("driver_address_input")
       )
       HorizontalDivider(color = CardBorder.copy(alpha = 0.65f), modifier = Modifier.padding(vertical = 2.dp))
-      Button(
-        onClick = {
-          selfiePhotoPickerLauncher.launch(
-            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+      Surface(
+        color = Color(0xFFF4F8FF),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, SidebarActiveBlue.copy(alpha = 0.25f)),
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("driver_documents_upload_section_dialog")
+      ) {
+        Column(
+          modifier = Modifier.padding(12.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            Icon(
+              Icons.Default.UploadFile,
+              contentDescription = null,
+              tint = SidebarActiveBlue,
+              modifier = Modifier.size(18.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Driver Documents Upload Section",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 13.5.sp,
+                color = TextPrimaryDark
+              )
+              Text(
+                text = "Upload Driver Selfie, Driving License (DL), Aadhar Card, and Police Verification / Badge documents.",
+                fontSize = 11.sp,
+                color = TextSecondarySlate
+              )
+            }
+          }
+
+          Button(
+            onClick = {
+              selfiePhotoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+              )
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = SidebarActiveBlue),
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
+            modifier = Modifier.fillMaxWidth().testTag("upload_driver_selfie_button")
+          ) {
+            Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(15.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Upload Selfie from Gallery", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+          }
+
+          OutlinedButton(
+            onClick = { selfieCameraLauncher.launch(null) },
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, SidebarActiveBlue),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
+            modifier = Modifier.fillMaxWidth().testTag("capture_driver_selfie_button")
+          ) {
+            Icon(Icons.Default.CameraAlt, contentDescription = null, tint = SidebarActiveBlue, modifier = Modifier.size(15.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Capture Camera Selfie", color = SidebarActiveBlue, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+          }
+
+          OutlinedButton(
+            onClick = { licenseDocLauncher.launch(arrayOf("application/pdf", "image/*")) },
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, KpiTealIcon),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
+            modifier = Modifier.fillMaxWidth().testTag("upload_driver_dl_doc_button")
+          ) {
+            Icon(Icons.Default.UploadFile, contentDescription = null, tint = KpiTealIcon, modifier = Modifier.size(15.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Upload Driving License (DL)", color = KpiTealIcon, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+          }
+
+          OutlinedButton(
+            onClick = { aadharDocLauncher.launch(arrayOf("application/pdf", "image/*")) },
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, KpiTealIcon),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
+            modifier = Modifier.fillMaxWidth().testTag("upload_driver_aadhar_doc_button")
+          ) {
+            Icon(Icons.Default.UploadFile, contentDescription = null, tint = KpiTealIcon, modifier = Modifier.size(15.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Upload Aadhar Card Document", color = KpiTealIcon, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+          }
+
+          OutlinedButton(
+            onClick = { otherDocLauncher.launch(arrayOf("application/pdf", "image/*")) },
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, KpiTealIcon),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
+            modifier = Modifier.fillMaxWidth().testTag("upload_driver_other_doc_button")
+          ) {
+            Icon(Icons.Default.UploadFile, contentDescription = null, tint = KpiTealIcon, modifier = Modifier.size(15.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Upload Police Verification / Badge / Other Doc", color = KpiTealIcon, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+          }
+
+          val docItems = remember(documentsUploaded) {
+            documentsUploaded.split(",").map { it.trim() }.filter { it.isNotBlank() }
+          }
+          if (selfiePhotoUri.isNotBlank() || docItems.isNotEmpty()) {
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              if (selfiePhotoUri.isNotBlank()) {
+                Surface(
+                  color = KpiGreenBg,
+                  shape = RoundedCornerShape(8.dp),
+                  border = BorderStroke(1.dp, KpiGreenIcon.copy(alpha = 0.35f))
+                ) {
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                  ) {
+                    Text(
+                      text = selfiePhotoUri,
+                      fontSize = 11.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = KpiGreenIcon
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                      text = "×",
+                      fontSize = 13.sp,
+                      fontWeight = FontWeight.ExtraBold,
+                      color = KpiRedIcon,
+                      modifier = Modifier.clickable { selfiePhotoUri = "" }
+                    )
+                  }
+                }
+              }
+              docItems.forEach { docItem ->
+                Surface(
+                  color = Color(0xFFECF3FF),
+                  shape = RoundedCornerShape(8.dp),
+                  border = BorderStroke(1.dp, SidebarActiveBlue.copy(alpha = 0.3f))
+                ) {
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                  ) {
+                    Text(
+                      text = docItem,
+                      fontSize = 11.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = SidebarActiveBlue
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                      text = "×",
+                      fontSize = 13.sp,
+                      fontWeight = FontWeight.ExtraBold,
+                      color = KpiRedIcon,
+                      modifier = Modifier.clickable {
+                        documentsUploaded = docItems.filterNot { it == docItem }.joinToString(", ")
+                      }
+                    )
+                  }
+                }
+              }
+            }
+          }
+
+          FormFieldInput(
+            value = selfiePhotoUri,
+            onValueChange = { selfiePhotoUri = it.take(480) },
+            label = "Selfie Status",
+            placeholder = "Selfie status",
+            icon = Icons.Default.CameraAlt,
+            modifier = Modifier.fillMaxWidth()
           )
-        },
-        colors = ButtonDefaults.buttonColors(containerColor = SidebarActiveBlue),
-        shape = RoundedCornerShape(10.dp),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
-        modifier = Modifier.fillMaxWidth().testTag("upload_driver_selfie_button")
-      ) {
-        Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(15.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text("Upload Selfie from Gallery", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+
+          FormFieldInput(
+            value = documentsUploaded,
+            onValueChange = { documentsUploaded = it.take(480) },
+            label = "Uploaded Driver Documents Summary",
+            placeholder = "Uploaded DL, Aadhar, or Badge files appear here",
+            icon = Icons.Default.UploadFile,
+            singleLine = false,
+            modifier = Modifier.fillMaxWidth()
+          )
+        }
       }
-
-      OutlinedButton(
-        onClick = { selfieCameraLauncher.launch(null) },
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, SidebarActiveBlue),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
-        modifier = Modifier.fillMaxWidth().testTag("capture_driver_selfie_button")
-      ) {
-        Icon(Icons.Default.CameraAlt, contentDescription = null, tint = SidebarActiveBlue, modifier = Modifier.size(15.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text("Capture Camera Selfie", color = SidebarActiveBlue, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
-      }
-
-      OutlinedButton(
-        onClick = { licenseDocLauncher.launch(arrayOf("application/pdf", "image/*")) },
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, KpiTealIcon),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
-        modifier = Modifier.fillMaxWidth().testTag("upload_driver_dl_doc_button")
-      ) {
-        Icon(Icons.Default.UploadFile, contentDescription = null, tint = KpiTealIcon, modifier = Modifier.size(15.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text("Upload Driving License (DL)", color = KpiTealIcon, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
-      }
-
-      OutlinedButton(
-        onClick = { aadharDocLauncher.launch(arrayOf("application/pdf", "image/*")) },
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, KpiTealIcon),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
-        modifier = Modifier.fillMaxWidth().testTag("upload_driver_aadhar_doc_button")
-      ) {
-        Icon(Icons.Default.UploadFile, contentDescription = null, tint = KpiTealIcon, modifier = Modifier.size(15.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text("Upload Aadhar Document", color = KpiTealIcon, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
-      }
-
-      OutlinedButton(
-        onClick = { otherDocLauncher.launch(arrayOf("application/pdf", "image/*")) },
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, KpiTealIcon),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
-        modifier = Modifier.fillMaxWidth().testTag("upload_driver_other_doc_button")
-      ) {
-        Icon(Icons.Default.UploadFile, contentDescription = null, tint = KpiTealIcon, modifier = Modifier.size(15.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text("Upload Badge / Other Document", color = KpiTealIcon, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
-      }
-
-      FormFieldInput(
-        value = selfiePhotoUri,
-        onValueChange = { selfiePhotoUri = it },
-        label = "Selfie Status",
-        placeholder = "Selfie status",
-        icon = Icons.Default.CameraAlt,
-        modifier = Modifier.fillMaxWidth()
-      )
-
-      FormFieldInput(
-        value = documentsUploaded,
-        onValueChange = { documentsUploaded = it },
-        label = "Uploaded Driver Documents Summary",
-        placeholder = "Uploaded DL, Aadhar, or Badge files appear here",
-        icon = Icons.Default.UploadFile,
-        singleLine = false,
-        modifier = Modifier.fillMaxWidth()
-      )
       HorizontalDivider(color = CardBorder.copy(alpha = 0.65f), modifier = Modifier.padding(vertical = 2.dp))
       if (availableVehicles.isNotEmpty()) {
         val vehicleOptions = listOf("Custom Vehicle Entry") + availableVehicles.map { "${it.modelName} (${it.registrationNumber})" }
@@ -1419,15 +1955,15 @@ fun AddDriverDialog(
         value = vehicle,
         onValueChange = { vehicle = it },
         label = "Assigned Vehicle",
-        placeholder = "Enter vehicle make & plate",
+        placeholder = "",
         icon = Icons.Default.DirectionsCar,
         modifier = Modifier.fillMaxWidth()
       )
       FormSelectDropdown(
-        selectedValue = category,
-        options = VEHICLE_CATEGORIES,
-        onValueSelected = { category = it },
-        label = "Fleet Category",
+        selectedValue = cabOptionForCategory(category).label,
+        options = CAB_SELECT_LABELS,
+        onValueSelected = { category = cabOptionForLabel(it).category },
+        label = "Select Cab",
         icon = Icons.Default.DirectionsCar,
         modifier = Modifier.fillMaxWidth()
       )
@@ -1464,6 +2000,7 @@ fun AddDriverDialog(
 /**
  * FORM 1: Vehicle Details & Vehicle Documents (Stacked Up and Down).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddVehicleDetailsDialog(
   initialVehicle: Vehicle? = null,
@@ -1565,39 +2102,66 @@ fun AddVehicleDetailsDialog(
     }
   ) {
     UnifiedFormContainer {
+      val vehicleCabSpec = cabOptionForCategory(category)
+      FormSelectDropdown(
+        selectedValue = vehicleCabSpec.label,
+        options = CAB_SELECT_LABELS,
+        onValueSelected = { selectedLabel ->
+          val spec = cabOptionForLabel(selectedLabel)
+          category = spec.category
+          if (model.isNotBlank() && model !in spec.models) {
+            model = ""
+          }
+        },
+        label = "Select Cab",
+        icon = Icons.Default.DirectionsCar,
+        modifier = Modifier.fillMaxWidth(),
+        testTagName = "vehicle_select_fleet_category"
+      )
+      FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+      ) {
+        vehicleCabSpec.models.forEach { modelOption ->
+          val isSelected = model.equals(modelOption, ignoreCase = true)
+          FilterChip(
+            selected = isSelected,
+            onClick = { model = modelOption },
+            label = { Text(modelOption, fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+            colors = FilterChipDefaults.filterChipColors(
+              selectedContainerColor = SidebarActiveBlue,
+              selectedLabelColor = Color.White,
+              containerColor = Color(0xFFF0F6FF),
+              labelColor = TextPrimaryDark
+            )
+          )
+        }
+      }
       FormFieldInput(
         value = model,
         onValueChange = { model = it },
-        label = "Vehicle Make & Model",
-        placeholder = "e.g. Swift Dzire / Innova Crysta",
+        label = "Vehicle Model",
+        placeholder = "",
         icon = Icons.Default.DirectionsCar,
         modifier = Modifier.fillMaxWidth()
       )
       FormFieldInput(
         value = regNo,
-        onValueChange = { regNo = it.uppercase() },
-        label = "Registration Plate",
-        placeholder = "e.g. AP39Y8820",
+        onValueChange = { regNo = it },
+        label = "Vehicle Reg. No.",
+        placeholder = "",
         icon = Icons.Default.Badge,
+        allCaps = true,
         modifier = Modifier.fillMaxWidth()
       )
       FormFieldInput(
         value = manufacturingYear,
         onValueChange = { manufacturingYear = it },
         label = "Manufacturing Year",
-        placeholder = "e.g. 2024",
+        placeholder = "YYYY",
         icon = Icons.Default.CalendarMonth,
         isNumeric = true,
         modifier = Modifier.fillMaxWidth()
-      )
-      FormSelectDropdown(
-        selectedValue = category,
-        options = VEHICLE_CATEGORIES,
-        onValueSelected = { category = it },
-        label = "Fleet Category",
-        icon = Icons.Default.DirectionsCar,
-        modifier = Modifier.fillMaxWidth(),
-        testTagName = "vehicle_select_fleet_category"
       )
       HorizontalDivider(color = CardBorder.copy(alpha = 0.65f), modifier = Modifier.padding(vertical = 2.dp))
       FormFieldInput(
@@ -1679,7 +2243,7 @@ fun AddVehicleMaintenanceDialog(
   ) -> Unit,
 ) {
   var selectedVehicle by remember(initialVehicle) {
-    mutableStateOf(initialVehicle ?: availableVehicles.firstOrNull())
+    mutableStateOf(initialVehicle)
   }
 
   var model by remember(selectedVehicle) { mutableStateOf(selectedVehicle?.modelName ?: "") }
@@ -1774,16 +2338,14 @@ fun AddVehicleMaintenanceDialog(
   ) {
     UnifiedFormContainer {
       if (initialVehicle == null && availableVehicles.isNotEmpty()) {
-        val vehicleOptions = availableVehicles.map { "${it.modelName} (${it.registrationNumber})" }
-        val currentLabel = selectedVehicle?.let { "${it.modelName} (${it.registrationNumber})" } ?: vehicleOptions.first()
+        val vehicleOptions = listOf("Select Saved Vehicle") + availableVehicles.map { "${it.modelName} (${it.registrationNumber})" }
+        val currentLabel = selectedVehicle?.let { "${it.modelName} (${it.registrationNumber})" } ?: "Select Saved Vehicle"
         FormSelectDropdown(
           selectedValue = currentLabel,
           options = vehicleOptions,
           onValueSelected = { label ->
             val match = availableVehicles.firstOrNull { "${it.modelName} (${it.registrationNumber})" == label }
-            if (match != null) {
-              selectedVehicle = match
-            }
+            selectedVehicle = match
           },
           label = "Select Saved Vehicle for Maintenance",
           icon = Icons.Default.DirectionsCar,
@@ -1794,17 +2356,18 @@ fun AddVehicleMaintenanceDialog(
       FormFieldInput(
         value = model,
         onValueChange = { model = it },
-        label = "Vehicle Make & Model",
-        placeholder = "Enter vehicle make and model",
+        label = "Vehicle Model",
+        placeholder = "",
         icon = Icons.Default.DirectionsCar,
         modifier = Modifier.fillMaxWidth()
       )
       FormFieldInput(
         value = regNo,
-        onValueChange = { regNo = it.uppercase() },
-        label = "Registration Plate",
-        placeholder = "Enter registration number",
+        onValueChange = { regNo = it },
+        label = "Vehicle Reg. No.",
+        placeholder = "",
         icon = Icons.Default.Badge,
+        allCaps = true,
         modifier = Modifier.fillMaxWidth()
       )
       HorizontalDivider(color = CardBorder.copy(alpha = 0.65f), modifier = Modifier.padding(vertical = 2.dp))
@@ -1932,7 +2495,7 @@ fun AddLeadDialog(
     mutableStateOf(initialLead?.travelDateTime?.ifBlank { defaultTravelDateTime } ?: defaultTravelDateTime)
   }
   var tripType by remember(initialLead) {
-    mutableStateOf(initialLead?.tripType?.ifBlank { "One-Way Cab" } ?: "One-Way Cab")
+    mutableStateOf(normalizeLeadTripType(initialLead?.tripType))
   }
   var vehiclePref by remember(initialLead) {
     mutableStateOf(normalizeLeadVehiclePref(initialLead?.preferredCategory))
@@ -2071,8 +2634,10 @@ fun AddLeadDialog(
         value = clientEmail,
         onValueChange = { clientEmail = it },
         label = "Email Address (Optional)",
-        placeholder = "e.g. ramesh@example.com",
+        placeholder = "Enter email address",
         icon = Icons.Default.Email,
+        isEmail = true,
+        autoCapitalizeFirst = false,
         modifier = Modifier.fillMaxWidth().testTag("lead_email_input")
       )
 

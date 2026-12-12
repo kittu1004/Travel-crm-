@@ -30,6 +30,19 @@ data class SubscriptionStatus(
   }
 }
 
+data class CompanyRegistration(
+  val companyName: String,
+  val ownerName: String,
+  val businessEmail: String,
+  val mobileNumber: String,
+  val gstin: String,
+  val companyAddress: String,
+  val cityState: String,
+  val paymentMethod: String,
+  val selectedPlanId: String,
+  val registeredAtMillis: Long,
+)
+
 object SubscriptionStore {
   private const val PREFS_NAME = "fleet_crm_subscriptions"
   const val TRIAL_COUPON_CODE = "Demo1day"
@@ -168,6 +181,44 @@ object SubscriptionStore {
       .putString(key(userId, "coupon_code"), status.couponCode)
       .putLong(key(userId, "activated_at"), status.activatedAtMillis)
       .putLong(key(userId, "expires_at"), status.expiresAtMillis)
+      .apply()
+  }
+
+  fun getCompanyRegistration(context: Context, userId: String): CompanyRegistration? {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    val companyName = prefs.getString(key(userId, "company_name"), null)?.trim()
+    if (companyName.isNullOrBlank()) return null
+    return CompanyRegistration(
+      companyName = companyName,
+      ownerName = prefs.getString(key(userId, "owner_name"), "")?.trim().orEmpty(),
+      businessEmail = prefs.getString(key(userId, "business_email"), "")?.trim().orEmpty(),
+      mobileNumber = prefs.getString(key(userId, "mobile_number"), "")?.trim().orEmpty(),
+      gstin = prefs.getString(key(userId, "gstin"), "")?.trim().orEmpty(),
+      companyAddress = prefs.getString(key(userId, "company_address"), "")?.trim().orEmpty(),
+      cityState = prefs.getString(key(userId, "city_state"), "")?.trim().orEmpty(),
+      paymentMethod = prefs.getString(key(userId, "payment_method"), "UPI")?.trim().orEmpty().ifBlank { "UPI" },
+      selectedPlanId = prefs.getString(key(userId, "selected_plan_id"), "MONTHLY_99")?.trim().orEmpty().ifBlank { "MONTHLY_99" },
+      registeredAtMillis = prefs.getLong(key(userId, "company_registered_at"), 0L)
+    )
+  }
+
+  fun saveCompanyRegistration(
+    context: Context,
+    userId: String,
+    registration: CompanyRegistration,
+  ) {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    prefs.edit()
+      .putString(key(userId, "company_name"), registration.companyName.trim())
+      .putString(key(userId, "owner_name"), registration.ownerName.trim())
+      .putString(key(userId, "business_email"), registration.businessEmail.trim())
+      .putString(key(userId, "mobile_number"), registration.mobileNumber.trim())
+      .putString(key(userId, "gstin"), registration.gstin.trim().uppercase(Locale.ROOT))
+      .putString(key(userId, "company_address"), registration.companyAddress.trim())
+      .putString(key(userId, "city_state"), registration.cityState.trim())
+      .putString(key(userId, "payment_method"), registration.paymentMethod.trim())
+      .putString(key(userId, "selected_plan_id"), registration.selectedPlanId.trim())
+      .putLong(key(userId, "company_registered_at"), registration.registeredAtMillis)
       .apply()
   }
 

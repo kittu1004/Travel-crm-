@@ -13,6 +13,8 @@ import com.example.data.Lead
 import com.example.data.PaymentRecord
 import com.example.data.UiState
 import com.example.data.Vehicle
+import com.example.data.bookingMatchesCustomer
+import com.example.data.findMatchingCustomer
 import com.google.firebase.firestore.FirebaseFirestoreException
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -232,6 +234,7 @@ class CrmViewModel(
     expenseAmount: Long,
     distanceKm: Long,
     tripDate: String,
+    onSaved: ((Booking) -> Unit)? = null,
   ) {
     val safeBase = baseAmount.coerceAtLeast(0L)
     val safeToll = tollCharges.coerceAtLeast(0L)
@@ -240,9 +243,11 @@ class CrmViewModel(
     val totalAmount = safeBase + safeToll + safeParking + safeGst
     val resolvedCustomer = customerName.trim()
 
+    val resolvedTripStatus = if (tripStatus.equals("Cancelled", ignoreCase = true)) "Cancelled" else "Completed"
+
     viewModelScope.launch {
       _isActionBusy.value = true
-      val bookingPayload = (existingBooking ?: Booking()).copy(
+      val rawBookingPayload = (existingBooking ?: Booking()).copy(
         customerName = resolvedCustomer,
         companyName = companyName.trim(),
         customerAddress = customerAddress.trim(),
@@ -255,7 +260,7 @@ class CrmViewModel(
         vehicleNumber = vehicleNumber.trim(),
         driverName = driverName.trim(),
         driverPhone = driverPhone.trim(),
-        tripStatus = tripStatus.ifBlank { "Active" },
+        tripStatus = resolvedTripStatus,
         paymentStatus = paymentStatus.ifBlank { "Paid" },
         paymentChannel = paymentChannel.trim().ifBlank { "UPI" },
         baseAmount = safeBase,
@@ -268,66 +273,116 @@ class CrmViewModel(
         tripDate = tripDate.trim().ifBlank { todayDateString() },
       )
 
-      val result = if (existingBooking != null && existingBooking.id.isNotBlank() && existingBooking.createdAt != null) {
-        repository.updateBooking(bookingPayload)
+      val isEdit = existingBooking != null && existingBooking.id.isNotBlank() && existingBooking.createdAt != null
+      // Before saving the booking, resolve & link existing customer (Conditions 1, 2, 3) or create a new one
+      val bookingPayload = resolveAndSyncCustomerBeforeBooking(
+        bookingPayload = rawBookingPayload,
+        isNewBooking = !isEdit
+      )
+
+      val savedBookingId = if (isEdit) {
+        repository.updateBooking(bookingPayload).map { existingBooking!!.id }
       } else {
         repository.addBooking(bookingPayload)
       }
       _isActionBusy.value = false
-      result.fold(
-        onSuccess = {
-          // Automatically sync customer details (name, address, mobile number, total trips) to Customer Data
-          if (resolvedCustomer.isNotBlank()) {
-            val currentCustomers = (customersState.value as? UiState.Success<List<Customer>>)?.data ?: emptyList()
-            val currentBookings = (bookingsState.value as? UiState.Success<List<Booking>>)?.data ?: emptyList()
-            val resolvedPhone = bookingPayload.customerPhone
-            val resolvedAddress = bookingPayload.customerAddress.ifBlank {
-              if (bookingPayload.pickupLocation.isNotBlank() || bookingPayload.dropLocation.isNotBlank()) {
-                "${bookingPayload.pickupLocation} → ${bookingPayload.dropLocation}"
-              } else {
-                bookingPayload.companyName
-              }
-            }
-            val existingCust = currentCustomers.firstOrNull {
-              it.name.equals(resolvedCustomer, ignoreCase = true) ||
-                (resolvedPhone.isNotBlank() && it.phone == resolvedPhone)
-            }
-            val matchingTripCount = (currentBookings.count {
-              it.customerName.equals(resolvedCustomer, ignoreCase = true) ||
-                (resolvedPhone.isNotBlank() && it.customerPhone == resolvedPhone)
-            } + if (existingBooking == null) 1 else 0).toLong().coerceAtLeast(1L)
-
-            if (existingCust != null && existingCust.id.isNotBlank() && existingCust.createdAt != null) {
-              repository.updateCustomer(
-                existingCust.copy(
-                  name = resolvedCustomer,
-                  address = bookingPayload.customerAddress.ifBlank { existingCust.address.ifBlank { resolvedAddress } },
-                  phone = resolvedPhone.ifBlank { existingCust.phone },
-                  companyName = bookingPayload.companyName.ifBlank { existingCust.companyName },
-                  totalBookings = matchingTripCount.coerceAtLeast(existingCust.totalBookings)
-                )
-              )
-            } else if (existingCust == null) {
-              repository.addCustomer(
-                Customer(
-                  name = resolvedCustomer,
-                  address = resolvedAddress,
-                  phone = resolvedPhone,
-                  email = "",
-                  companyName = bookingPayload.companyName,
-                  gstin = "",
-                  totalBookings = matchingTripCount,
-                  totalBilled = totalAmount,
-                  pendingBalance = if (bookingPayload.paymentStatus == "Pending") totalAmount else 0L
-                )
-              )
-            }
-          }
-
-          _latestInvoiceBooking.value = bookingPayload
+      savedBookingId.fold(
+        onSuccess = { resolvedId ->
+          val finalBooking = bookingPayload.copy(id = resolvedId)
+          _latestInvoiceBooking.value = finalBooking
+          onSaved?.invoke(finalBooking)
         },
         onFailure = { }
       )
+    }
+  }
+
+  /**
+   * Checks whether an existing customer matches the booking before saving using exact 3-condition matching:
+   * 1. Customer Name + Address + Phone Number match -> link to existing customer
+   * 2. Customer Name + Address match -> link to existing customer
+   * 3. Customer Name + Phone Number match -> link to existing customer
+   * If none match, creates a new customer record and returns the booking linked to it.
+   */
+  private suspend fun resolveAndSyncCustomerBeforeBooking(
+    bookingPayload: Booking,
+    isNewBooking: Boolean,
+  ): Booking {
+    val resolvedName = bookingPayload.customerName.trim()
+    if (resolvedName.isBlank()) return bookingPayload
+
+    val currentCustomers = (customersState.value as? UiState.Success<List<Customer>>)?.data ?: emptyList()
+    val currentBookings = (bookingsState.value as? UiState.Success<List<Booking>>)?.data ?: emptyList()
+    val resolvedAddress = bookingPayload.customerAddress.trim()
+    val resolvedPhone = bookingPayload.customerPhone.trim()
+
+    val existingCust = findMatchingCustomer(
+      customers = currentCustomers,
+      customerName = resolvedName,
+      customerAddress = resolvedAddress,
+      customerPhone = resolvedPhone
+    )
+
+    if (existingCust != null) {
+      val mergedAddress = existingCust.address.ifBlank { resolvedAddress }
+      val mergedPhone = existingCust.phone.ifBlank { resolvedPhone }
+      val mergedCompany = existingCust.companyName.ifBlank { bookingPayload.companyName.trim() }
+
+      val linkedBooking = bookingPayload.copy(
+        customerName = existingCust.name.ifBlank { resolvedName },
+        customerAddress = resolvedAddress.ifBlank { existingCust.address },
+        customerPhone = resolvedPhone.ifBlank { existingCust.phone },
+        companyName = bookingPayload.companyName.trim().ifBlank { existingCust.companyName }
+      )
+
+      val updatedCustomerRef = existingCust.copy(
+        address = mergedAddress,
+        phone = mergedPhone,
+        companyName = mergedCompany
+      )
+
+      val otherBookings = currentBookings.filter { b ->
+        (linkedBooking.id.isBlank() || b.id != linkedBooking.id) &&
+          bookingMatchesCustomer(b, updatedCustomerRef)
+      }
+      val allLinkedBookings = otherBookings + linkedBooking
+      val computedTrips = maxOf(
+        allLinkedBookings.size.toLong(),
+        existingCust.totalBookings + if (isNewBooking) 1L else 0L
+      ).coerceAtLeast(1L)
+      val computedBilled = allLinkedBookings
+        .filter { !it.tripStatus.equals("Cancelled", ignoreCase = true) }
+        .sumOf { it.totalAmount }
+        .coerceAtLeast(0L)
+      val computedPending = allLinkedBookings
+        .filter { !it.tripStatus.equals("Cancelled", ignoreCase = true) && it.paymentStatus != "Paid" }
+        .sumOf { it.totalAmount }
+        .coerceAtLeast(0L)
+
+      if (existingCust.id.isNotBlank() && existingCust.createdAt != null) {
+        repository.updateCustomer(
+          updatedCustomerRef.copy(
+            totalBookings = computedTrips,
+            totalBilled = maxOf(computedBilled, existingCust.totalBilled),
+            pendingBalance = computedPending
+          )
+        )
+      }
+      return linkedBooking
+    } else {
+      val newCustomer = Customer(
+        name = resolvedName,
+        address = resolvedAddress,
+        phone = resolvedPhone,
+        email = "",
+        companyName = bookingPayload.companyName.trim(),
+        gstin = "",
+        totalBookings = 1L,
+        totalBilled = bookingPayload.totalAmount.coerceAtLeast(0L),
+        pendingBalance = if (bookingPayload.paymentStatus == "Pending") bookingPayload.totalAmount.coerceAtLeast(0L) else 0L
+      )
+      repository.addCustomer(newCustomer)
+      return bookingPayload
     }
   }
 
@@ -697,20 +752,22 @@ class CrmViewModel(
       }
       val mappedTripPackage = when {
         lead.tripType.equals("One-Way Cab", ignoreCase = true) -> "Only Drop"
+        lead.tripType.contains("12", ignoreCase = true) && lead.tripType.contains("Hour", ignoreCase = true) -> "Local Package"
         lead.tripType.isBlank() -> "Only Drop"
         else -> lead.tripType
       }
-      val convertedBooking = Booking(
-        customerName = lead.clientName,
-        customerAddress = lead.customerAddress,
-        customerPhone = lead.clientPhone,
+      val rawConvertedBooking = Booking(
+        customerName = lead.clientName.trim(),
+        companyName = lead.referrerOrganization.trim(),
+        customerAddress = lead.customerAddress.trim(),
+        customerPhone = lead.clientPhone.trim(),
         pickupLocation = resolvedPickup,
         dropLocation = resolvedDrop,
         tripPackage = mappedTripPackage,
         vehicleCategory = mappedFleetCategory,
         vehicleNumber = "",
         driverName = "",
-        tripStatus = "Active",
+        tripStatus = "Completed",
         paymentStatus = "Pending",
         paymentChannel = "UPI",
         baseAmount = base,
@@ -722,8 +779,12 @@ class CrmViewModel(
         distanceKm = 0L,
         tripDate = todayDateString(),
       )
-      repository.addBooking(convertedBooking).onSuccess {
-        _latestInvoiceBooking.value = convertedBooking
+      val convertedBooking = resolveAndSyncCustomerBeforeBooking(
+        bookingPayload = rawConvertedBooking,
+        isNewBooking = true
+      )
+      repository.addBooking(convertedBooking).onSuccess { resolvedId ->
+        _latestInvoiceBooking.value = convertedBooking.copy(id = resolvedId)
       }
     }
   }
@@ -749,18 +810,30 @@ class CrmViewModel(
     val resolvedName = name.trim()
     val resolvedCompany = companyName.trim()
     viewModelScope.launch {
-      val payload = (existingCustomer ?: Customer()).copy(
+      val currentCustomers = (customersState.value as? UiState.Success<List<Customer>>)?.data ?: emptyList()
+      val matchedExisting = if (existingCustomer == null) {
+        findMatchingCustomer(
+          customers = currentCustomers,
+          customerName = resolvedName,
+          customerAddress = address.trim(),
+          customerPhone = phone.trim()
+        )
+      } else {
+        null
+      }
+      val baseCustomer = existingCustomer ?: matchedExisting
+      val payload = (baseCustomer ?: Customer()).copy(
         name = resolvedName,
-        address = address.trim(),
-        phone = phone.trim(),
-        email = email.trim(),
-        companyName = resolvedCompany,
-        gstin = gstin.trim(),
-        totalBookings = totalBookings.coerceAtLeast(0L),
-        totalBilled = totalBilled.coerceAtLeast(0L),
+        address = address.trim().ifBlank { baseCustomer?.address ?: "" },
+        phone = phone.trim().ifBlank { baseCustomer?.phone ?: "" },
+        email = email.trim().ifBlank { baseCustomer?.email ?: "" },
+        companyName = resolvedCompany.ifBlank { baseCustomer?.companyName ?: "" },
+        gstin = gstin.trim().ifBlank { baseCustomer?.gstin ?: "" },
+        totalBookings = totalBookings.coerceAtLeast(baseCustomer?.totalBookings ?: 0L),
+        totalBilled = totalBilled.coerceAtLeast(baseCustomer?.totalBilled ?: 0L),
         pendingBalance = pendingBalance.coerceAtLeast(0L),
       )
-      if (existingCustomer != null && existingCustomer.id.isNotBlank() && existingCustomer.createdAt != null) {
+      if (baseCustomer != null && baseCustomer.id.isNotBlank() && baseCustomer.createdAt != null) {
         repository.updateCustomer(payload)
       } else {
         repository.addCustomer(payload)
