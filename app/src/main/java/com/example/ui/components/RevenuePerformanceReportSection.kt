@@ -66,19 +66,47 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val ReportNavy = Color(0xFF1B367C)
-private val ReportBlue = Color(0xFF2563EB)
-private val ReportBlueDark = Color(0xFF1D4ED8)
-private val ReportOrange = Color(0xFFEA580C)
-private val ReportOrangeBright = Color(0xFFF97316)
-private val ReportSky = Color(0xFF60A5FA)
-private val ReportPeach = Color(0xFFFDBA74)
-private val ReportAmber = Color(0xFFF59E0B)
-private val ReportCardBg = Color(0xFFF4F7FC)
-private val ReportCardBorder = Color(0xFFCBD5E1)
-private val ReportProfitBg = Color(0xFFFFF7ED)
-private val ReportProfitBorder = Color(0xFFE8A45C)
+private val ReportInk = Color(0xFF0F172A)
+private val ReportCharcoal = Color(0xFF1E293B)
 private val ReportSlate = Color(0xFF475569)
+private val ReportBorder = Color(0xFFDCE5EC)
+private val ReportTrackBg = Color(0xFFE5EDF2)
+
+// Section 1: Daily (Mint / Teal)
+private val DailyAccent = Color(0xFF349890)
+private val DailyPillBg = Color(0xFFE3F4F1)
+private val DailyCardBg = Color(0xFFF2F8F8)
+private val DailyCardBorder = Color(0xFFDFECEB)
+private val DailyProfitBg = Color(0xFFEEF6F6)
+private val DailyBarLight = Color(0xFF76BDB7)
+private val DailyBarPeak = Color(0xFF389891)
+
+// Section 2: Monthly (Steel / Ice Blue)
+private val MonthlyAccent = Color(0xFF4480B8)
+private val MonthlyPillBg = Color(0xFFE4EFFA)
+private val MonthlyCardBg = Color(0xFFF2F6FB)
+private val MonthlyCardBorder = Color(0xFFDFEAF5)
+private val MonthlyProfitBg = Color(0xFFEEF4FA)
+private val MonthlyBarBase = Color(0xFFA9C7E8)
+private val MonthlyBarPeak = Color(0xFF67BFA6)
+private val MonthlyBarLatest = Color(0xFF6D9FD4)
+private val MonthlyLineNavy = Color(0xFF285685)
+
+// Section 3: Yearly (Mint / Emerald + Coral Expense Icon)
+private val YearlyAccent = Color(0xFF1D9A6C)
+private val YearlyPillBg = Color(0xFFE2F5EC)
+private val YearlyCardBg = Color(0xFFF1F8F5)
+private val YearlyCardBorder = Color(0xFFDDF0E7)
+private val YearlyProfitBg = Color(0xFFEEF7F3)
+private val YearlyExpenseCoral = Color(0xFFDF6B52)
+
+// Cool-blue / mint chart slices
+private val ChartNavy = Color(0xFF28527A)
+private val ChartSteel = Color(0xFF4981B2)
+private val ChartSky = Color(0xFF83B1D3)
+private val ChartMint = Color(0xFFA2CEBE)
+private val ChartCoolGray = Color(0xFFB3C3CE)
+private val ChartPaleBlue = Color(0xFFBBD2E4)
 
 private data class ParsedDate(val day: Int, val month: Int, val year: Int, val dayOfWeekMon0: Int)
 
@@ -215,17 +243,17 @@ private fun buildExpenseSlices(
 
   return if (includeMarketingLabel) {
     listOf(
-      ExpenseSlice("Fuel", fuelAmt, pct(fuelAmt), ReportOrangeBright),
-      ExpenseSlice("Driver Wages", driverAmt, pct(driverAmt), ReportBlue),
-      ExpenseSlice("Fleet & Maint", thirdAmt, pct(thirdAmt), ReportSky),
-      ExpenseSlice("Tolls/Office", fourthAmt, pct(fourthAmt), ReportAmber)
+      ExpenseSlice("Fuel", fuelAmt, pct(fuelAmt), ChartNavy),
+      ExpenseSlice("Driver Wages", driverAmt, pct(driverAmt), ChartSteel),
+      ExpenseSlice("Fleet & Maint", thirdAmt, pct(thirdAmt), ChartSky),
+      ExpenseSlice("Tolls/Permits", fourthAmt, pct(fourthAmt), ChartMint)
     )
   } else {
     listOf(
-      ExpenseSlice("Fuel", fuelAmt, pct(fuelAmt), ReportOrangeBright),
-      ExpenseSlice("Driver Wages", driverAmt, pct(driverAmt), ReportBlue),
-      ExpenseSlice("Tolls & Permits", thirdAmt, pct(thirdAmt), ReportSky),
-      ExpenseSlice("Misc", fourthAmt, pct(fourthAmt), ReportPeach)
+      ExpenseSlice("Fuel", fuelAmt, pct(fuelAmt), ChartNavy),
+      ExpenseSlice("Driver Wages", driverAmt, pct(driverAmt), ChartSteel),
+      ExpenseSlice("Tolls & Permits", thirdAmt, pct(thirdAmt), ChartSky),
+      ExpenseSlice("Misc", fourthAmt, pct(fourthAmt), ChartCoolGray)
     )
   }
 }
@@ -358,10 +386,10 @@ private fun computeRevenuePerformanceReport(
   val segTotal = (outstationRev + airportRev + localRev + corporateRev).coerceAtLeast(0L)
   fun segPct(v: Long): Int = if (segTotal > 0L) ((v * 100.0) / segTotal).roundToInt() else 0
   val yearlySegments = listOf(
-    SegmentMetric("Intercity\nOutstation", outstationRev, segPct(outstationRev), ReportBlue),
-    SegmentMetric("Airport\nTransfers", airportRev, segPct(airportRev), ReportOrangeBright),
-    SegmentMetric("Local\nRentals", localRev, segPct(localRev), ReportSky),
-    SegmentMetric("Corporate/\nTours", corporateRev, segPct(corporateRev), ReportPeach)
+    SegmentMetric("Intercity\nOutstation", outstationRev, segPct(outstationRev), ChartNavy),
+    SegmentMetric("Airport\nTransfers", airportRev, segPct(airportRev), ChartSteel),
+    SegmentMetric("Local\nRentals", localRev, segPct(localRev), ChartSky),
+    SegmentMetric("Corporate/\nTours", corporateRev, segPct(corporateRev), ChartPaleBlue)
   )
 
   // Quarterly / YoY growth trend points (Q1..Q4 + Current YTD)
@@ -442,11 +470,11 @@ fun RevenuePerformanceReportSection(
       modifier = Modifier.fillMaxWidth(),
       verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-      // Top Infographic Report Header
+      // Top Infographic Report Header (Crisp Light Theme matching reference image)
       Surface(
         color = Color.White,
         shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, ReportCardBorder),
+        border = BorderStroke(1.dp, ReportBorder),
         shadowElevation = 2.dp,
         modifier = Modifier.fillMaxWidth()
       ) {
@@ -460,7 +488,7 @@ fun RevenuePerformanceReportSection(
           Column(modifier = Modifier.weight(1f)) {
             Text(
               text = "DAILY, MONTHLY & YEARLY TRAVEL\nREVENUE & PERFORMANCE REPORT",
-              color = ReportNavy,
+              color = ReportInk,
               fontSize = if (isWide) 18.sp else 15.sp,
               lineHeight = if (isWide) 22.sp else 19.sp,
               fontWeight = FontWeight.ExtraBold
@@ -477,31 +505,31 @@ fun RevenuePerformanceReportSection(
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
               modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFFEFF6FF))
-                .border(1.dp, Color(0xFFBFDBFE), RoundedCornerShape(10.dp)),
+                .size(42.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(Color(0xFFEEF5FC))
+                .border(1.dp, Color(0xFFD6E6F5), RoundedCornerShape(11.dp)),
               contentAlignment = Alignment.Center
             ) {
               Icon(
                 imageVector = Icons.Default.DirectionsBus,
                 contentDescription = "Fleet operations",
-                tint = ReportNavy,
+                tint = ChartNavy,
                 modifier = Modifier.size(22.dp)
               )
             }
             Box(
               modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFFFFF7ED))
-                .border(1.dp, Color(0xFFFED7AA), RoundedCornerShape(10.dp)),
+                .size(42.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(Color(0xFFE7F7F0))
+                .border(1.dp, Color(0xFFBBE7D4), RoundedCornerShape(11.dp)),
               contentAlignment = Alignment.Center
             ) {
               Icon(
                 imageVector = Icons.Default.TrendingUp,
                 contentDescription = "Revenue growth",
-                tint = ReportOrange,
+                tint = YearlyAccent,
                 modifier = Modifier.size(22.dp)
               )
             }
@@ -509,12 +537,12 @@ fun RevenuePerformanceReportSection(
         }
       }
 
-      // 1) DAILY BOOKINGS, REVENUE & EXPENSES
+      // 1) DAILY BOOKINGS, REVENUE & EXPENSES (Mint-Teal Band)
       ReportBandCard(
         bannerTitle = "1) DAILY BOOKINGS, REVENUE & EXPENSES",
         bannerIcon = Icons.Default.CalendarMonth,
-        primaryColor = ReportBlue,
-        accentColor = ReportOrangeBright,
+        pillBgColor = DailyPillBg,
+        accentColor = DailyAccent,
         testTag = "daily_performance_band"
       ) {
         ResponsiveMetricTripleRow(
@@ -522,17 +550,21 @@ fun RevenuePerformanceReportSection(
           first = {
             ReportMetricMiniCard(
               icon = Icons.Default.DirectionsBus,
-              iconTint = ReportBlue,
+              iconTint = DailyAccent,
+              cardBg = DailyCardBg,
+              cardBorder = DailyCardBorder,
               label = "Daily Bookings",
               value = "${report.daily.bookingsCount} Trips",
-              subtitle = "Local: ${report.dailyLocalCount} • Outstation: ${report.dailyOutstationCount}",
+              subtitle = "Growth: ${formatSignedPercent(report.daily.growthPercent)} • Local: ${report.dailyLocalCount}, Outstation: ${report.dailyOutstationCount}",
               modifier = it
             )
           },
           second = {
             ReportMetricMiniCard(
               icon = Icons.Default.CurrencyRupee,
-              iconTint = ReportBlue,
+              iconTint = DailyAccent,
+              cardBg = DailyCardBg,
+              cardBorder = DailyCardBorder,
               label = "Daily Revenue",
               value = formatCompactInr(report.daily.revenue),
               subtitle = "Gross fare earnings",
@@ -542,7 +574,9 @@ fun RevenuePerformanceReportSection(
           third = {
             ReportMetricMiniCard(
               icon = Icons.Default.ReceiptLong,
-              iconTint = ReportOrange,
+              iconTint = DailyAccent,
+              cardBg = DailyCardBg,
+              cardBorder = DailyCardBorder,
               label = "Daily Expenses",
               value = formatCompactInr(report.daily.expenses),
               subtitle = "Fuel, driver allowance, tolls",
@@ -560,6 +594,8 @@ fun RevenuePerformanceReportSection(
               title = "Daily Net Profit:",
               amount = formatCompactInr(report.daily.netProfit),
               marginText = "(${String.format(Locale.US, "%.1f", report.daily.marginPercent)}% Margin)",
+              cardBg = DailyProfitBg,
+              cardBorder = DailyCardBorder,
               modifier = it
             )
           },
@@ -578,12 +614,12 @@ fun RevenuePerformanceReportSection(
         )
       }
 
-      // 2) MONTHLY BOOKINGS, REVENUE & EXPENSES
+      // 2) MONTHLY BOOKINGS, REVENUE & EXPENSES (Ice-Blue Band)
       ReportBandCard(
         bannerTitle = "2) MONTHLY BOOKINGS, REVENUE & EXPENSES",
         bannerIcon = Icons.Default.CalendarMonth,
-        primaryColor = ReportOrange,
-        accentColor = ReportBlue,
+        pillBgColor = MonthlyPillBg,
+        accentColor = MonthlyAccent,
         testTag = "monthly_performance_band"
       ) {
         ResponsiveMetricTripleRow(
@@ -591,27 +627,33 @@ fun RevenuePerformanceReportSection(
           first = {
             ReportMetricMiniCard(
               icon = Icons.Default.Route,
-              iconTint = ReportOrange,
+              iconTint = MonthlyAccent,
+              cardBg = MonthlyCardBg,
+              cardBorder = MonthlyCardBorder,
               label = "Monthly Bookings",
               value = "${report.monthly.bookingsCount} Trips",
-              subtitle = "${formatSignedPercent(report.monthly.growthPercent)} MoM • Avg ${report.monthlyAvgPerDay}/day",
+              subtitle = "${formatSignedPercent(report.monthly.growthPercent)} MoM • Avg ${report.monthlyAvgPerDay} / day",
               modifier = it
             )
           },
           second = {
             ReportMetricMiniCard(
               icon = Icons.Default.ShowChart,
-              iconTint = ReportBlue,
+              iconTint = MonthlyAccent,
+              cardBg = MonthlyCardBg,
+              cardBorder = MonthlyCardBorder,
               label = "Monthly Revenue",
               value = formatCompactInr(report.monthly.revenue),
-              subtitle = "Current month gross",
+              subtitle = "Avg. monthly gross",
               modifier = it
             )
           },
           third = {
             ReportMetricMiniCard(
               icon = Icons.Default.AccountBalanceWallet,
-              iconTint = ReportOrange,
+              iconTint = MonthlyAccent,
+              cardBg = MonthlyCardBg,
+              cardBorder = MonthlyCardBorder,
               label = "Monthly Expenses",
               value = formatCompactInr(report.monthly.expenses),
               subtitle = "Fleet maintenance, salaries, office",
@@ -629,6 +671,8 @@ fun RevenuePerformanceReportSection(
               title = "Monthly Net Profit:",
               amount = formatCompactInr(report.monthly.netProfit),
               marginText = "(${String.format(Locale.US, "%.1f", report.monthly.marginPercent)}% Margin)",
+              cardBg = MonthlyProfitBg,
+              cardBorder = MonthlyCardBorder,
               modifier = it
             )
           },
@@ -647,12 +691,12 @@ fun RevenuePerformanceReportSection(
         )
       }
 
-      // 3) YEARLY BOOKINGS, REVENUE & EXPENSES + SUMMARY TABLE
+      // 3) YEARLY BOOKINGS, REVENUE & EXPENSES + SUMMARY TABLE (Mint-Emerald Band)
       ReportBandCard(
         bannerTitle = "3) YEARLY BOOKINGS, REVENUE & EXPENSES",
         bannerIcon = Icons.Default.TrendingUp,
-        primaryColor = ReportBlueDark,
-        accentColor = ReportOrangeBright,
+        pillBgColor = YearlyPillBg,
+        accentColor = YearlyAccent,
         testTag = "yearly_performance_band"
       ) {
         ResponsiveMetricTripleRow(
@@ -660,7 +704,9 @@ fun RevenuePerformanceReportSection(
           first = {
             ReportMetricMiniCard(
               icon = Icons.Default.Verified,
-              iconTint = ReportBlueDark,
+              iconTint = YearlyAccent,
+              cardBg = YearlyCardBg,
+              cardBorder = YearlyCardBorder,
               label = "Yearly Bookings",
               value = "${report.yearly.bookingsCount} Trips",
               subtitle = "${formatSignedPercent(report.yearly.growthPercent)} YoY • Outstation & Local",
@@ -670,7 +716,9 @@ fun RevenuePerformanceReportSection(
           second = {
             ReportMetricMiniCard(
               icon = Icons.Default.EmojiEvents,
-              iconTint = ReportOrange,
+              iconTint = YearlyAccent,
+              cardBg = YearlyCardBg,
+              cardBorder = YearlyCardBorder,
               label = "Yearly Revenue",
               value = formatCompactInr(report.yearly.revenue),
               subtitle = "Total gross travel earnings",
@@ -680,7 +728,9 @@ fun RevenuePerformanceReportSection(
           third = {
             ReportMetricMiniCard(
               icon = Icons.Default.AccountBalanceWallet,
-              iconTint = ReportOrange,
+              iconTint = YearlyExpenseCoral,
+              cardBg = YearlyCardBg,
+              cardBorder = YearlyCardBorder,
               label = "Yearly Expenses",
               value = formatCompactInr(report.yearly.expenses),
               subtitle = "Total operating expenses",
@@ -698,6 +748,8 @@ fun RevenuePerformanceReportSection(
               title = "Yearly Net Profit:",
               amount = formatCompactInr(report.yearly.netProfit),
               marginText = "(${String.format(Locale.US, "%.1f", report.yearly.marginPercent)}% Net Margin)",
+              cardBg = YearlyProfitBg,
+              cardBorder = YearlyCardBorder,
               modifier = it
             )
           },
@@ -733,54 +785,60 @@ private fun formatSignedPercent(value: Double): String {
 private fun ReportBandCard(
   bannerTitle: String,
   bannerIcon: ImageVector,
-  primaryColor: Color,
+  pillBgColor: Color,
   accentColor: Color,
   testTag: String,
   content: @Composable () -> Unit,
 ) {
   Card(
-    shape = RoundedCornerShape(18.dp),
+    shape = RoundedCornerShape(16.dp),
     colors = CardDefaults.cardColors(containerColor = Color.White),
-    border = BorderStroke(1.dp, ReportCardBorder),
-    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+    border = BorderStroke(1.dp, ReportBorder),
+    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
     modifier = Modifier
       .fillMaxWidth()
       .testTag(testTag)
   ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-      // Top thin accent bar + bold banner header pill
-      Box(
+      // Soft tinted header pill + horizontal accent bar matching the uploaded design
+      Row(
         modifier = Modifier
           .fillMaxWidth()
-          .background(primaryColor)
+          .background(pillBgColor.copy(alpha = 0.45f)),
+        verticalAlignment = Alignment.CenterVertically
       ) {
+        Surface(
+          color = pillBgColor,
+          shape = RoundedCornerShape(bottomEnd = 14.dp)
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            Icon(
+              imageVector = bannerIcon,
+              contentDescription = null,
+              tint = accentColor,
+              modifier = Modifier.size(17.dp)
+            )
+            Text(
+              text = bannerTitle,
+              color = ReportInk,
+              fontSize = 13.sp,
+              fontWeight = FontWeight.ExtraBold,
+              letterSpacing = 0.2.sp
+            )
+          }
+        }
         Box(
           modifier = Modifier
-            .fillMaxWidth()
-            .height(4.dp)
+            .weight(1f)
+            .padding(end = 12.dp)
+            .height(3.5.dp)
+            .clip(RoundedCornerShape(999.dp))
             .background(accentColor)
         )
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-          Icon(
-            imageVector = bannerIcon,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(18.dp)
-          )
-          Text(
-            text = bannerTitle,
-            color = Color.White,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 0.3.sp
-          )
-        }
       }
 
       Column(
@@ -853,15 +911,17 @@ private fun ResponsiveAnalyticsTripleRow(
 private fun ReportMetricMiniCard(
   icon: ImageVector,
   iconTint: Color,
+  cardBg: Color,
+  cardBorder: Color,
   label: String,
   value: String,
   subtitle: String,
   modifier: Modifier = Modifier,
 ) {
   Surface(
-    color = ReportCardBg,
+    color = cardBg,
     shape = RoundedCornerShape(12.dp),
-    border = BorderStroke(1.dp, ReportCardBorder),
+    border = BorderStroke(1.dp, cardBorder),
     modifier = modifier
   ) {
     Row(
@@ -896,7 +956,7 @@ private fun ReportMetricMiniCard(
         )
         Text(
           text = value,
-          color = Color(0xFF0F172A),
+          color = ReportInk,
           fontSize = 18.sp,
           fontWeight = FontWeight.ExtraBold,
           maxLines = 1,
@@ -920,12 +980,14 @@ private fun NetProfitHighlightCard(
   title: String,
   amount: String,
   marginText: String,
+  cardBg: Color,
+  cardBorder: Color,
   modifier: Modifier = Modifier,
 ) {
   Surface(
-    color = ReportProfitBg,
+    color = cardBg,
     shape = RoundedCornerShape(12.dp),
-    border = BorderStroke(1.5.dp, ReportProfitBorder),
+    border = BorderStroke(1.dp, cardBorder),
     modifier = modifier
   ) {
     Column(
@@ -937,7 +999,7 @@ private fun NetProfitHighlightCard(
     ) {
       Text(
         text = title,
-        color = Color(0xFF1E293B),
+        color = ReportCharcoal,
         fontSize = 12.5.sp,
         fontWeight = FontWeight.Bold,
         textAlign = TextAlign.Center
@@ -945,7 +1007,7 @@ private fun NetProfitHighlightCard(
       Spacer(modifier = Modifier.height(6.dp))
       Text(
         text = amount,
-        color = Color(0xFF0F172A),
+        color = ReportInk,
         fontSize = 24.sp,
         fontWeight = FontWeight.ExtraBold,
         textAlign = TextAlign.Center,
@@ -973,13 +1035,13 @@ private fun DailyRevenueTrendChartCard(
   Surface(
     color = Color.White,
     shape = RoundedCornerShape(12.dp),
-    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+    border = BorderStroke(1.dp, ReportBorder),
     modifier = modifier
   ) {
     Column(modifier = Modifier.padding(12.dp)) {
       Text(
         text = "Daily Revenue Trend (Mon - Sun)",
-        color = Color(0xFF0F172A),
+        color = ReportInk,
         fontSize = 12.sp,
         fontWeight = FontWeight.ExtraBold
       )
@@ -993,7 +1055,7 @@ private fun DailyRevenueTrendChartCard(
       ) {
         data.forEachIndexed { idx, (day, amount) ->
           val frac = if (amount > 0L) (amount.toFloat() / maxVal.toFloat()).coerceIn(0.16f, 1f) else 0.08f
-          val barColor = if (idx == 4 || idx == 5) ReportOrangeBright else ReportBlue
+          val barColor = if (idx == 4 || idx == 5) DailyBarPeak else DailyBarLight
           Column(
             modifier = Modifier.weight(1f),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1001,7 +1063,7 @@ private fun DailyRevenueTrendChartCard(
           ) {
             Text(
               text = if (amount > 0L) formatBarInr(amount) else "0",
-              color = Color(0xFF1E293B),
+              color = ReportCharcoal,
               fontSize = 8.5.sp,
               fontWeight = FontWeight.Bold,
               maxLines = 1
@@ -1012,7 +1074,7 @@ private fun DailyRevenueTrendChartCard(
                 .fillMaxWidth(0.76f)
                 .height((56f * frac).dp)
                 .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                .background(if (amount > 0L) barColor else Color(0xFFE2E8F0))
+                .background(if (amount > 0L) barColor else ReportTrackBg)
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -1036,7 +1098,7 @@ private fun DailyExpenseBarsCard(
   Surface(
     color = Color.White,
     shape = RoundedCornerShape(12.dp),
-    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+    border = BorderStroke(1.dp, ReportBorder),
     modifier = modifier
   ) {
     Column(
@@ -1045,7 +1107,7 @@ private fun DailyExpenseBarsCard(
     ) {
       Text(
         text = "Daily Expenses:",
-        color = Color(0xFF0F172A),
+        color = ReportInk,
         fontSize = 12.sp,
         fontWeight = FontWeight.ExtraBold
       )
@@ -1069,7 +1131,7 @@ private fun DailyExpenseBarsCard(
               .weight(1f)
               .height(10.dp)
               .clip(RoundedCornerShape(999.dp))
-              .background(Color(0xFFE2E8F0))
+              .background(ReportTrackBg)
           ) {
             val fillFrac = (slice.percent / 100f).coerceIn(0f, 1f)
             if (fillFrac > 0f) {
@@ -1084,7 +1146,7 @@ private fun DailyExpenseBarsCard(
           }
           Text(
             text = "${slice.percent}%",
-            color = Color(0xFF0F172A),
+            color = ReportInk,
             fontSize = 10.5.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.width(32.dp),
@@ -1102,12 +1164,13 @@ private fun MonthlyRevenueTrendChartCard(
   modifier: Modifier = Modifier,
 ) {
   val maxVal = (data.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L)
-  val peak = data.maxByOrNull { it.second }
+  val peakIdx = data.indices.maxByOrNull { data[it].second } ?: -1
+  val peak = if (peakIdx in data.indices) data[peakIdx] else null
 
   Surface(
     color = Color.White,
     shape = RoundedCornerShape(12.dp),
-    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+    border = BorderStroke(1.dp, ReportBorder),
     modifier = modifier
   ) {
     Column(modifier = Modifier.padding(12.dp)) {
@@ -1118,14 +1181,14 @@ private fun MonthlyRevenueTrendChartCard(
       ) {
         Text(
           text = "Monthly Revenue & Booking Trend",
-          color = Color(0xFF0F172A),
+          color = ReportInk,
           fontSize = 12.sp,
           fontWeight = FontWeight.ExtraBold
         )
         if (peak != null && peak.second > 0L) {
           Text(
             text = "Peak: ${formatBarInr(peak.second)}",
-            color = ReportOrange,
+            color = MonthlyLineNavy,
             fontSize = 10.sp,
             fontWeight = FontWeight.ExtraBold
           )
@@ -1149,8 +1212,14 @@ private fun MonthlyRevenueTrendChartCard(
           val bh = chartH * frac
           val left = idx * slotW + (slotW - barW) / 2f
           val top = size.height - bh
+          val barFill = when {
+            amount <= 0L -> ReportTrackBg
+            idx == peakIdx -> MonthlyBarPeak
+            idx == data.lastIndex -> MonthlyBarLatest
+            else -> MonthlyBarBase
+          }
           drawRoundRect(
-            color = if (amount > 0L) ReportBlue else Color(0xFFE2E8F0),
+            color = barFill,
             topLeft = Offset(left, top),
             size = Size(barW, bh),
             cornerRadius = CornerRadius(4f, 4f)
@@ -1167,11 +1236,11 @@ private fun MonthlyRevenueTrendChartCard(
           }
           drawPath(
             path = linePath,
-            color = ReportOrangeBright,
-            style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+            color = MonthlyLineNavy,
+            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
           )
           points.forEach { pt ->
-            drawCircle(color = ReportOrange, radius = 3.dp.toPx(), center = pt)
+            drawCircle(color = MonthlyLineNavy, radius = 2.8.dp.toPx(), center = pt)
           }
         }
       }
@@ -1201,13 +1270,13 @@ private fun MonthlyExpensePieCard(
   Surface(
     color = Color.White,
     shape = RoundedCornerShape(12.dp),
-    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+    border = BorderStroke(1.dp, ReportBorder),
     modifier = modifier
   ) {
     Column(modifier = Modifier.padding(12.dp)) {
       Text(
         text = "Monthly Expense Share",
-        color = Color(0xFF0F172A),
+        color = ReportInk,
         fontSize = 12.sp,
         fontWeight = FontWeight.ExtraBold
       )
@@ -1219,7 +1288,7 @@ private fun MonthlyExpensePieCard(
       ) {
         Canvas(modifier = Modifier.size(76.dp)) {
           if (totalAmt <= 0L) {
-            drawCircle(color = Color(0xFFE2E8F0))
+            drawCircle(color = ReportTrackBg)
           } else {
             var startAngle = -90f
             slices.forEach { slice ->
@@ -1230,6 +1299,13 @@ private fun MonthlyExpensePieCard(
                   startAngle = startAngle,
                   sweepAngle = sweep,
                   useCenter = true
+                )
+                drawArc(
+                  color = Color.White,
+                  startAngle = startAngle,
+                  sweepAngle = sweep,
+                  useCenter = true,
+                  style = Stroke(width = 1.5.dp.toPx())
                 )
                 startAngle += sweep
               }
@@ -1253,7 +1329,7 @@ private fun MonthlyExpensePieCard(
               )
               Text(
                 text = "${slice.label} ${slice.percent}%",
-                color = Color(0xFF1E293B),
+                color = ReportCharcoal,
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -1276,13 +1352,13 @@ private fun YearlySegmentRevenueChartCard(
   Surface(
     color = Color.White,
     shape = RoundedCornerShape(12.dp),
-    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+    border = BorderStroke(1.dp, ReportBorder),
     modifier = modifier
   ) {
     Column(modifier = Modifier.padding(12.dp)) {
       Text(
         text = "Yearly Travel Segment Revenue",
-        color = Color(0xFF0F172A),
+        color = ReportInk,
         fontSize = 12.sp,
         fontWeight = FontWeight.ExtraBold
       )
@@ -1294,8 +1370,9 @@ private fun YearlySegmentRevenueChartCard(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Bottom
       ) {
-        segments.forEach { seg ->
+        segments.forEachIndexed { idx, seg ->
           val frac = if (seg.amount > 0L) (seg.amount.toFloat() / maxAmt.toFloat()).coerceIn(0.24f, 1f) else 0.14f
+          val useDarkPct = seg.amount <= 0L || idx == 3
           Column(
             modifier = Modifier.weight(1f),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1303,7 +1380,7 @@ private fun YearlySegmentRevenueChartCard(
           ) {
             Text(
               text = formatBarInr(seg.amount),
-              color = Color(0xFF0F172A),
+              color = ReportInk,
               fontSize = 9.sp,
               fontWeight = FontWeight.ExtraBold,
               maxLines = 1
@@ -1314,12 +1391,12 @@ private fun YearlySegmentRevenueChartCard(
                 .fillMaxWidth(0.84f)
                 .height((56f * frac).dp)
                 .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
-                .background(if (seg.amount > 0L) seg.color else Color(0xFFE2E8F0)),
+                .background(if (seg.amount > 0L) seg.color else ReportTrackBg),
               contentAlignment = Alignment.Center
             ) {
               Text(
                 text = "${seg.percent}%",
-                color = if (seg.amount > 0L) Color.White else ReportSlate,
+                color = if (useDarkPct) ReportCharcoal else Color.White,
                 fontSize = 9.5.sp,
                 fontWeight = FontWeight.ExtraBold
               )
@@ -1350,13 +1427,13 @@ private fun AnnualYoYGrowthLineCard(
   Surface(
     color = Color.White,
     shape = RoundedCornerShape(12.dp),
-    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+    border = BorderStroke(1.dp, ReportBorder),
     modifier = modifier
   ) {
     Column(modifier = Modifier.padding(12.dp)) {
       Text(
         text = "Annual YoY Revenue Growth: ${formatSignedPercent(growthPercent)}",
-        color = Color(0xFF0F172A),
+        color = ReportInk,
         fontSize = 12.sp,
         fontWeight = FontWeight.ExtraBold
       )
@@ -1367,7 +1444,7 @@ private fun AnnualYoYGrowthLineCard(
           .height(74.dp)
       ) {
         val count = points.size.coerceAtLeast(2)
-        val stepX = (size.width - 24f) / (count - 1).coerceAtLeast(1)
+        val stepX = (size.width - 28f) / (count - 1).coerceAtLeast(1)
         val baseY = size.height - 8f
         val topY = 12f
         val usableH = (baseY - topY).coerceAtLeast(10f)
@@ -1386,7 +1463,7 @@ private fun AnnualYoYGrowthLineCard(
         drawPath(
           path = fillPath,
           brush = Brush.verticalGradient(
-            colors = listOf(ReportOrangeBright.copy(alpha = 0.28f), ReportOrangeBright.copy(alpha = 0.02f))
+            colors = listOf(YearlyAccent.copy(alpha = 0.22f), YearlyAccent.copy(alpha = 0.02f))
           )
         )
 
@@ -1396,13 +1473,13 @@ private fun AnnualYoYGrowthLineCard(
         }
         drawPath(
           path = strokePath,
-          color = ReportOrange,
+          color = YearlyAccent,
           style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
         )
 
         offsets.forEach { pt ->
-          drawCircle(color = ReportOrange, radius = 4.dp.toPx(), center = pt)
-          drawCircle(color = Color.White, radius = 1.6.dp.toPx(), center = pt)
+          drawCircle(color = YearlyAccent, radius = 4.dp.toPx(), center = pt)
+          drawCircle(color = Color.White, radius = 1.5.dp.toPx(), center = pt)
         }
       }
       Spacer(modifier = Modifier.height(4.dp))
@@ -1425,7 +1502,7 @@ private fun AnnualYoYGrowthLineCard(
 private fun PeriodSummaryComparisonTable(report: RevenuePerformanceSnapshot) {
   val rows = listOf(
     listOf(
-      "Daily (Today)",
+      "Daily Average",
       report.daily.bookingsCount.toString(),
       formatCompactInr(report.daily.revenue, shortSuffix = true),
       formatCompactInr(report.daily.expenses, shortSuffix = true),
@@ -1433,7 +1510,7 @@ private fun PeriodSummaryComparisonTable(report: RevenuePerformanceSnapshot) {
       formatSignedPercent(report.daily.growthPercent)
     ),
     listOf(
-      "Monthly Total",
+      "Monthly Average",
       report.monthly.bookingsCount.toString(),
       formatCompactInr(report.monthly.revenue, shortSuffix = true),
       formatCompactInr(report.monthly.expenses, shortSuffix = true),
@@ -1450,28 +1527,29 @@ private fun PeriodSummaryComparisonTable(report: RevenuePerformanceSnapshot) {
     )
   )
 
-  val headers = listOf("Period / Metric", "Bookings", "Revenue (₹)", "Expenses (₹)", "Net Profit (₹)", "Growth")
-  val colWidths = listOf(112.dp, 72.dp, 90.dp, 90.dp, 96.dp, 72.dp)
+  val headers = listOf("Period / Metric", "Bookings (Trips)", "Revenue (₹)", "Expenses (₹)", "Net Profit (₹)", "Growth Rate")
+  val colWidths = listOf(118.dp, 92.dp, 92.dp, 92.dp, 98.dp, 82.dp)
+  val rowColors = listOf(Color.White, MonthlyCardBg, YearlyProfitBg)
 
   Box(
     modifier = Modifier
       .fillMaxWidth()
       .clip(RoundedCornerShape(10.dp))
-      .border(1.dp, ReportCardBorder, RoundedCornerShape(10.dp))
+      .border(1.dp, ReportBorder, RoundedCornerShape(10.dp))
       .horizontalScroll(rememberScrollState())
       .testTag("period_summary_comparison_table")
   ) {
     Column {
       Row(
         modifier = Modifier
-          .background(ReportNavy)
-          .padding(vertical = 10.dp, horizontal = 8.dp),
+          .background(Color(0xFFEDF2F7))
+          .padding(vertical = 10.dp, horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
         headers.forEachIndexed { idx, title ->
           Text(
             text = title,
-            color = Color.White,
+            color = ReportInk,
             fontSize = 11.sp,
             fontWeight = FontWeight.ExtraBold,
             textAlign = if (idx == 0) TextAlign.Start else TextAlign.Center,
@@ -1479,19 +1557,21 @@ private fun PeriodSummaryComparisonTable(report: RevenuePerformanceSnapshot) {
           )
         }
       }
+      HorizontalDivider(color = ReportBorder)
       rows.forEachIndexed { rowIdx, cells ->
+        val isYearlyRow = rowIdx == rows.lastIndex
         Row(
           modifier = Modifier
-            .background(if (rowIdx % 2 == 0) Color.White else Color(0xFFF8FAFC))
-            .padding(vertical = 10.dp, horizontal = 8.dp),
+            .background(rowColors.getOrElse(rowIdx) { Color.White })
+            .padding(vertical = 10.dp, horizontal = 10.dp),
           verticalAlignment = Alignment.CenterVertically
         ) {
           cells.forEachIndexed { colIdx, text ->
             Text(
               text = text,
-              color = if (colIdx == 4) Color(0xFF065F46) else Color(0xFF0F172A),
+              color = ReportInk,
               fontSize = 11.5.sp,
-              fontWeight = if (colIdx == 0 || colIdx == 4) FontWeight.Bold else FontWeight.Medium,
+              fontWeight = if (isYearlyRow || colIdx == 0 || colIdx == 4) FontWeight.Bold else FontWeight.Medium,
               textAlign = if (colIdx == 0) TextAlign.Start else TextAlign.Center,
               modifier = Modifier.width(colWidths[colIdx]),
               maxLines = 1,
@@ -1500,7 +1580,7 @@ private fun PeriodSummaryComparisonTable(report: RevenuePerformanceSnapshot) {
           }
         }
         if (rowIdx < rows.lastIndex) {
-          HorizontalDivider(color = Color(0xFFE2E8F0))
+          HorizontalDivider(color = ReportBorder)
         }
       }
     }

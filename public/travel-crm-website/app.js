@@ -1092,8 +1092,22 @@ function completeAccountLogin(email, provider = 'email') {
   loadUserData(cleanEmail);
   state.subscriptionError = '';
   state.subscriptionSuccess = '';
+  const urlParams = (typeof window !== 'undefined' && window.location)
+    ? new URLSearchParams(window.location.search || '')
+    : null;
+  const urlHash = (typeof window !== 'undefined' && window.location)
+    ? String(window.location.hash || '').replace(/^#/, '').toLowerCase()
+    : '';
+  const requestedBookingView =
+    (urlParams && ['booking', 'bookings', 'new-booking', 'booking-form'].includes((urlParams.get('section') || urlParams.get('view') || '').toLowerCase())) ||
+    ['booking', 'bookings', 'new-booking', 'booking-form'].includes(urlHash);
+
   if (!hasActiveSubscriptionAccess()) {
     state.selectedSection = 'SUBSCRIPTION';
+  } else if (requestedBookingView) {
+    state.selectedSection = 'BOOKING_HISTORY';
+    state.isFormOpen = true;
+    state.editingBookingId = null;
   } else if (state.selectedSection === 'SUBSCRIPTION') {
     state.selectedSection = 'DASHBOARD';
   }
@@ -1824,17 +1838,17 @@ function buildWebExpenseSlices(bList, pList, maintCost, isMonthly) {
 
   if (isMonthly) {
     return [
-      { label: 'Fuel', amount: fuelAmt, pct: pct(fuelAmt), color: '#F97316' },
-      { label: 'Driver Wages', amount: driverAmt, pct: pct(driverAmt), color: '#2563EB' },
-      { label: 'Fleet & Maint', amount: thirdAmt, pct: pct(thirdAmt), color: '#60A5FA' },
-      { label: 'Tolls/Office', amount: fourthAmt, pct: pct(fourthAmt), color: '#F59E0B' }
+      { label: 'Fuel', amount: fuelAmt, pct: pct(fuelAmt), color: '#28527A' },
+      { label: 'Driver Wages', amount: driverAmt, pct: pct(driverAmt), color: '#4981B2' },
+      { label: 'Fleet & Maint', amount: thirdAmt, pct: pct(thirdAmt), color: '#83B1D3' },
+      { label: 'Tolls/Permits', amount: fourthAmt, pct: pct(fourthAmt), color: '#A2CEBE' }
     ];
   }
   return [
-    { label: 'Fuel', amount: fuelAmt, pct: pct(fuelAmt), color: '#F97316' },
-    { label: 'Driver Wages', amount: driverAmt, pct: pct(driverAmt), color: '#2563EB' },
-    { label: 'Tolls & Permits', amount: thirdAmt, pct: pct(thirdAmt), color: '#60A5FA' },
-    { label: 'Misc', amount: fourthAmt, pct: pct(fourthAmt), color: '#FDBA74' }
+    { label: 'Fuel', amount: fuelAmt, pct: pct(fuelAmt), color: '#28527A' },
+    { label: 'Driver Wages', amount: driverAmt, pct: pct(driverAmt), color: '#4981B2' },
+    { label: 'Tolls & Permits', amount: thirdAmt, pct: pct(thirdAmt), color: '#83B1D3' },
+    { label: 'Misc', amount: fourthAmt, pct: pct(fourthAmt), color: '#B3C3CE' }
   ];
 }
 
@@ -1874,7 +1888,7 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
   const dailyBarsHtml = dayNames.map((name, i) => {
     const val = daySums[i];
     const hPct = val > 0 ? Math.max(16, Math.round((val / maxDayRev) * 100)) : 8;
-    const color = val > 0 ? (i === 4 || i === 5 ? '#F97316' : '#2563EB') : '#E2E8F0';
+    const color = val > 0 ? (i === 4 || i === 5 ? '#389891' : '#76BDB7') : '#E5EDF2';
     return `
       <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:86px;">
         <div style="font-size:9px; font-weight:700; color:#1E293B; margin-bottom:3px;">${val > 0 ? formatBarInrWeb(val) : '0'}</div>
@@ -1888,7 +1902,7 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
   const dailyExpBarsHtml = dailySlices.map(sl => `
     <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
       <span style="width:82px; font-size:11px; color:#334155; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${sl.label}</span>
-      <div style="flex:1; height:10px; background:#E2E8F0; border-radius:999px; overflow:hidden;">
+      <div style="flex:1; height:10px; background:#E5EDF2; border-radius:999px; overflow:hidden;">
         <div style="width:${sl.pct > 0 ? Math.max(8, sl.pct) : 0}%; height:100%; background:${sl.color}; border-radius:999px;"></div>
       </div>
       <span style="width:32px; text-align:right; font-size:11px; font-weight:800; color:#0F172A;">${sl.pct}%</span>
@@ -1915,19 +1929,24 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
   const monthSums = Array(12).fill(0);
   bDates.forEach(x => { if (x.dt && x.dt.y === td.y) monthSums[x.dt.m - 1] += (Number(x.b.totalAmount) || 0); });
   const maxMoRev = Math.max(1, ...monthSums);
+  let peakMoIdx = -1;
+  monthSums.forEach((val, idx) => {
+    if (val > 0 && (peakMoIdx === -1 || val > monthSums[peakMoIdx])) peakMoIdx = idx;
+  });
   const moSvgW = 300, moSvgH = 74;
   const moPoints = monthSums.map((val, i) => {
     const x = i * (moSvgW / 12) + (moSvgW / 24);
     const bh = val > 0 ? Math.max(8, (val / maxMoRev) * 58) : 4;
     const y = moSvgH - bh;
-    return { x, y, bh, val };
+    return { x, y, bh, val, i };
   });
-  const moBarsSvg = moPoints.map(pt =>
-    `<rect x="${(pt.x - 7).toFixed(1)}" y="${pt.y.toFixed(1)}" width="14" height="${pt.bh.toFixed(1)}" rx="2.5" fill="${pt.val > 0 ? '#2563EB' : '#E2E8F0'}" />`
-  ).join('');
+  const moBarsSvg = moPoints.map(pt => {
+    const fill = pt.val <= 0 ? '#E5EDF2' : (pt.i === peakMoIdx ? '#67BFA6' : (pt.i === 11 ? '#6D9FD4' : '#A9C7E8'));
+    return `<rect x="${(pt.x - 7).toFixed(1)}" y="${pt.y.toFixed(1)}" width="14" height="${pt.bh.toFixed(1)}" rx="2.5" fill="${fill}" />`;
+  }).join('');
   const moPolyline = moPoints.map(pt => `${pt.x.toFixed(1)},${Math.max(8, pt.y).toFixed(1)}`).join(' ');
   const moDotsSvg = moPoints.map(pt =>
-    `<circle cx="${pt.x.toFixed(1)}" cy="${Math.max(8, pt.y).toFixed(1)}" r="2.6" fill="#EA580C" />`
+    `<circle cx="${pt.x.toFixed(1)}" cy="${Math.max(8, pt.y).toFixed(1)}" r="2.6" fill="#285685" />`
   ).join('');
 
   const monthlySlices = buildWebExpenseSlices(monthlyB, monthlyP, monthlyMaint, true);
@@ -1940,7 +1959,7 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
         const end = (pieAcc / pieTotal) * 100;
         return `${sl.color} ${start.toFixed(1)}% ${end.toFixed(1)}%`;
       }).join(', ')
-    : '#E2E8F0 0% 100%';
+    : '#E5EDF2 0% 100%';
   const pieLegendHtml = monthlySlices.map(sl => `
     <div style="display:flex; align-items:center; gap:6px; font-size:11px; font-weight:700; color:#1E293B; margin-bottom:4px;">
       <span style="width:9px; height:9px; border-radius:50%; background:${sl.color}; display:inline-block;"></span>
@@ -1970,24 +1989,25 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
   const segTotal = segOut + segAir + segLoc + segCorp;
   const maxSeg = Math.max(1, segOut, segAir, segLoc, segCorp);
   const segList = [
-    { label: 'Intercity Outstation', amt: segOut, color: '#2563EB' },
-    { label: 'Airport Transfers', amt: segAir, color: '#F97316' },
-    { label: 'Local Rentals', amt: segLoc, color: '#60A5FA' },
-    { label: 'Corporate / Tours', amt: segCorp, color: '#FDBA74' }
+    { label: 'Intercity Outstation', amt: segOut, color: '#28527A', darkText: false },
+    { label: 'Airport Transfers', amt: segAir, color: '#4981B2', darkText: false },
+    { label: 'Local Rentals', amt: segLoc, color: '#83B1D3', darkText: false },
+    { label: 'Corporate / Tours', amt: segCorp, color: '#BBD2E4', darkText: true }
   ];
   const segBarsHtml = segList.map(sg => {
     const pct = segTotal > 0 ? Math.round((sg.amt / segTotal) * 100) : 0;
     const hPx = sg.amt > 0 ? Math.max(20, Math.round((sg.amt / maxSeg) * 56)) : 12;
+    const txtColor = (sg.amt <= 0 || sg.darkText) ? '#1E293B' : '#FFFFFF';
     return `
       <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:102px;">
         <div style="font-size:9.5px; font-weight:800; color:#0F172A; margin-bottom:3px;">${formatBarInrWeb(sg.amt)}</div>
-        <div style="width:80%; height:${hPx}px; background:${sg.amt > 0 ? sg.color : '#E2E8F0'}; border-radius:5px 5px 0 0; display:flex; align-items:center; justify-content:center; color:${sg.amt > 0 ? '#FFF' : '#475569'}; font-size:10px; font-weight:800;">${pct}%</div>
+        <div style="width:80%; height:${hPx}px; background:${sg.amt > 0 ? sg.color : '#E5EDF2'}; border-radius:5px 5px 0 0; display:flex; align-items:center; justify-content:center; color:${txtColor}; font-size:10px; font-weight:800;">${pct}%</div>
         <div style="font-size:9px; color:#475569; text-align:center; margin-top:4px; line-height:1.15;">${sg.label}</div>
       </div>
     `;
   }).join('');
 
-  // YoY Quarterly Trend SVG
+  // YoY Quarterly Trend SVG (Emerald Green)
   const qSums = [0, 0, 0, 0];
   bDates.forEach(x => { if (x.dt && x.dt.y === td.y) qSums[Math.floor((x.dt.m - 1) / 3)] += (Number(x.b.totalAmount) || 0); });
   const yoyPts = [
@@ -2006,10 +2026,10 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
   });
   const yoyLine = yoyCoords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
   const yoyArea = `${yoyCoords[0].x.toFixed(1)},${yoyH - 6} ${yoyLine} ${yoyCoords[yoyCoords.length - 1].x.toFixed(1)},${yoyH - 6}`;
-  const yoyDots = yoyCoords.map(c => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4" fill="#EA580C" stroke="#FFF" stroke-width="1.5" />`).join('');
+  const yoyDots = yoyCoords.map(c => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4" fill="#1D9A6C" stroke="#FFF" stroke-width="1.5" />`).join('');
 
-  const metricBox = (icon, tint, title, value, sub) => `
-    <div style="background:#F4F7FC; border:1px solid #CBD5E1; border-radius:12px; padding:12px; display:flex; align-items:center; gap:10px;">
+  const metricBox = (icon, tint, cardBg, cardBorder, title, value, sub) => `
+    <div style="background:${cardBg}; border:1px solid ${cardBorder}; border-radius:12px; padding:12px; display:flex; align-items:center; gap:10px;">
       <div style="width:40px; height:40px; border-radius:10px; background:${tint}1F; color:${tint}; display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0;">${icon}</div>
       <div style="min-width:0;">
         <div style="font-size:11.5px; color:#334155; font-weight:600;">${title}</div>
@@ -2019,20 +2039,30 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
     </div>
   `;
 
-  const profitBox = (title, value, margin) => `
-    <div style="background:#FFF7ED; border:1.5px solid #E8A45C; border-radius:12px; padding:16px 12px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;">
+  const profitBox = (title, value, margin, cardBg, cardBorder, marginLabel = 'Margin') => `
+    <div style="background:${cardBg}; border:1px solid ${cardBorder}; border-radius:12px; padding:16px 12px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;">
       <div style="font-size:12.5px; font-weight:700; color:#1E293B;">${title}</div>
       <div style="font-size:25px; font-weight:800; color:#0F172A; margin:6px 0 4px;">${value}</div>
-      <div style="font-size:12px; font-weight:600; color:#475569;">(${margin}% Margin)</div>
+      <div style="font-size:12px; font-weight:600; color:#475569;">(${margin}% ${marginLabel})</div>
+    </div>
+  `;
+
+  const bandHeader = (icon, title, pillBg, accentColor) => `
+    <div style="display:flex; align-items:center; background:${pillBg}73;">
+      <div style="background:${pillBg}; padding:10px 16px; border-radius:0 0 14px 0; color:#0F172A; font-weight:800; font-size:13px; letter-spacing:0.2px; display:flex; align-items:center; gap:8px;">
+        <span style="color:${accentColor};">${icon}</span>
+        <span>${title}</span>
+      </div>
+      <div style="flex:1; height:3.5px; background:${accentColor}; border-radius:999px; margin:0 14px 0 10px;"></div>
     </div>
   `;
 
   return `
     <div id="revenue-performance-report" style="display:flex; flex-direction:column; gap:16px; margin-top:16px;">
       <!-- Report Header -->
-      <div class="crm-white-card" style="padding:16px 18px; border:1px solid #CBD5E1; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+      <div class="crm-white-card" style="padding:16px 18px; border:1px solid #DCE5EC; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
         <div>
-          <div style="font-size:18px; font-weight:900; color:#1B367C; letter-spacing:0.3px; line-height:1.25;">
+          <div style="font-size:18px; font-weight:900; color:#0F172A; letter-spacing:0.3px; line-height:1.25;">
             DAILY, MONTHLY &amp; YEARLY TRAVEL REVENUE &amp; PERFORMANCE REPORT
           </div>
           <div style="font-size:12px; color:#475569; margin-top:4px; font-weight:600;">
@@ -2040,29 +2070,27 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
           </div>
         </div>
         <div style="display:flex; gap:8px;">
-          <div style="width:42px; height:42px; border-radius:10px; background:#EFF6FF; border:1px solid #BFDBFE; display:flex; align-items:center; justify-content:center; font-size:20px;">&#128652;</div>
-          <div style="width:42px; height:42px; border-radius:10px; background:#FFF7ED; border:1px solid #FED7AA; display:flex; align-items:center; justify-content:center; font-size:20px;">&#128200;</div>
+          <div style="width:42px; height:42px; border-radius:11px; background:#EEF5FC; border:1px solid #D6E6F5; display:flex; align-items:center; justify-content:center; font-size:20px;">&#128652;</div>
+          <div style="width:42px; height:42px; border-radius:11px; background:#E7F7F0; border:1px solid #BBE7D4; display:flex; align-items:center; justify-content:center; font-size:20px;">&#128200;</div>
         </div>
       </div>
 
-      <!-- 1) DAILY BAND -->
-      <div class="crm-white-card" style="padding:0; overflow:hidden; border:1px solid #CBD5E1;">
-        <div style="background:#2563EB; border-top:4px solid #F97316; padding:10px 16px; color:#FFF; font-weight:800; font-size:13.5px; letter-spacing:0.3px;">
-          &#128197; 1) DAILY BOOKINGS, REVENUE &amp; EXPENSES
-        </div>
+      <!-- 1) DAILY BAND (Mint-Teal) -->
+      <div class="crm-white-card" style="padding:0; overflow:hidden; border:1px solid #DCE5EC;">
+        ${bandHeader('&#128197;', '1) DAILY BOOKINGS, REVENUE &amp; EXPENSES', '#E3F4F1', '#349890')}
         <div style="padding:14px;">
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
-            ${metricBox('&#128652;', '#2563EB', 'Daily Bookings', `${dailyB.length} Trips`, `Local: ${dailyLocal} &bull; Outstation: ${dailyOutstation}`)}
-            ${metricBox('&#8377;', '#2563EB', 'Daily Revenue', formatCompactInrWeb(dailyRev, false), 'Gross fare earnings')}
-            ${metricBox('&#129534;', '#EA580C', 'Daily Expenses', formatCompactInrWeb(dailyExp, false), 'Fuel, driver allowance, tolls')}
+            ${metricBox('&#128652;', '#349890', '#F2F8F8', '#DFECEB', 'Daily Bookings', `${dailyB.length} Trips`, `Growth: ${calcGrowth(dailyRev, prevDayRev)} &bull; Local: ${dailyLocal}, Outstation: ${dailyOutstation}`)}
+            ${metricBox('&#8377;', '#349890', '#F2F8F8', '#DFECEB', 'Daily Revenue', formatCompactInrWeb(dailyRev, false), 'Gross fare earnings')}
+            ${metricBox('&#129534;', '#349890', '#F2F8F8', '#DFECEB', 'Daily Expenses', formatCompactInrWeb(dailyExp, false), 'Fuel, driver allowance, tolls')}
           </div>
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:12px;">
-            ${profitBox('Daily Net Profit:', formatCompactInrWeb(dailyNet, false), calcMargin(dailyNet, dailyRev))}
-            <div style="background:#FFF; border:1px solid #E2E8F0; border-radius:12px; padding:12px;">
+            ${profitBox('Daily Net Profit:', formatCompactInrWeb(dailyNet, false), calcMargin(dailyNet, dailyRev), '#EEF6F6', '#DFECEB', 'Margin')}
+            <div style="background:#FFF; border:1px solid #DCE5EC; border-radius:12px; padding:12px;">
               <div style="font-size:12px; font-weight:800; color:#0F172A; margin-bottom:8px;">Daily Revenue Trend (Mon - Sun)</div>
               <div style="display:flex; gap:4px; align-items:flex-end;">${dailyBarsHtml}</div>
             </div>
-            <div style="background:#FFF; border:1px solid #E2E8F0; border-radius:12px; padding:12px;">
+            <div style="background:#FFF; border:1px solid #DCE5EC; border-radius:12px; padding:12px;">
               <div style="font-size:12px; font-weight:800; color:#0F172A; margin-bottom:8px;">Daily Expenses:</div>
               ${dailyExpBarsHtml}
             </div>
@@ -2070,34 +2098,32 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
         </div>
       </div>
 
-      <!-- 2) MONTHLY BAND -->
-      <div class="crm-white-card" style="padding:0; overflow:hidden; border:1px solid #CBD5E1;">
-        <div style="background:#EA580C; border-top:4px solid #2563EB; padding:10px 16px; color:#FFF; font-weight:800; font-size:13.5px; letter-spacing:0.3px;">
-          &#128198; 2) MONTHLY BOOKINGS, REVENUE &amp; EXPENSES
-        </div>
+      <!-- 2) MONTHLY BAND (Ice-Blue) -->
+      <div class="crm-white-card" style="padding:0; overflow:hidden; border:1px solid #DCE5EC;">
+        ${bandHeader('&#128198;', '2) MONTHLY BOOKINGS, REVENUE &amp; EXPENSES', '#E4EFFA', '#4480B8')}
         <div style="padding:14px;">
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
-            ${metricBox('&#128205;', '#EA580C', 'Monthly Bookings', `${monthlyB.length} Trips`, `${calcGrowth(monthlyRev, prevMoRev)} MoM &bull; Avg ${monthlyAvgDay}/day`)}
-            ${metricBox('&#128202;', '#2563EB', 'Monthly Revenue', formatCompactInrWeb(monthlyRev, false), 'Current month gross')}
-            ${metricBox('&#128188;', '#EA580C', 'Monthly Expenses', formatCompactInrWeb(monthlyExp, false), 'Fleet maintenance, salaries, office')}
+            ${metricBox('&#128205;', '#4480B8', '#F2F6FB', '#DFEAF5', 'Monthly Bookings', `${monthlyB.length} Trips`, `${calcGrowth(monthlyRev, prevMoRev)} MoM &bull; Avg ${monthlyAvgDay} / day`)}
+            ${metricBox('&#128202;', '#4480B8', '#F2F6FB', '#DFEAF5', 'Monthly Revenue', formatCompactInrWeb(monthlyRev, false), 'Avg. monthly gross')}
+            ${metricBox('&#128188;', '#4480B8', '#F2F6FB', '#DFEAF5', 'Monthly Expenses', formatCompactInrWeb(monthlyExp, false), 'Fleet maintenance, salaries, office')}
           </div>
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:12px;">
-            ${profitBox('Monthly Net Profit:', formatCompactInrWeb(monthlyNet, false), calcMargin(monthlyNet, monthlyRev))}
-            <div style="background:#FFF; border:1px solid #E2E8F0; border-radius:12px; padding:12px;">
+            ${profitBox('Monthly Net Profit:', formatCompactInrWeb(monthlyNet, false), calcMargin(monthlyNet, monthlyRev), '#EEF4FA', '#DFEAF5', 'Margin')}
+            <div style="background:#FFF; border:1px solid #DCE5EC; border-radius:12px; padding:12px;">
               <div style="font-size:12px; font-weight:800; color:#0F172A; margin-bottom:6px;">Monthly Revenue &amp; Booking Trend</div>
               <svg viewBox="0 0 ${moSvgW} ${moSvgH}" style="width:100%; height:74px; display:block;">
                 ${moBarsSvg}
-                <polyline fill="none" stroke="#F97316" stroke-width="2.2" points="${moPolyline}" />
+                <polyline fill="none" stroke="#285685" stroke-width="2.2" points="${moPolyline}" />
                 ${moDotsSvg}
               </svg>
               <div style="display:flex; justify-content:space-between; font-size:8.5px; color:#475569; margin-top:3px;">
                 ${monthNames.map(m => `<span>${m}</span>`).join('')}
               </div>
             </div>
-            <div style="background:#FFF; border:1px solid #E2E8F0; border-radius:12px; padding:12px;">
+            <div style="background:#FFF; border:1px solid #DCE5EC; border-radius:12px; padding:12px;">
               <div style="font-size:12px; font-weight:800; color:#0F172A; margin-bottom:10px;">Monthly Expense Share</div>
               <div style="display:flex; align-items:center; gap:14px;">
-                <div style="width:76px; height:76px; border-radius:50%; background:conic-gradient(${pieGradientStops}); flex-shrink:0;"></div>
+                <div style="width:76px; height:76px; border-radius:50%; background:conic-gradient(${pieGradientStops}); border:2px solid #FFFFFF; box-shadow:0 0 0 1px #DCE5EC; flex-shrink:0;"></div>
                 <div style="flex:1;">${pieLegendHtml}</div>
               </div>
             </div>
@@ -2105,28 +2131,26 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
         </div>
       </div>
 
-      <!-- 3) YEARLY BAND + COMPARISON TABLE -->
-      <div class="crm-white-card" style="padding:0; overflow:hidden; border:1px solid #CBD5E1;">
-        <div style="background:#1D4ED8; border-top:4px solid #F97316; padding:10px 16px; color:#FFF; font-weight:800; font-size:13.5px; letter-spacing:0.3px;">
-          &#128200; 3) YEARLY BOOKINGS, REVENUE &amp; EXPENSES
-        </div>
+      <!-- 3) YEARLY BAND + COMPARISON TABLE (Mint-Emerald) -->
+      <div class="crm-white-card" style="padding:0; overflow:hidden; border:1px solid #DCE5EC;">
+        ${bandHeader('&#128200;', '3) YEARLY BOOKINGS, REVENUE &amp; EXPENSES', '#E2F5EC', '#1D9A6C')}
         <div style="padding:14px;">
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
-            ${metricBox('&#127941;', '#1D4ED8', 'Yearly Bookings', `${yearlyB.length} Trips`, `${calcGrowth(yearlyRev, prevYrRev)} YoY &bull; Outstation &amp; Local`)}
-            ${metricBox('&#127942;', '#EA580C', 'Yearly Revenue', formatCompactInrWeb(yearlyRev, false), 'Total gross travel earnings')}
-            ${metricBox('&#128188;', '#EA580C', 'Yearly Expenses', formatCompactInrWeb(yearlyExp, false), 'Total operating expenses')}
+            ${metricBox('&#127941;', '#1D9A6C', '#F1F8F5', '#DDF0E7', 'Yearly Bookings', `${yearlyB.length} Trips`, `${calcGrowth(yearlyRev, prevYrRev)} YoY &bull; Outstation &amp; Local`)}
+            ${metricBox('&#127942;', '#1D9A6C', '#F1F8F5', '#DDF0E7', 'Yearly Revenue', formatCompactInrWeb(yearlyRev, false), 'Total gross travel earnings')}
+            ${metricBox('&#128188;', '#DF6B52', '#F1F8F5', '#DDF0E7', 'Yearly Expenses', formatCompactInrWeb(yearlyExp, false), 'Total operating expenses')}
           </div>
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:12px;">
-            ${profitBox('Yearly Net Profit:', formatCompactInrWeb(yearlyNet, false), calcMargin(yearlyNet, yearlyRev))}
-            <div style="background:#FFF; border:1px solid #E2E8F0; border-radius:12px; padding:12px;">
+            ${profitBox('Yearly Net Profit:', formatCompactInrWeb(yearlyNet, false), calcMargin(yearlyNet, yearlyRev), '#EEF7F3', '#DDF0E7', 'Net Margin')}
+            <div style="background:#FFF; border:1px solid #DCE5EC; border-radius:12px; padding:12px;">
               <div style="font-size:12px; font-weight:800; color:#0F172A; margin-bottom:8px;">Yearly Travel Segment Revenue</div>
               <div style="display:flex; gap:6px; align-items:flex-end;">${segBarsHtml}</div>
             </div>
-            <div style="background:#FFF; border:1px solid #E2E8F0; border-radius:12px; padding:12px;">
+            <div style="background:#FFF; border:1px solid #DCE5EC; border-radius:12px; padding:12px;">
               <div style="font-size:12px; font-weight:800; color:#0F172A; margin-bottom:8px;">Annual YoY Revenue Growth: ${calcGrowth(yearlyRev, prevYrRev)}</div>
               <svg viewBox="0 0 ${yoyW} ${yoyH}" style="width:100%; height:68px; display:block;">
-                <polygon points="${yoyArea}" fill="rgba(249,115,22,0.18)" />
-                <polyline fill="none" stroke="#EA580C" stroke-width="2.8" stroke-linecap="round" points="${yoyLine}" />
+                <polygon points="${yoyArea}" fill="rgba(29,154,108,0.16)" />
+                <polyline fill="none" stroke="#1D9A6C" stroke-width="2.8" stroke-linecap="round" points="${yoyLine}" />
                 ${yoyDots}
               </svg>
               <div style="display:flex; justify-content:space-between; font-size:9.5px; color:#475569; margin-top:3px;">
@@ -2135,11 +2159,11 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
             </div>
           </div>
 
-          <!-- Summary Table -->
-          <div style="margin-top:16px; overflow-x:auto; border:1px solid #CBD5E1; border-radius:10px;">
+          <!-- Summary Table (Light Slate Header + Tinted Rows matching uploaded image) -->
+          <div style="margin-top:16px; overflow-x:auto; border:1px solid #DCE5EC; border-radius:10px;">
             <table style="width:100%; border-collapse:collapse; font-size:12px; min-width:540px;">
               <thead>
-                <tr style="background:#1B367C; color:#FFFFFF;">
+                <tr style="background:#EDF2F7; color:#0F172A; border-bottom:1px solid #DCE5EC;">
                   <th style="text-align:left; padding:10px 12px; font-weight:800;">Period / Metric</th>
                   <th style="text-align:center; padding:10px 8px; font-weight:800;">Bookings (Trips)</th>
                   <th style="text-align:center; padding:10px 8px; font-weight:800;">Revenue (&#8377;)</th>
@@ -2149,29 +2173,29 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
                 </tr>
               </thead>
               <tbody>
-                <tr style="background:#FFFFFF; border-bottom:1px solid #E2E8F0;">
-                  <td style="padding:10px 12px; font-weight:700; color:#0F172A;">Daily (Today)</td>
+                <tr style="background:#FFFFFF; border-bottom:1px solid #DCE5EC;">
+                  <td style="padding:10px 12px; font-weight:700; color:#0F172A;">Daily Average</td>
                   <td style="text-align:center; padding:10px 8px;">${dailyB.length}</td>
                   <td style="text-align:center; padding:10px 8px;">${formatCompactInrWeb(dailyRev, true)}</td>
                   <td style="text-align:center; padding:10px 8px;">${formatCompactInrWeb(dailyExp, true)}</td>
-                  <td style="text-align:center; padding:10px 8px; font-weight:800; color:#065F46;">${formatCompactInrWeb(dailyNet, true)}</td>
+                  <td style="text-align:center; padding:10px 8px; font-weight:700; color:#0F172A;">${formatCompactInrWeb(dailyNet, true)}</td>
                   <td style="text-align:center; padding:10px 8px;">${calcGrowth(dailyRev, prevDayRev)}</td>
                 </tr>
-                <tr style="background:#F8FAFC; border-bottom:1px solid #E2E8F0;">
-                  <td style="padding:10px 12px; font-weight:700; color:#0F172A;">Monthly Total</td>
+                <tr style="background:#F2F6FB; border-bottom:1px solid #DCE5EC;">
+                  <td style="padding:10px 12px; font-weight:700; color:#0F172A;">Monthly Average</td>
                   <td style="text-align:center; padding:10px 8px;">${monthlyB.length}</td>
                   <td style="text-align:center; padding:10px 8px;">${formatCompactInrWeb(monthlyRev, true)}</td>
                   <td style="text-align:center; padding:10px 8px;">${formatCompactInrWeb(monthlyExp, true)}</td>
-                  <td style="text-align:center; padding:10px 8px; font-weight:800; color:#065F46;">${formatCompactInrWeb(monthlyNet, true)}</td>
+                  <td style="text-align:center; padding:10px 8px; font-weight:700; color:#0F172A;">${formatCompactInrWeb(monthlyNet, true)}</td>
                   <td style="text-align:center; padding:10px 8px;">${calcGrowth(monthlyRev, prevMoRev)}</td>
                 </tr>
-                <tr style="background:#FFFFFF;">
-                  <td style="padding:10px 12px; font-weight:700; color:#0F172A;">Yearly Total</td>
-                  <td style="text-align:center; padding:10px 8px;">${yearlyB.length}</td>
-                  <td style="text-align:center; padding:10px 8px;">${formatCompactInrWeb(yearlyRev, true)}</td>
-                  <td style="text-align:center; padding:10px 8px;">${formatCompactInrWeb(yearlyExp, true)}</td>
-                  <td style="text-align:center; padding:10px 8px; font-weight:800; color:#065F46;">${formatCompactInrWeb(yearlyNet, true)}</td>
-                  <td style="text-align:center; padding:10px 8px;">${calcGrowth(yearlyRev, prevYrRev)}</td>
+                <tr style="background:#EEF7F3;">
+                  <td style="padding:10px 12px; font-weight:800; color:#0F172A;">Yearly Total</td>
+                  <td style="text-align:center; padding:10px 8px; font-weight:700;">${yearlyB.length}</td>
+                  <td style="text-align:center; padding:10px 8px; font-weight:700;">${formatCompactInrWeb(yearlyRev, true)}</td>
+                  <td style="text-align:center; padding:10px 8px; font-weight:700;">${formatCompactInrWeb(yearlyExp, true)}</td>
+                  <td style="text-align:center; padding:10px 8px; font-weight:800; color:#0F172A;">${formatCompactInrWeb(yearlyNet, true)}</td>
+                  <td style="text-align:center; padding:10px 8px; font-weight:700;">${calcGrowth(yearlyRev, prevYrRev)}</td>
                 </tr>
               </tbody>
             </table>
@@ -2493,7 +2517,7 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
             <span class="cbf-taxi-badge">${isInvoiceForm ? '&#129534;' : '&#128662;'}</span>
             <span>${isInvoiceForm ? (existing.id ? 'Edit Invoice Form' : 'Generate New Invoice Form') : (existing.id ? 'Edit Booking & Trip Expenses' : 'New Booking — Booking Details & Trip Expenses')}</span>
           </div>
-          <div class="cbf-subtitle">${isInvoiceForm ? 'Fill customer, vehicle, driver, and fare details to generate and save an invoice.' : 'Complete both the Booking Details Form and Trip Expenses Form below. Enter Fuel Expenses to display and enable Save Booking.'}</div>
+          <div class="cbf-subtitle">${isInvoiceForm ? 'Fill customer, vehicle, driver, and fare details to generate and save an invoice.' : 'Complete the Booking Details Form and Trip Expenses Form below.'}</div>
         </div>
         <div class="cbf-header-btns">
           <button type="button" class="cbf-back-btn" onclick="downloadFormEntry('booking', '${prefix}')">&#11015; Download PDF</button>
@@ -2611,7 +2635,6 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
               <span class="cbf-icon">&#128663;</span>
               <input type="text" id="${prefix}-veh-model" placeholder="" value="${existing.vehicleModel || ''}" />
             </div>
-            ${renderCabModelChipsHtml(activeCabSpec.category, existing.vehicleModel || '', `${prefix}-veh-model`, `${prefix}-veh-model-chips`)}
           </div>
           <div>
             <label class="cbf-label">Vehicle Reg. No.</label>
@@ -2728,7 +2751,6 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
             <div style="margin-bottom:14px; padding:10px 14px; border-radius:10px; background:rgba(249,115,22,0.2); border:1px solid rgba(251,146,60,0.45); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
               <div>
                 <div style="font-size:14px; font-weight:800; color:#FFEDD5;">2. Trip Expenses Form</div>
-                <div style="font-size:11.5px; color:#FED7AA;">Enter Fuel Expenses (required) and additional trip expenses. Both forms are saved together in a single submission.</div>
               </div>
               <span style="font-size:11px; font-weight:800; color:#FDBA74; background:rgba(15,23,42,0.55); padding:4px 10px; border-radius:999px;">STEP 2 OF 2</span>
             </div>
@@ -2789,16 +2811,12 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
                 </div>
               </div>
             </div>
-
-            <div id="${prefix}-fuel-gate-notice" style="${canSaveInit ? 'display:none;' : ''} padding:10px 14px; border-radius:10px; background:rgba(249,115,22,0.2); border:1px solid rgba(251,146,60,0.6); color:#FFEDD5; font-size:12.5px; font-weight:700;">
-              &#9888; Enter Fuel Expenses in the Trip Expenses Form above to display and enable the Save Booking button.
-            </div>
           </div>
         ` : ''}
 
         <!-- Row 8: Bottom Action Bar -->
         <div class="cbf-bottom-actions">
-          <button type="submit" id="${prefix}-save-booking-btn" class="cbf-submit-yellow-btn" style="${canSaveInit ? '' : 'display:none;'}" ${canSaveInit ? '' : 'disabled'}>
+          <button type="submit" id="${prefix}-save-booking-btn" class="cbf-submit-yellow-btn">
             <span>&#10004;</span>
             <span>${isInvoiceForm ? (existing.id ? 'Update Invoice' : 'Save Invoice') : (existing.id ? 'Update Booking' : 'Save Booking')}</span>
           </button>
@@ -2823,16 +2841,6 @@ function scrollToBookingHistoryCards() {
 }
 
 function onCabSelectionChange(prefix) {
-  const cat = document.getElementById(`${prefix}-category`)?.value || 'Sedan';
-  const match = getCabOptionByCategory(cat);
-  const modelEl = document.getElementById(`${prefix}-veh-model`);
-  const chipsEl = document.getElementById(`${prefix}-veh-model-chips`);
-  if (modelEl && modelEl.value && !match.models.includes(modelEl.value)) {
-    modelEl.value = '';
-  }
-  if (chipsEl) {
-    chipsEl.outerHTML = renderCabModelChipsHtml(match.category, modelEl ? modelEl.value : '', `${prefix}-veh-model`, `${prefix}-veh-model-chips`);
-  }
   recalcBookingGst(prefix);
 }
 
@@ -2923,13 +2931,9 @@ function recalcBookingTripExpenses(prefix = 'bk') {
   }
 
   const saveBtn = document.getElementById(`${prefix}-save-booking-btn`);
-  const gateNotice = document.getElementById(`${prefix}-fuel-gate-notice`);
   if (saveBtn) {
-    saveBtn.disabled = !isFuelEntered;
-    if (saveBtn.style) saveBtn.style.display = isFuelEntered ? '' : 'none';
-  }
-  if (gateNotice && gateNotice.style) {
-    gateNotice.style.display = isFuelEntered ? 'none' : '';
+    saveBtn.disabled = false;
+    if (saveBtn.style) saveBtn.style.display = '';
   }
 
   const errEl = document.getElementById(`${prefix}-validation-error`);
@@ -5994,7 +5998,8 @@ function submitBookingForm(e, existingId, prefix = 'bk') {
     const fuelRaw = String(fuelInputEl.value ?? '').trim();
     const parsedFuel = Number(fuelRaw);
     if (fuelRaw === '' || Number.isNaN(parsedFuel) || parsedFuel < 0) {
-      showFormError('Please enter valid Fuel Expenses in the Trip Expenses Form before saving the booking.');
+      if (typeof fuelInputEl.focus === 'function') fuelInputEl.focus();
+      showFormError('Please enter Fuel Expenses before saving.');
       return;
     }
     const parsedBata = Number(document.getElementById(`${prefix}-exp-bata`)?.value || 0);

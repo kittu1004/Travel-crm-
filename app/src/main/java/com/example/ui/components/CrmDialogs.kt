@@ -917,7 +917,7 @@ fun NewBookingDialog(
     subtitle = if (isInvoiceForm) {
       "Complete all invoice details in one form."
     } else {
-      "Complete both Booking Details and Trip Expenses (Fuel Expenses required to save)."
+      "Complete Booking Details and Trip Expenses."
     },
     primaryButtonText = when {
       isInvoiceForm -> "Save Invoice & PDF"
@@ -925,13 +925,9 @@ fun NewBookingDialog(
       else -> "Save Booking"
     },
     primaryButtonColor = NewBookingGreen,
-    showPrimaryButton = canShowAndEnableSave,
-    primaryButtonEnabled = canShowAndEnableSave,
-    primaryButtonHelperText = if (!canShowAndEnableSave) {
-      "Enter Fuel Expenses in the Trip Expenses Form below to display and enable the Save Booking button."
-    } else {
-      null
-    },
+    showPrimaryButton = true,
+    primaryButtonEnabled = true,
+    primaryButtonHelperText = null,
     activeSection = if (isInvoiceForm) CrmSection.INVOICES_BILLING else CrmSection.BOOKING_HISTORY,
     driverCount = availableDrivers.size,
     onSelectSection = onSelectSection,
@@ -1177,9 +1173,6 @@ fun NewBookingDialog(
         onValueSelected = { selectedLabel ->
           val spec = cabOptionForLabel(selectedLabel)
           category = spec.category
-          if (vehicleModel.isNotBlank() && vehicleModel !in spec.models) {
-            vehicleModel = ""
-          }
         },
         label = "Select Cab",
         icon = Icons.Default.DirectionsCar,
@@ -1215,35 +1208,6 @@ fun NewBookingDialog(
           icon = Icons.Default.DirectionsCar,
           modifier = Modifier.fillMaxWidth()
         )
-      }
-
-      // Quick-pick Vehicle Model chips matching selected cab (no default pre-fill)
-      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-          text = "Select Vehicle Model (${activeCabSpec.category}):",
-          fontSize = 11.sp,
-          fontWeight = FontWeight.Bold,
-          color = TextSecondarySlate
-        )
-        FlowRow(
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-          activeCabSpec.models.forEach { modelOption ->
-            val isSelected = vehicleModel.equals(modelOption, ignoreCase = true)
-            FilterChip(
-              selected = isSelected,
-              onClick = { vehicleModel = modelOption },
-              label = { Text(modelOption, fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
-              colors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = SidebarActiveBlue,
-                selectedLabelColor = Color.White,
-                containerColor = Color(0xFFF0F6FF),
-                labelColor = TextPrimaryDark
-              )
-            )
-          }
-        }
       }
 
       FormFieldInput(
@@ -1444,11 +1408,6 @@ fun NewBookingDialog(
               fontWeight = FontWeight.ExtraBold,
               color = KpiOrangeIcon
             )
-            Text(
-              text = "Enter Fuel Expenses (required) and optional trip expenses. Both forms save together in one submission.",
-              fontSize = 11.sp,
-              color = TextPrimaryDark
-            )
           }
         }
 
@@ -1459,7 +1418,7 @@ fun NewBookingDialog(
             validationError = null
           },
           label = "Fuel Expenses (₹) *",
-          placeholder = "Enter fuel expenses to enable Save Booking",
+          placeholder = "Enter fuel expenses",
           icon = Icons.Default.LocalGasStation,
           isNumeric = true,
           modifier = Modifier
@@ -1541,16 +1500,6 @@ fun NewBookingDialog(
               fontSize = 12.sp,
               fontWeight = FontWeight.Bold,
               color = if (liveNetTripProfit >= 0L) KpiGreenIcon else KpiRedIcon
-            )
-            Text(
-              text = if (isFuelExpenseEntered) {
-                "Fuel Expenses entered — Save Booking is now ready."
-              } else {
-                "Enter Fuel Expenses above to display and enable the Save Booking button."
-              },
-              fontSize = 11.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = if (isFuelExpenseEntered) KpiGreenIcon else KpiOrangeIcon
             )
           }
         }
