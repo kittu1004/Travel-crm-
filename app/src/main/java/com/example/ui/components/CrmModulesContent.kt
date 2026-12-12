@@ -62,6 +62,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -2390,8 +2391,14 @@ fun CrmModuleDispatcher(
       // 0 = All (Revenue, Expenses & Profits), 1 = Revenue History, 2 = Expenses History, 3 = Profits History
       var selectedReportTab by remember { mutableStateOf(0) }
       var activePdfReportType by remember { mutableStateOf<String?>(null) }
+      var reportFromDate by remember { mutableStateOf("") }
+      var reportToDate by remember { mutableStateOf("") }
 
-      val valid = bookings.filter { it.tripStatus != "Cancelled" }
+      val valid = filterBookingsByDateRange(
+        bookings = bookings.filter { it.tripStatus != "Cancelled" },
+        fromDate = reportFromDate,
+        toDate = reportToDate
+      )
       val totalRevenue = valid.sumOf { it.totalAmount }
       val realizedRevenue = valid.filter { it.paymentStatus == "Paid" }.sumOf { it.totalAmount }
       val pendingRevenue = valid.filter { it.paymentStatus != "Paid" }.sumOf { it.totalAmount }
@@ -2419,6 +2426,71 @@ fun CrmModuleDispatcher(
         onActionClick = { activePdfReportType = "ALL" },
         onBackToDashboard = onBackToDashboard
       )
+
+      // Calendar Date Range Filter for Reports & Downloads
+      Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = BorderStroke(1.5.dp, Color(0xFFCBD9F3)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(bottom = 12.dp)
+      ) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(14.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              Icon(
+                Icons.Default.CalendarMonth,
+                contentDescription = "Report Calendar Filter",
+                tint = SidebarActiveBlue,
+                modifier = Modifier.size(18.dp)
+              )
+              Text(
+                text = "Filter Reports by Date (Calendar)",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 14.sp,
+                color = TextPrimaryDark
+              )
+            }
+            if (reportFromDate.isNotBlank() || reportToDate.isNotBlank()) {
+              TextButton(
+                onClick = {
+                  reportFromDate = ""
+                  reportToDate = ""
+                },
+                modifier = Modifier.testTag("reports_clear_date_filter_button")
+              ) {
+                Text("Clear Dates", color = SidebarActiveBlue, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+              }
+            }
+          }
+          FormCalendarDateField(
+            dateValue = reportFromDate,
+            onDateChange = { reportFromDate = it },
+            label = "From Date (DD-MM-YYYY)",
+            modifier = Modifier.testTag("reports_from_date_input")
+          )
+          FormCalendarDateField(
+            dateValue = reportToDate,
+            onDateChange = { reportToDate = it },
+            label = "To Date (DD-MM-YYYY)",
+            modifier = Modifier.testTag("reports_to_date_input")
+          )
+        }
+      }
 
       // Vertical Tabs (Up and Down) for Revenue History, Expenses History, Profits History
       Card(
@@ -2813,6 +2885,8 @@ fun CrmModuleDispatcher(
           agencyName = agencyName,
           agencyGstin = agencyGstin,
           reportType = activePdfReportType ?: "ALL",
+          initialFromDate = reportFromDate,
+          initialToDate = reportToDate,
           onDismiss = { activePdfReportType = null }
         )
       }

@@ -155,6 +155,8 @@ let state = {
   isTeamUserFormOpen: false,
   editingTeamUserId: null,
   teamUserFormError: '',
+  reportFromDate: '',
+  reportToDate: '',
   subscription: null,
   companyRegistration: null,
   selectedSubscriptionPlanId: 'MONTHLY_99',
@@ -185,6 +187,143 @@ function todayDdMmYyyy() {
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const yyyy = d.getFullYear();
   return `${dd}-${mm}-${yyyy}`;
+}
+
+function ddMmYyyyToIsoDate(rawVal) {
+  const s = String(rawVal || '').trim();
+  if (!s) return '';
+  const isoMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+  const dmyMatch = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+  if (dmyMatch) {
+    const dd = String(dmyMatch[1]).padStart(2, '0');
+    const mm = String(dmyMatch[2]).padStart(2, '0');
+    return `${dmyMatch[3]}-${mm}-${dd}`;
+  }
+  return '';
+}
+
+function isoDateToDdMmYyyy(rawVal) {
+  const s = String(rawVal || '').trim();
+  if (!s) return '';
+  const isoMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) return `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}`;
+  const dmyMatch = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (dmyMatch) {
+    const dd = String(dmyMatch[1]).padStart(2, '0');
+    const mm = String(dmyMatch[2]).padStart(2, '0');
+    return `${dd}-${mm}-${dmyMatch[3]}`;
+  }
+  return s;
+}
+
+function parseDdMmYyyyToMs(rawVal) {
+  const iso = ddMmYyyyToIsoDate(rawVal);
+  if (!iso) return null;
+  const parts = iso.split('-');
+  const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 0, 0, 0, 0);
+  return isNaN(dt.getTime()) ? null : dt.getTime();
+}
+
+function filterBookingsByReportDateRange(bookingsList, fromDate, toDate) {
+  const fromMs = parseDdMmYyyyToMs(fromDate);
+  const toMsRaw = parseDdMmYyyyToMs(toDate);
+  const toMs = toMsRaw !== null ? toMsRaw + 86399999 : null;
+  if (fromMs === null && toMs === null) return bookingsList;
+  return bookingsList.filter(b => {
+    const tripMs = parseDdMmYyyyToMs(b.tripDate);
+    if (tripMs === null) return false;
+    if (fromMs !== null && tripMs < fromMs) return false;
+    if (toMs !== null && tripMs > toMs) return false;
+    return true;
+  });
+}
+
+function updateReportDateFilter(field, isoVal) {
+  const formatted = isoDateToDdMmYyyy(isoVal);
+  if (field === 'from') state.reportFromDate = formatted;
+  if (field === 'to') state.reportToDate = formatted;
+  renderApp();
+}
+
+function clearReportDateFilter() {
+  state.reportFromDate = '';
+  state.reportToDate = '';
+  renderApp();
+}
+
+function parseTimeToParts12h(rawTime) {
+  const raw = String(rawTime || '').trim().toUpperCase();
+  let h24 = 9;
+  let mins = 0;
+  if (raw) {
+    const isPm = raw.includes('PM');
+    const isAm = raw.includes('AM');
+    const cleaned = raw.replace(/AM|PM/g, '').trim();
+    const parts = cleaned.split(':');
+    const parsedH = parseInt(parts[0], 10);
+    const parsedM = parseInt(parts[1], 10);
+    if (!isNaN(parsedH)) {
+      h24 = parsedH;
+      if (isPm && h24 >= 1 && h24 <= 11) h24 += 12;
+      if (isAm && h24 === 12) h24 = 0;
+      h24 = Math.min(23, Math.max(0, h24));
+    }
+    if (!isNaN(parsedM)) {
+      mins = Math.min(59, Math.max(0, parsedM));
+    }
+  }
+  const ampm = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 === 0 ? 12 : (h24 > 12 ? h24 - 12 : h24);
+  return {
+    hour12: String(h12).padStart(2, '0'),
+    minute: String(mins).padStart(2, '0'),
+    ampm: ampm,
+    hhmm24: `${String(h24).padStart(2, '0')}:${String(mins).padStart(2, '0')}`
+  };
+}
+
+function syncWebTime12h(id) {
+  const hEl = document.getElementById(`${id}-h12`);
+  const mEl = document.getElementById(`${id}-min`);
+  const apEl = document.getElementById(`${id}-ampm`);
+  const hiddenEl = document.getElementById(id);
+  if (!hEl || !mEl || !apEl || !hiddenEl) return;
+  let h = parseInt(hEl.value, 10) || 12;
+  const m = String(parseInt(mEl.value, 10) || 0).padStart(2, '0');
+  const ap = apEl.value === 'PM' ? 'PM' : 'AM';
+  if (ap === 'PM' && h < 12) h += 12;
+  if (ap === 'AM' && h === 12) h = 0;
+  hiddenEl.value = `${String(h).padStart(2, '0')}:${m}`;
+}
+
+function renderWebTime12hPicker(id, rawTime) {
+  const parts = parseTimeToParts12h(rawTime || '09:00');
+  const hourOpts = Array.from({ length: 12 }, (_, idx) => {
+    const val = String(idx + 1).padStart(2, '0');
+    return `<option value="${val}" ${parts.hour12 === val ? 'selected' : ''}>${val}</option>`;
+  }).join('');
+  const minOpts = Array.from({ length: 60 }, (_, idx) => {
+    const val = String(idx).padStart(2, '0');
+    return `<option value="${val}" ${parts.minute === val ? 'selected' : ''}>${val}</option>`;
+  }).join('');
+  return `
+    <div class="cbf-input-wrap" style="gap:4px; padding:0 8px;">
+      <span class="cbf-icon">&#128337;</span>
+      <input type="hidden" id="${id}" value="${parts.hhmm24}" />
+      <select id="${id}-h12" aria-label="Hour" onchange="syncWebTime12h('${id}')" style="flex:1; min-width:46px; padding:10px 2px; border:none; background:transparent; font-weight:700; color:#0F172A;">
+        ${hourOpts}
+      </select>
+      <span style="font-weight:800; color:#334155;">:</span>
+      <select id="${id}-min" aria-label="Minute" onchange="syncWebTime12h('${id}')" style="flex:1; min-width:46px; padding:10px 2px; border:none; background:transparent; font-weight:700; color:#0F172A;">
+        ${minOpts}
+      </select>
+      <select id="${id}-ampm" aria-label="AM or PM" onchange="syncWebTime12h('${id}')" style="flex:1; min-width:54px; padding:10px 2px; border:none; background:transparent; font-weight:800; color:#0A66EE;">
+        <option value="AM" ${parts.ampm === 'AM' ? 'selected' : ''}>AM</option>
+        <option value="PM" ${parts.ampm === 'PM' ? 'selected' : ''}>PM</option>
+      </select>
+    </div>
+  `;
 }
 
 function formatInr(amount) {
@@ -306,6 +445,7 @@ function renderAndroidInvoiceSheetHtml(b) {
   const vehicleLabel = (b.vehicleModel || b.vehicleCategory || 'Sedan').trim();
   const regNo = (b.vehicleNumber || 'N/A').trim();
   const driverLabel = (b.driverName || 'N/A').trim();
+  const driverPhoneLabel = (b.driverPhone || 'N/A').trim();
   const payStatusUpper = String(b.paymentStatus || 'Paid').toUpperCase();
   const payChannel = b.paymentChannel || 'UPI';
   const isPaid = payStatusUpper === 'PAID';
@@ -355,7 +495,8 @@ function renderAndroidInvoiceSheetHtml(b) {
           <div class="ati-info-box-label">TRIP, VEHICLE &amp; DRIVER DETAILS</div>
           <div class="ati-info-primary">${pickupUpper} &nbsp;--&gt;&nbsp; ${dropUpper} (${distKm} KM)</div>
           <div class="ati-info-secondary" style="color:#0F172A;">Vehicle: ${vehicleLabel} &nbsp;|&nbsp; Reg No: ${regNo}</div>
-          <div class="ati-info-secondary">Driver: ${driverLabel} &nbsp;|&nbsp; Trip Details: ${b.tripPackage || 'Only Drop'}</div>
+          <div class="ati-info-secondary" style="color:#0F172A;">Driver: ${driverLabel} &nbsp;|&nbsp; Ph: ${driverPhoneLabel}</div>
+          <div class="ati-info-secondary">Trip Details: ${b.tripPackage || 'Only Drop'}</div>
         </div>
       </div>
 
@@ -603,7 +744,7 @@ function renderSheetHtmlToCanvasForPdf(docTitle, innerBodyHtml) {
   if (infoBoxes.length >= 2) {
     const gap = 20;
     const boxW = (contentW - gap) / 2;
-    const boxH = 148;
+    const boxH = 174;
     infoBoxes.slice(0, 2).forEach((box, idx) => {
       const bx = padX + idx * (boxW + gap);
       drawRoundedRectPath(ctx, bx, curY, boxW, boxH, 14);
@@ -630,6 +771,7 @@ function renderSheetHtmlToCanvasForPdf(docTitle, innerBodyHtml) {
       ctx.font = 'bold 17px sans-serif';
       if (secs[0]) ctx.fillText(secs[0].slice(0, 52), bx + 20, curY + 96);
       if (secs[1]) ctx.fillText(secs[1].slice(0, 52), bx + 20, curY + 124);
+      if (secs[2]) ctx.fillText(secs[2].slice(0, 52), bx + 20, curY + 152);
     });
     curY += boxH + 26;
   } else {
@@ -2369,14 +2511,8 @@ function defaultPickupTime24h() {
 }
 
 function formatPickupTime12h(hhmm) {
-  const parts = String(hhmm || '').trim().split(':');
-  if (parts.length < 2) return hhmm || '09:00 AM';
-  const h24 = parseInt(parts[0], 10);
-  const mins = parseInt(parts[1], 10) || 0;
-  if (isNaN(h24)) return hhmm;
-  const ampm = h24 >= 12 ? 'PM' : 'AM';
-  const h12 = h24 === 0 ? 12 : (h24 > 12 ? h24 - 12 : h24);
-  return `${String(h12).padStart(2, '0')}:${String(mins).padStart(2, '0')} ${ampm}`;
+  const parts = parseTimeToParts12h(hhmm || '09:00');
+  return `${parts.hour12}:${parts.minute} ${parts.ampm}`;
 }
 
 function parseBookingPickupMs(tripDate, pickupTime) {
@@ -2587,12 +2723,12 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
         <div id="${prefix}-validation-error" style="display:none; margin-bottom:14px; padding:10px 14px; border-radius:10px; background:#FEE2E2; border:1px solid #F87171; color:#B91C1C; font-size:12.5px; font-weight:700;"></div>
 
         ${!isInvoiceForm ? `
-          <div id="${prefix}-booking-details-header" style="margin-bottom:14px; padding:10px 14px; border-radius:10px; background:rgba(59,130,246,0.18); border:1px solid rgba(147,197,253,0.45); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+          <div id="${prefix}-booking-details-header" style="margin-bottom:14px; padding:12px 14px; border-radius:10px; background:#EFF6FF; border:1.5px solid #93C5FD; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
             <div>
-              <div style="font-size:14px; font-weight:800; color:#FFFFFF;">1. Booking Details Form</div>
-              <div style="font-size:11.5px; color:#DBEAFE;">Enter cab selection, customer details, pickup/drop locations, vehicle, driver, and fare details.</div>
+              <div style="font-size:14.5px; font-weight:800; color:#0F172A;">1. Booking Details Form</div>
+              <div style="font-size:11.5px; color:#1E3A8A; font-weight:600;">Enter cab selection, customer details, pickup/drop locations, vehicle, driver, and fare details.</div>
             </div>
-            <span style="font-size:11px; font-weight:800; color:#93C5FD; background:rgba(15,23,42,0.45); padding:4px 10px; border-radius:999px;">STEP 1 OF 2</span>
+            <span style="font-size:11px; font-weight:800; color:#FFFFFF; background:#0A66EE; padding:4px 10px; border-radius:999px;">STEP 1 OF 2</span>
           </div>
         ` : ''}
 
@@ -2608,18 +2744,15 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
             </div>
           </div>
           <div>
-            <label class="cbf-label">Pickup Date</label>
+            <label class="cbf-label">Pickup Date (Calendar)</label>
             <div class="cbf-input-wrap">
               <span class="cbf-icon">&#128197;</span>
-              <input type="text" id="${prefix}-date" placeholder="DD-MM-YYYY" value="${existing.tripDate || todayDdMmYyyy()}" required />
+              <input type="date" id="${prefix}-date" value="${ddMmYyyyToIsoDate(existing.tripDate || todayDdMmYyyy())}" required />
             </div>
           </div>
           <div>
-            <label class="cbf-label">Pickup Time (2h Alert • Every 30m)</label>
-            <div class="cbf-input-wrap">
-              <span class="cbf-icon">&#128337;</span>
-              <input type="time" id="${prefix}-time" value="${initPickupTime}" required />
-            </div>
+            <label class="cbf-label">Pickup Time (12-Hr AM/PM)</label>
+            ${renderWebTime12hPicker(`${prefix}-time`, initPickupTime)}
           </div>
         </div>
 
@@ -2801,19 +2934,19 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
         </div>
 
         ${!isInvoiceForm ? `
-          <!-- Form 2: Integrated Trip Expenses Form -->
-          <div id="${prefix}-trip-expenses-section" style="margin-top:18px; padding:16px; border-radius:14px; background:rgba(15,23,42,0.55); border:1.5px solid rgba(251,146,60,0.55);">
-            <div style="margin-bottom:14px; padding:10px 14px; border-radius:10px; background:rgba(249,115,22,0.2); border:1px solid rgba(251,146,60,0.45); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+          <!-- Form 2: Integrated Trip Expenses Form (Sharp, Opaque & Consistent with Booking Details Form) -->
+          <div id="${prefix}-trip-expenses-section" style="margin-top:18px; padding:16px; border-radius:14px; background:#FFFFFF; border:1.5px solid #CBD9F3; box-shadow:none; opacity:1;">
+            <div style="margin-bottom:14px; padding:12px 14px; border-radius:10px; background:#FFF7ED; border:1.5px solid #FB923C; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
               <div>
-                <div style="font-size:14px; font-weight:800; color:#FFEDD5;">2. Trip Expenses Form</div>
+                <div style="font-size:14.5px; font-weight:800; color:#9A3412;">2. Trip Expenses Form</div>
               </div>
-              <span style="font-size:11px; font-weight:800; color:#FDBA74; background:rgba(15,23,42,0.55); padding:4px 10px; border-radius:999px;">STEP 2 OF 2</span>
+              <span style="font-size:11px; font-weight:800; color:#FFFFFF; background:#EA580C; padding:4px 10px; border-radius:999px;">STEP 2 OF 2</span>
             </div>
 
             <div class="cbf-grid-5" style="margin-bottom:12px;">
               <div>
                 <label class="cbf-label amber">&#9981; Fuel Expenses (&#8377;) *</label>
-                <div class="cbf-input-wrap" style="border-color:#F97316;">
+                <div class="cbf-input-wrap" style="border:1.5px solid #EA580C; background:#F8FAFC;">
                   <span class="cbf-icon">&#8377;</span>
                   <input type="number" id="${prefix}-exp-fuel" min="0" placeholder="Enter fuel expense" value="${escapeHtml(initFuelVal)}" oninput="recalcBookingTripExpenses('${prefix}')" required />
                 </div>
@@ -2848,21 +2981,21 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
               </div>
             </div>
 
-            <div class="cbf-grid-2" style="margin-bottom:12px;">
+            <div class="cbf-grid-2" style="margin-bottom:4px;">
               <div>
                 <label class="cbf-label">Trip Expense Notes / Remarks</label>
                 <div class="cbf-input-wrap">
                   <input type="text" id="${prefix}-exp-notes" placeholder="Optional fuel receipt / allowance remarks" value="${escapeHtml(existing.expenseNotes || '')}" />
                 </div>
               </div>
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 14px; border-radius:10px; background:rgba(30,41,59,0.75); border:1px solid rgba(148,163,184,0.3);">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; border-radius:10px; background:#F8FAFC; border:1.5px solid #CBD9F3;">
                 <div>
-                  <div style="font-size:11px; color:#94A3B8; font-weight:700;">Total Trip Expenses</div>
-                  <div style="font-size:15px; font-weight:800; color:#FDBA74;" id="${prefix}-sum-trip-exp">${formatRsDecimal(initTotalExpenses)}</div>
+                  <div style="font-size:11px; color:#475569; font-weight:800; text-transform:uppercase;">Total Trip Expenses</div>
+                  <div style="font-size:16px; font-weight:800; color:#C2410C;" id="${prefix}-sum-trip-exp">${formatRsDecimal(initTotalExpenses)}</div>
                 </div>
                 <div style="text-align:right;">
-                  <div style="font-size:11px; color:#94A3B8; font-weight:700;">Est. Net Trip Profit</div>
-                  <div style="font-size:15px; font-weight:800; color:${initNetProfit >= 0 ? '#4ADE80' : '#F87171'};" id="${prefix}-sum-net-profit">${formatRsDecimal(initNetProfit)}</div>
+                  <div style="font-size:11px; color:#475569; font-weight:800; text-transform:uppercase;">Est. Net Trip Profit</div>
+                  <div style="font-size:16px; font-weight:800; color:${initNetProfit >= 0 ? '#15803D' : '#DC2626'};" id="${prefix}-sum-net-profit">${formatRsDecimal(initNetProfit)}</div>
                 </div>
               </div>
             </div>
@@ -2982,7 +3115,7 @@ function recalcBookingTripExpenses(prefix = 'bk') {
   if (expValEl) expValEl.textContent = formatRsDecimal(totalTripExpenses);
   if (netValEl) {
     netValEl.textContent = formatRsDecimal(netProfit);
-    if (netValEl.style) netValEl.style.color = netProfit >= 0 ? '#4ADE80' : '#F87171';
+    if (netValEl.style) netValEl.style.color = netProfit >= 0 ? '#15803D' : '#DC2626';
   }
 
   const saveBtn = document.getElementById(`${prefix}-save-booking-btn`);
@@ -3264,9 +3397,10 @@ function buildVehicleFormHtml(existing = {}, isMaint = false, prefix = 'vh') {
             </div>
           </div>
           <div>
-            <label class="cbf-label">Present Service Date</label>
+            <label class="cbf-label">Present Service Date (Calendar)</label>
             <div class="cbf-input-wrap">
-              <input type="text" id="${prefix}-srv-date" placeholder="DD-MM-YYYY" value="${existing.serviceDate || todayDdMmYyyy()}" />
+              <span class="cbf-icon">&#128197;</span>
+              <input type="date" id="${prefix}-srv-date" value="${ddMmYyyyToIsoDate(existing.serviceDate || todayDdMmYyyy())}" />
             </div>
           </div>
           <div>
@@ -3286,9 +3420,10 @@ function buildVehicleFormHtml(existing = {}, isMaint = false, prefix = 'vh') {
         <!-- Row 3: Next Service Date | Next Service KM | Insurance Details | Insurance Expiry -->
         <div class="cbf-grid-4" style="margin-bottom:15px;">
           <div>
-            <label class="cbf-label">Next Service Date</label>
+            <label class="cbf-label">Next Service Date (Calendar)</label>
             <div class="cbf-input-wrap">
-              <input type="text" id="${prefix}-next-date" placeholder="DD-MM-YYYY" value="${existing.nextServiceDate || ''}" />
+              <span class="cbf-icon">&#128197;</span>
+              <input type="date" id="${prefix}-next-date" value="${ddMmYyyyToIsoDate(existing.nextServiceDate || '')}" />
             </div>
           </div>
           <div>
@@ -3304,9 +3439,10 @@ function buildVehicleFormHtml(existing = {}, isMaint = false, prefix = 'vh') {
             </div>
           </div>
           <div>
-            <label class="cbf-label">Insurance Expiry</label>
+            <label class="cbf-label">Insurance Expiry (Calendar)</label>
             <div class="cbf-input-wrap">
-              <input type="text" id="${prefix}-ins-exp" placeholder="DD-MM-YYYY" value="${existing.insuranceExpiryDate || ''}" />
+              <span class="cbf-icon">&#128197;</span>
+              <input type="date" id="${prefix}-ins-exp" value="${ddMmYyyyToIsoDate(existing.insuranceExpiryDate || '')}" />
             </div>
           </div>
         </div>
@@ -3314,15 +3450,17 @@ function buildVehicleFormHtml(existing = {}, isMaint = false, prefix = 'vh') {
         <!-- Row 4: Fitness Expiry | Pollution Expiry -->
         <div class="cbf-grid-2">
           <div>
-            <label class="cbf-label">Fitness Expiry</label>
+            <label class="cbf-label">Fitness Expiry (Calendar)</label>
             <div class="cbf-input-wrap">
-              <input type="text" id="${prefix}-fit-exp" placeholder="DD-MM-YYYY" value="${existing.fitnessExpiryDate || ''}" />
+              <span class="cbf-icon">&#128197;</span>
+              <input type="date" id="${prefix}-fit-exp" value="${ddMmYyyyToIsoDate(existing.fitnessExpiryDate || '')}" />
             </div>
           </div>
           <div>
-            <label class="cbf-label">Pollution Expiry</label>
+            <label class="cbf-label">Pollution Expiry (Calendar)</label>
             <div class="cbf-input-wrap">
-              <input type="text" id="${prefix}-pol-exp" placeholder="DD-MM-YYYY" value="${existing.pollutionExpiryDate || ''}" />
+              <span class="cbf-icon">&#128197;</span>
+              <input type="date" id="${prefix}-pol-exp" value="${ddMmYyyyToIsoDate(existing.pollutionExpiryDate || '')}" />
             </div>
           </div>
         </div>
@@ -3550,8 +3688,8 @@ function buildLeadFormHtml(prefix = 'ld', existing = {}) {
               </div>
             </div>
 
-            <!-- Row 3: Pickup Location / City * | Drop-off Destination * | Travel Date & Time * -->
-            <div class="cbf-grid-3">
+            <!-- Row 3: Pickup Location / City * | Drop-off Destination * | Travel Date * | Travel Time (12-Hr AM/PM) * -->
+            <div class="cbf-grid-4">
               <div class="cbf-field">
                 <label class="cbf-label">Pickup Location / City *</label>
                 <div class="cbf-input-wrap">
@@ -3565,11 +3703,15 @@ function buildLeadFormHtml(prefix = 'ld', existing = {}) {
                 </div>
               </div>
               <div class="cbf-field">
-                <label class="cbf-label">Travel Date &amp; Time *</label>
+                <label class="cbf-label">Travel Date (Calendar) *</label>
                 <div class="cbf-input-wrap">
-                  <input type="text" id="${prefix}-travel-datetime" placeholder="dd-mm-yyyy --:--" value="${existing.travelDateTime || todayDdMmYyyy() + ' 09:00 AM'}" required />
-                  <span class="cbf-suffix-tag">&#128197;</span>
+                  <span class="cbf-icon">&#128197;</span>
+                  <input type="date" id="${prefix}-travel-date" value="${ddMmYyyyToIsoDate(String(existing.travelDateTime || '').trim().split(' ')[0] || todayDdMmYyyy())}" required />
                 </div>
+              </div>
+              <div class="cbf-field">
+                <label class="cbf-label">Travel Time (12-Hr AM/PM) *</label>
+                ${renderWebTime12hPicker(`${prefix}-travel-time`, String(existing.travelDateTime || '').trim().split(' ').slice(1).join(' ') || '09:00 AM')}
               </div>
             </div>
 
@@ -4404,7 +4546,7 @@ function submitPaymentForm(e, existingId = '', prefix = 'pay') {
   const amount = Math.max(0, Number(document.getElementById(`${prefix}-amount`)?.value) || 0);
   const channel = document.getElementById(`${prefix}-channel`)?.value || 'UPI';
   const status = document.getElementById(`${prefix}-status`)?.value || 'Paid';
-  const payDate = document.getElementById(`${prefix}-date`)?.value.trim() || todayDdMmYyyy();
+  const payDate = isoDateToDdMmYyyy(document.getElementById(`${prefix}-date`)?.value.trim()) || todayDdMmYyyy();
   const refNo = document.getElementById(`${prefix}-ref`)?.value.trim() || '';
 
   const payload = {
@@ -4548,10 +4690,10 @@ function buildPaymentFormHtml(existing = {}, prefix = 'pay') {
         <!-- Row 4: Payment Date | Transaction Ref -->
         <div class="cbf-grid-2" style="margin-bottom:14px;">
           <div>
-            <label class="cbf-label">Payment Date (DD-MM-YYYY)</label>
+            <label class="cbf-label">Payment Date (Calendar)</label>
             <div class="cbf-input-wrap">
               <span class="cbf-icon">&#128197;</span>
-              <input type="text" id="${prefix}-date" placeholder="DD-MM-YYYY" value="${curDate}" />
+              <input type="date" id="${prefix}-date" value="${ddMmYyyyToIsoDate(curDate)}" />
             </div>
           </div>
           <div>
@@ -5093,16 +5235,44 @@ function renderUserRolesSection() {
 
 function renderReportsSection() {
   const header = renderModuleHeader('Reports & Export', 'Download Full Report', "downloadFinancialReportDoc('ALL')");
-  const valid = state.bookings.filter(b => b.tripStatus !== 'Cancelled');
+  const valid = filterBookingsByReportDateRange(
+    state.bookings.filter(b => b.tripStatus !== 'Cancelled'),
+    state.reportFromDate,
+    state.reportToDate
+  );
   const totalRevenue = valid.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
   const tripExpenses = valid.reduce((s, b) => s + (Number(b.expenseAmount) || 0), 0);
   const vehExpenses = state.vehicles.reduce((s, v) => s + (Number(v.maintenanceCost) || 0), 0);
   const totalGst = valid.reduce((s, b) => s + (Number(b.gstAmount) || 0), 0);
   const netProfit = totalRevenue - (tripExpenses + vehExpenses) - totalGst;
+  const hasDateFilter = Boolean(state.reportFromDate || state.reportToDate);
 
   return header + `
+    <div class="crm-white-card" style="margin-bottom:14px; border:1.5px solid #CBD9F3;">
+      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+        <div class="card-main-heading" style="margin:0;">&#128197; Select Report Date Range (Calendar)</div>
+        ${hasDateFilter ? `<button type="button" class="btn-outlined" onclick="clearReportDateFilter()">Clear Dates</button>` : ''}
+      </div>
+      <div class="cbf-grid-2" style="margin-bottom:0;">
+        <div>
+          <label class="cbf-label">From Date (Calendar)</label>
+          <div class="cbf-input-wrap">
+            <span class="cbf-icon">&#128197;</span>
+            <input type="date" id="report-from-date" value="${ddMmYyyyToIsoDate(state.reportFromDate)}" onchange="updateReportDateFilter('from', this.value)" />
+          </div>
+        </div>
+        <div>
+          <label class="cbf-label">To Date (Calendar)</label>
+          <div class="cbf-input-wrap">
+            <span class="cbf-icon">&#128197;</span>
+            <input type="date" id="report-to-date" value="${ddMmYyyyToIsoDate(state.reportToDate)}" onchange="updateReportDateFilter('to', this.value)" />
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="crm-white-card">
-      <div class="card-main-heading" style="margin-bottom:10px;">Complete Revenue, Expenses &amp; Net Operating Profit Summary</div>
+      <div class="card-main-heading" style="margin-bottom:10px;">Complete Revenue, Expenses &amp; Net Operating Profit Summary (${valid.length} Trips)</div>
       <div class="icy-summary-box">
         <div>Gross Billed Revenue: ${formatInr(totalRevenue)}</div>
         <div>Combined Expenses: ${formatInr(tripExpenses + vehExpenses)}</div>
@@ -5516,7 +5686,7 @@ function collectBookingDraftFromDom(prefix = 'bk') {
     companyName: document.getElementById(`${prefix}-company`)?.value.trim() || '',
     customerAddress: document.getElementById(`${prefix}-address`)?.value.trim() || '',
     customerPhone: document.getElementById(`${prefix}-phone`)?.value.trim() || '',
-    tripDate: document.getElementById(`${prefix}-date`)?.value.trim() || todayDdMmYyyy(),
+    tripDate: isoDateToDdMmYyyy(document.getElementById(`${prefix}-date`)?.value.trim()) || todayDdMmYyyy(),
     pickupLocation: document.getElementById(`${prefix}-pickup`)?.value.trim() || 'Vijayawada',
     dropLocation: document.getElementById(`${prefix}-drop`)?.value.trim() || 'Destination',
     tripPackage: document.getElementById(`${prefix}-trip-package`)?.value || 'Only Drop',
@@ -5615,11 +5785,11 @@ function downloadFormEntry(formType, prefix = '') {
       { label: 'Manufacturing Year', value: document.getElementById(`${p}-year`)?.value.trim() || 'N/A' },
       { label: 'Fleet Category', value: document.getElementById(`${p}-category`)?.value || 'Sedan' },
       { label: 'Running Odometer (KM)', value: (document.getElementById(`${p}-run-km`)?.value || '0') + ' KM' },
-      { label: 'Present Service Date & KM', value: `${document.getElementById(`${p}-srv-date`)?.value || 'N/A'} (${document.getElementById(`${p}-srv-km`)?.value || '0'} KM)` },
-      { label: 'Next Service Date & KM', value: `${document.getElementById(`${p}-next-date`)?.value || 'N/A'} (${document.getElementById(`${p}-next-km`)?.value || '0'} KM)` },
+      { label: 'Present Service Date & KM', value: `${isoDateToDdMmYyyy(document.getElementById(`${p}-srv-date`)?.value) || 'N/A'} (${document.getElementById(`${p}-srv-km`)?.value || '0'} KM)` },
+      { label: 'Next Service Date & KM', value: `${isoDateToDdMmYyyy(document.getElementById(`${p}-next-date`)?.value) || 'N/A'} (${document.getElementById(`${p}-next-km`)?.value || '0'} KM)` },
       { label: 'Service / Maintenance Cost', value: formatRsDecimal(document.getElementById(`${p}-cost`)?.value || 0) },
-      { label: 'Insurance Details & Expiry', value: `${document.getElementById(`${p}-ins`)?.value || 'N/A'} (Exp: ${document.getElementById(`${p}-ins-exp`)?.value || 'N/A'})` },
-      { label: 'Fitness & Pollution Expiry', value: `FC: ${document.getElementById(`${p}-fit-exp`)?.value || 'N/A'} | PUC: ${document.getElementById(`${p}-pol-exp`)?.value || 'N/A'}` },
+      { label: 'Insurance Details & Expiry', value: `${document.getElementById(`${p}-ins`)?.value || 'N/A'} (Exp: ${isoDateToDdMmYyyy(document.getElementById(`${p}-ins-exp`)?.value) || 'N/A'})` },
+      { label: 'Fitness & Pollution Expiry', value: `FC: ${isoDateToDdMmYyyy(document.getElementById(`${p}-fit-exp`)?.value) || 'N/A'} | PUC: ${isoDateToDdMmYyyy(document.getElementById(`${p}-pol-exp`)?.value) || 'N/A'}` },
       { label: 'Next Service Note', value: document.getElementById(`${p}-next-note`)?.value.trim() || 'None' }
     ];
     const sheetHtml = buildGenericAndroidSheetHtml('VEHICLE & MAINTENANCE', `${model} (${reg})`, 'Fleet Vehicle & Maintenance Record', rows);
@@ -5643,7 +5813,7 @@ function downloadFormEntry(formType, prefix = '') {
       { label: 'Vehicle Preference', value: document.getElementById(`${p}-vehicle-pref`)?.value || 'AC Sedan' },
       { label: 'Pickup Location / City', value: pickup },
       { label: 'Drop-off Destination', value: drop },
-      { label: 'Travel Date & Time', value: document.getElementById(`${p}-travel-datetime`)?.value.trim() || 'N/A' },
+      { label: 'Travel Date & Time', value: `${isoDateToDdMmYyyy(document.getElementById(`${p}-travel-date`)?.value) || todayDdMmYyyy()} ${formatPickupTime12h(document.getElementById(`${p}-travel-time`)?.value || '09:00')}` },
       { label: 'Lead Status & Priority', value: `${document.getElementById(`${p}-status`)?.value || 'New'} | Priority: ${document.getElementById(`${p}-priority`)?.value || 'Medium'} | Pax: ${document.getElementById(`${p}-passengers`)?.value || '1'}` },
       { label: 'Customer Requirements & Notes', value: document.getElementById(`${p}-notes`)?.value.trim() || 'None' },
       { label: 'Referral / Lead Source', value: document.getElementById(`${p}-source`)?.value || 'Direct Phone Call' },
@@ -5953,7 +6123,11 @@ function downloadCustomerDataDoc(custId = null) {
 }
 
 function downloadFinancialReportDoc(reportType = 'ALL') {
-  const validBookings = state.bookings.filter(b => b.tripStatus !== 'Cancelled');
+  const validBookings = filterBookingsByReportDateRange(
+    state.bookings.filter(b => b.tripStatus !== 'Cancelled'),
+    state.reportFromDate,
+    state.reportToDate
+  );
   const totalRevenue = validBookings.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
   const paidRevenue = validBookings.filter(b => b.paymentStatus === 'Paid').reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
   const pendingRevenue = validBookings.filter(b => b.paymentStatus !== 'Paid').reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
@@ -5973,12 +6147,16 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
     ? 'Profits History Report'
     : 'Revenue, Expenses & Profits History Report';
 
+  const periodSuffix = (state.reportFromDate || state.reportToDate)
+    ? ` &nbsp;|&nbsp; Period: ${escapeHtml(state.reportFromDate || 'Start')} to ${escapeHtml(state.reportToDate || 'Today')}`
+    : '';
+
   const ledgerRows = validBookings.map(b => {
     const tripProfit = (Number(b.totalAmount) || 0) - (Number(b.expenseAmount) || 0) - (Number(b.gstAmount) || 0);
     return `
       <tr>
-        <td>${b.tripDate}</td>
-        <td>${b.customerName} (${b.pickupLocation} → ${b.dropLocation})</td>
+        <td>${escapeHtml(isoDateToDdMmYyyy(b.tripDate))}</td>
+        <td>${escapeHtml(b.customerName || 'Customer')}</td>
         <td style="text-align:right; font-weight:800;">${formatRsDecimal(b.totalAmount)}</td>
         <td style="text-align:right;">${formatRsDecimal(b.expenseAmount)}</td>
         <td style="text-align:right; font-weight:800; color:#15803D;">${formatRsDecimal(tripProfit)}</td>
@@ -5994,7 +6172,7 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
           <div>
             <div class="ati-agency-name">${headerTitle}</div>
             <div class="ati-agency-sub">${displayAgency} &nbsp;|&nbsp; GSTIN: ${displayGstin}</div>
-            <div class="ati-agency-sub">Saved Trips: ${validBookings.length} &nbsp;|&nbsp; Saved Vehicles: ${state.vehicles.length}</div>
+            <div class="ati-agency-sub">Saved Trips: ${validBookings.length} &nbsp;|&nbsp; Saved Vehicles: ${state.vehicles.length}${periodSuffix}</div>
           </div>
         </div>
         <div class="ati-header-right">
@@ -6032,7 +6210,7 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
           <thead>
             <tr>
               <th>DATE</th>
-              <th>CUSTOMER / ROUTE</th>
+              <th>CUSTOMER</th>
               <th style="text-align:right;">REVENUE</th>
               <th style="text-align:right;">EXPENSE</th>
               <th style="text-align:right;">PROFIT</th>
@@ -6295,6 +6473,7 @@ function submitBookingForm(e, existingId, prefix = 'bk') {
   let driverName = document.getElementById(`${prefix}-driver`)?.value?.trim() || '';
   let driverPhone = document.getElementById(`${prefix}-driver-phone`)?.value?.trim() || '';
   const vehNo = (document.getElementById(`${prefix}-veh-no`)?.value || '').trim().toUpperCase();
+  syncWebTime12h(`${prefix}-time`);
   const pickupTime = document.getElementById(`${prefix}-time`)?.value?.trim() || defaultPickupTime24h();
   if (!driverName && state.drivers && state.drivers.length > 0) {
     const availDriver = state.drivers.find(d => d.status !== 'On Trip') || state.drivers[0];
@@ -6312,7 +6491,7 @@ function submitBookingForm(e, existingId, prefix = 'bk') {
     companyName: capitalizeFirstAlphabet(document.getElementById(`${prefix}-company`)?.value?.trim() || ''),
     customerAddress: capitalizeFirstAlphabet(document.getElementById(`${prefix}-address`)?.value?.trim() || ''),
     customerPhone: customerPhoneRaw,
-    tripDate: document.getElementById(`${prefix}-date`)?.value?.trim() || todayDdMmYyyy(),
+    tripDate: isoDateToDdMmYyyy(document.getElementById(`${prefix}-date`)?.value?.trim()) || todayDdMmYyyy(),
     pickupTime: pickupTime,
     reminderDismissed: false,
     lastRemindedAt: 0,
@@ -6411,15 +6590,15 @@ function submitVehicleForm(e, existingId, prefix = 'vh') {
     manufacturingYear: document.getElementById(`${prefix}-year`).value.trim(),
     category: document.getElementById(`${prefix}-category`).value,
     presentRunningKilometers: Number(document.getElementById(`${prefix}-run-km`).value) || 0,
-    serviceDate: document.getElementById(`${prefix}-srv-date`).value.trim(),
+    serviceDate: isoDateToDdMmYyyy(document.getElementById(`${prefix}-srv-date`).value.trim()),
     serviceKilometers: Number(document.getElementById(`${prefix}-srv-km`).value) || 0,
-    nextServiceDate: document.getElementById(`${prefix}-next-date`).value.trim(),
+    nextServiceDate: isoDateToDdMmYyyy(document.getElementById(`${prefix}-next-date`).value.trim()),
     nextServiceKilometers: Number(document.getElementById(`${prefix}-next-km`).value) || 0,
     maintenanceCost: Number(document.getElementById(`${prefix}-cost`).value) || 0,
     insuranceDetails: document.getElementById(`${prefix}-ins`).value.trim(),
-    insuranceExpiryDate: document.getElementById(`${prefix}-ins-exp`).value.trim(),
-    fitnessExpiryDate: document.getElementById(`${prefix}-fit-exp`).value.trim(),
-    pollutionExpiryDate: document.getElementById(`${prefix}-pol-exp`).value.trim(),
+    insuranceExpiryDate: isoDateToDdMmYyyy(document.getElementById(`${prefix}-ins-exp`).value.trim()),
+    fitnessExpiryDate: isoDateToDdMmYyyy(document.getElementById(`${prefix}-fit-exp`).value.trim()),
+    pollutionExpiryDate: isoDateToDdMmYyyy(document.getElementById(`${prefix}-pol-exp`).value.trim()),
     partsChanged: document.getElementById(`${prefix}-next-note`).value.trim(),
     status: 'Available'
   };
@@ -6533,7 +6712,12 @@ function submitLeadForm(e, prefix = 'ld', existingId = '') {
     pickupLocation: pickup,
     dropLocation: drop,
     routeSummary: `${pickup} to ${drop}`,
-    travelDateTime: document.getElementById(`${prefix}-travel-datetime`)?.value.trim() || '',
+    travelDateTime: (() => {
+      syncWebTime12h(`${prefix}-travel-time`);
+      const dStr = isoDateToDdMmYyyy(document.getElementById(`${prefix}-travel-date`)?.value?.trim()) || todayDdMmYyyy();
+      const t24 = document.getElementById(`${prefix}-travel-time`)?.value?.trim() || '09:00';
+      return `${dStr} ${formatPickupTime12h(t24)}`;
+    })(),
     status: document.getElementById(`${prefix}-status`)?.value || 'New (Fresh Inquiry)',
     priority: document.getElementById(`${prefix}-priority`)?.value || 'Medium',
     passengersCount: Number(document.getElementById(`${prefix}-passengers`)?.value) || 1,

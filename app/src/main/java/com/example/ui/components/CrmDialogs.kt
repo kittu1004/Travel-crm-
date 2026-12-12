@@ -605,7 +605,7 @@ private fun FormSelectDropdown(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FormCalendarDateField(
+internal fun FormCalendarDateField(
   dateValue: String,
   onDateChange: (String) -> Unit,
   label: String = "Date (DD-MM-YYYY)",
@@ -617,28 +617,35 @@ private fun FormCalendarDateField(
     OutlinedTextField(
       value = dateValue,
       onValueChange = { onDateChange(it) },
-      label = { Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-      placeholder = { Text("DD-MM-YYYY", fontSize = 11.sp, color = TextSecondarySlate.copy(alpha = 0.65f)) },
+      label = { Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = TextPrimaryDark) },
+      placeholder = { Text("DD-MM-YYYY", fontSize = 11.sp, color = TextSecondarySlate) },
       leadingIcon = {
         IconButton(
           onClick = { showCalendarDialog = true },
-          modifier = Modifier.size(24.dp)
+          modifier = Modifier.size(36.dp)
         ) {
           Icon(
             imageVector = Icons.Default.CalendarMonth,
             contentDescription = "Open Calendar",
             tint = SidebarActiveBlue,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(18.dp)
           )
+        }
+      },
+      trailingIcon = {
+        TextButton(onClick = { showCalendarDialog = true }) {
+          Text("Calendar", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = SidebarActiveBlue)
         }
       },
       singleLine = true,
       shape = RoundedCornerShape(10.dp),
       colors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = SidebarActiveBlue,
-        unfocusedBorderColor = Color(0xFFCBD9F3),
+        unfocusedBorderColor = Color(0xFF94B4E8),
         focusedContainerColor = Color.White,
-        unfocusedContainerColor = Color(0xFFF6F9FF)
+        unfocusedContainerColor = Color.White,
+        focusedTextColor = TextPrimaryDark,
+        unfocusedTextColor = TextPrimaryDark
       ),
       modifier = Modifier
         .fillMaxWidth()
@@ -689,10 +696,10 @@ private fun FormCalendarDateField(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FormPickupTimeField(
+internal fun FormPickupTimeField(
   timeValue24h: String,
   onTimeChange24h: (String) -> Unit,
-  label: String = "Pickup Time (2h Reminder Alert)",
+  label: String = "Pickup Time (12-Hr AM/PM)",
   modifier: Modifier = Modifier,
 ) {
   var showTimeDialog by remember { mutableStateOf(false) }
@@ -703,32 +710,34 @@ private fun FormPickupTimeField(
       value = displayText,
       onValueChange = {},
       readOnly = true,
-      label = { Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+      label = { Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = TextPrimaryDark) },
       leadingIcon = {
         IconButton(
           onClick = { showTimeDialog = true },
-          modifier = Modifier.size(24.dp)
+          modifier = Modifier.size(36.dp)
         ) {
           Icon(
             imageVector = Icons.Default.Schedule,
-            contentDescription = "Select Pickup Time",
+            contentDescription = "Select 12-Hour Time (AM/PM)",
             tint = SidebarActiveBlue,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(18.dp)
           )
         }
       },
       trailingIcon = {
         TextButton(onClick = { showTimeDialog = true }) {
-          Text("Change", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SidebarActiveBlue)
+          Text("AM/PM", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = SidebarActiveBlue)
         }
       },
       singleLine = true,
       shape = RoundedCornerShape(10.dp),
       colors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = SidebarActiveBlue,
-        unfocusedBorderColor = Color(0xFFCBD9F3),
+        unfocusedBorderColor = Color(0xFF94B4E8),
         focusedContainerColor = Color.White,
-        unfocusedContainerColor = Color(0xFFF6F9FF)
+        unfocusedContainerColor = Color.White,
+        focusedTextColor = TextPrimaryDark,
+        unfocusedTextColor = TextPrimaryDark
       ),
       modifier = Modifier
         .fillMaxWidth()
@@ -748,7 +757,7 @@ private fun FormPickupTimeField(
 
     AlertDialog(
       onDismissRequest = { showTimeDialog = false },
-      title = { Text("Select Pickup Time", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) },
+      title = { Text("Select Time (12-Hr AM/PM)", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = TextPrimaryDark) },
       text = {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
           TimePicker(state = timePickerState)
@@ -1052,25 +1061,45 @@ fun NewBookingDialog(
     UnifiedFormContainer {
       if (!isInvoiceForm) {
         Surface(
-          color = Color(0xFFECF3FF),
+          color = Color(0xFFEFF6FF),
           shape = RoundedCornerShape(10.dp),
-          border = BorderStroke(1.dp, SidebarActiveBlue.copy(alpha = 0.25f)),
+          border = BorderStroke(1.5.dp, Color(0xFF93C5FD)),
           modifier = Modifier
             .fillMaxWidth()
             .testTag("booking_details_form_section")
         ) {
-          Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            Text(
-              text = "1. Booking Details Form",
-              fontSize = 13.5.sp,
-              fontWeight = FontWeight.ExtraBold,
-              color = SidebarActiveBlue
-            )
-            Text(
-              text = "Enter customer, trip route, cab & vehicle model, driver, and billing details.",
-              fontSize = 11.sp,
-              color = TextSecondarySlate
-            )
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "1. Booking Details Form",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = SidebarActiveBlue
+              )
+              Text(
+                text = "Enter customer, trip route, cab & vehicle, driver, and billing details.",
+                fontSize = 11.sp,
+                color = TextPrimaryDark
+              )
+            }
+            Surface(
+              color = SidebarActiveBlue,
+              shape = RoundedCornerShape(50)
+            ) {
+              Text(
+                text = "STEP 1 OF 2",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+              )
+            }
           }
         }
       }
@@ -1390,24 +1419,50 @@ fun NewBookingDialog(
       }
     }
 
-    // Form 2: Integrated Trip Expenses Form (Booking History New Booking screen)
+    // Form 2: Integrated Trip Expenses Form (sharp, high-contrast, identical clarity to Booking Details Form)
     if (!isInvoiceForm) {
-      UnifiedFormContainer {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(14.dp))
+          .background(Color.White)
+          .border(1.5.dp, Color(0xFFCBD9F3), RoundedCornerShape(14.dp))
+          .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+      ) {
         Surface(
-          color = KpiOrangeBg,
+          color = Color(0xFFFFF7ED),
           shape = RoundedCornerShape(10.dp),
-          border = BorderStroke(1.dp, KpiOrangeIcon.copy(alpha = 0.35f)),
+          border = BorderStroke(1.5.dp, Color(0xFFFB923C)),
           modifier = Modifier
             .fillMaxWidth()
             .testTag("trip_expenses_form_section")
         ) {
-          Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+          ) {
             Text(
               text = "2. Trip Expenses Form",
-              fontSize = 13.5.sp,
+              fontSize = 14.sp,
               fontWeight = FontWeight.ExtraBold,
-              color = KpiOrangeIcon
+              color = Color(0xFF9A3412)
             )
+            Surface(
+              color = Color(0xFFEA580C),
+              shape = RoundedCornerShape(50)
+            ) {
+              Text(
+                text = "STEP 2 OF 2",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+              )
+            }
           }
         }
 
@@ -1475,30 +1530,27 @@ fun NewBookingDialog(
         )
 
         Surface(
-          color = if (isFuelExpenseEntered) KpiGreenBg else KpiOrangeBg,
+          color = Color(0xFFF8FAFC),
           shape = RoundedCornerShape(10.dp),
-          border = BorderStroke(
-            1.dp,
-            if (isFuelExpenseEntered) KpiGreenIcon.copy(alpha = 0.35f) else KpiOrangeIcon.copy(alpha = 0.35f)
-          ),
+          border = BorderStroke(1.5.dp, Color(0xFFCBD9F3)),
           modifier = Modifier.fillMaxWidth()
         ) {
           Column(
             modifier = Modifier
               .fillMaxWidth()
-              .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+              .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
           ) {
             Text(
               text = "Total Trip Expenses: ${formatInr(liveTotalTripExpenses)}",
-              fontSize = 12.5.sp,
+              fontSize = 13.sp,
               fontWeight = FontWeight.ExtraBold,
               color = TextPrimaryDark
             )
             Text(
               text = "Estimated Net Profit: ${formatInr(liveNetTripProfit)}",
-              fontSize = 12.sp,
-              fontWeight = FontWeight.Bold,
+              fontSize = 12.5.sp,
+              fontWeight = FontWeight.ExtraBold,
               color = if (liveNetTripProfit >= 0L) KpiGreenIcon else KpiRedIcon
             )
           }
@@ -2440,8 +2492,29 @@ fun AddLeadDialog(
       } ?: ""
     )
   }
-  var travelDateTime by remember(initialLead) {
-    mutableStateOf(initialLead?.travelDateTime?.ifBlank { defaultTravelDateTime } ?: defaultTravelDateTime)
+  val defaultTravelDate = remember {
+    val sdf = SimpleDateFormat("dd-MM-yyyy", Locale.US)
+    sdf.format(Date())
+  }
+  var travelDate by remember(initialLead) {
+    val raw = initialLead?.travelDateTime?.trim().orEmpty()
+    val datePart = raw.substringBefore(" ").trim()
+    mutableStateOf(if (datePart.isNotBlank()) formatToDdMmYyyy(datePart) else defaultTravelDate)
+  }
+  var travelTime24h by remember(initialLead) {
+    val raw = initialLead?.travelDateTime?.trim().orEmpty()
+    val timePart = raw.substringAfter(" ", "").trim()
+    val parsed24 = runCatching {
+      if (timePart.isBlank()) "09:00"
+      else if (timePart.uppercase(Locale.US).contains("AM") || timePart.uppercase(Locale.US).contains("PM")) {
+        val inFmt = SimpleDateFormat("hh:mm a", Locale.US)
+        val outFmt = SimpleDateFormat("HH:mm", Locale.US)
+        outFmt.format(inFmt.parse(timePart)!!)
+      } else {
+        timePart.take(5)
+      }
+    }.getOrDefault("09:00")
+    mutableStateOf(parsed24)
   }
   var tripType by remember(initialLead) {
     mutableStateOf(normalizeLeadTripType(initialLead?.tripType))
@@ -2486,7 +2559,8 @@ fun AddLeadDialog(
       clientEmail = ""
       pickupLocation = ""
       dropLocation = ""
-      travelDateTime = defaultTravelDateTime
+      travelDate = defaultTravelDate
+      travelTime24h = "09:00"
       tripType = "One-Way Cab"
       vehiclePref = LEAD_VEHICLE_PREFERENCES.first()
       quoteText = ""
@@ -2511,6 +2585,7 @@ fun AddLeadDialog(
         cleanPickup.isNotBlank() -> cleanPickup
         else -> cleanDrop
       }
+      val combinedTravelDateTime = "${formatToDdMmYyyy(travelDate.ifBlank { defaultTravelDate })} ${BookingReminderManager.formatDisplayTime(travelTime24h)}"
       onConfirm(
         name.trim(),
         phone.trim(),
@@ -2519,7 +2594,7 @@ fun AddLeadDialog(
         cleanPickup,
         cleanDrop,
         combinedRoute,
-        travelDateTime.trim(),
+        combinedTravelDateTime.trim(),
         tripType,
         vehiclePref,
         quoteText.toLongOrNull() ?: 0L,
@@ -2635,9 +2710,15 @@ fun AddLeadDialog(
         modifier = Modifier.fillMaxWidth().testTag("lead_drop_input")
       )
       FormCalendarDateField(
-        dateValue = travelDateTime,
-        onDateChange = { travelDateTime = it },
-        label = "Travel Date & Time *",
+        dateValue = travelDate,
+        onDateChange = { travelDate = it },
+        label = "Travel Date (DD-MM-YYYY) *",
+        modifier = Modifier.fillMaxWidth()
+      )
+      FormPickupTimeField(
+        timeValue24h = travelTime24h,
+        onTimeChange24h = { travelTime24h = it },
+        label = "Travel Time (12-Hr AM/PM) *",
         modifier = Modifier.fillMaxWidth()
       )
 

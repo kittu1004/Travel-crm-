@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PictureAsPdf
@@ -41,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,7 +86,39 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
 import java.util.Locale
+
+internal fun parseReportDateMillis(rawDate: String): Long? {
+  val clean = rawDate.trim()
+  if (clean.isBlank()) return null
+  val patterns = listOf("dd-MM-yyyy", "yyyy-MM-dd", "dd/MM/yyyy")
+  for (pattern in patterns) {
+    try {
+      val sdf = SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }
+      val parsed = sdf.parse(clean)
+      if (parsed != null) return parsed.time
+    } catch (_: Exception) {
+    }
+  }
+  return null
+}
+
+internal fun filterBookingsByDateRange(
+  bookings: List<Booking>,
+  fromDate: String,
+  toDate: String,
+): List<Booking> {
+  val fromMs = parseReportDateMillis(fromDate)
+  val toMs = parseReportDateMillis(toDate)?.let { it + 86_399_999L }
+  if (fromMs == null && toMs == null) return bookings
+  return bookings.filter { b ->
+    val tripMs = parseReportDateMillis(com.example.data.formatToDdMmYyyy(b.tripDate)) ?: return@filter false
+    val afterFrom = fromMs == null || tripMs >= fromMs
+    val beforeTo = toMs == null || tripMs <= toMs
+    afterFrom && beforeTo
+  }
+}
 
 fun buildInvoiceNumber(booking: Booking): String {
   val digits = booking.id.filter { it.isDigit() }.takeLast(2)
@@ -286,8 +320,8 @@ suspend fun generateBookingInvoicePdf(
     canvas.drawText("Date: $formattedDate", 545f, 105f, rightWhiteSub)
 
     // 2. Two Side-by-Side Rounded Info Boxes
-    val leftBox = RectF(36f, 140f, 291f, 224f)
-    val rightBox = RectF(304f, 140f, 559f, 224f)
+    val leftBox = RectF(36f, 140f, 291f, 240f)
+    val rightBox = RectF(304f, 140f, 559f, 240f)
     canvas.drawRoundRect(leftBox, 8f, 8f, cardBgPaint)
     canvas.drawRoundRect(leftBox, 8f, 8f, borderPaint)
     canvas.drawRoundRect(rightBox, 8f, 8f, cardBgPaint)
@@ -316,14 +350,20 @@ suspend fun generateBookingInvoicePdf(
       Paint(boldDarkPaint).apply { textSize = 9.5f }
     )
     canvas.drawText(
-      "Driver: ${booking.driverName.ifBlank { "N/A" }}   |   Trip: ${booking.tripPackage.ifBlank { "Only Drop" }}",
+      "Driver: ${booking.driverName.ifBlank { "N/A" }}   |   Ph: ${booking.driverPhone.ifBlank { "N/A" }}",
       318f,
       210f,
+      Paint(boldDarkPaint).apply { textSize = 9.2f }
+    )
+    canvas.drawText(
+      "Trip: ${booking.tripPackage.ifBlank { "Only Drop" }}",
+      318f,
+      226f,
       regularSlatePaint
     )
 
     // 3. Fare Particulars Table
-    val tableTop = 240f
+    val tableTop = 256f
     val rowCount = if (booking.parkingCharges > 0L) 3 else 2
     val tableHeight = 26f + (rowCount * 42f)
     val tableOuterRect = RectF(36f, tableTop, 559f, tableTop + tableHeight)
@@ -1033,7 +1073,13 @@ fun InvoicePdfGeneratedDialog(
             color = TextPrimaryDark
           )
           Text(
-            text = "Driver: ${booking.driverName.ifBlank { "N/A" }} | Trip: ${booking.tripPackage.ifBlank { "Only Drop" }}",
+            text = "Driver: ${booking.driverName.ifBlank { "N/A" }} | Ph: ${booking.driverPhone.ifBlank { "N/A" }}",
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 9.5.sp,
+            color = TextPrimaryDark
+          )
+          Text(
+            text = "Trip: ${booking.tripPackage.ifBlank { "Only Drop" }}",
             fontSize = 9.5.sp,
             color = TextSecondarySlate
           )
@@ -1731,9 +1777,15 @@ suspend fun generateFinancialHistoryPdf(
   agencyName: String,
   agencyGstin: String,
   reportType: String, // "ALL", "REVENUE", "EXPENSES", "PROFITS"
+  fromDate: String = "",
+  toDate: String = "",
 ): Result<File> = withContext(Dispatchers.IO) {
   runCatching {
-    val validBookings = bookings.filter { it.tripStatus != "Cancelled" }
+    val validBookings = filterBookingsByDateRange(
+      bookings = bookings.filter { it.tripStatus != "Cancelled" },
+      fromDate = fromDate,
+      toDate = toDate
+    )
     val totalRevenue = validBookings.sumOf { it.totalAmount }
     val paidRevenue = validBookings.filter { it.paymentStatus == "Paid" }.sumOf { it.totalAmount }
     val pendingRevenue = validBookings.filter { it.paymentStatus != "Paid" }.sumOf { it.totalAmount }
@@ -1804,12 +1856,18 @@ suspend fun generateFinancialHistoryPdf(
       else -> "Revenue, Expenses & Profits History Report"
     }
 
+    val periodSuffix = if (fromDate.isNotBlank() || toDate.isNotBlank()) {
+      "  |  Period: ${fromDate.ifBlank { "Start" }} to ${toDate.ifBlank { "Today" }}"
+    } else {
+      ""
+    }
+
     canvas.drawRect(0f, 0f, 595f, 102f, royalBluePaint)
     canvas.drawText(headerTitle, 36f, 44f, titleWhitePaint)
     val displayAgency = agencyName.ifBlank { "APEX CABS" }
     val displayGstin = agencyGstin.ifBlank { "37ABCDE1234F1Z5" }
     canvas.drawText("$displayAgency  |  GSTIN: $displayGstin", 36f, 66f, subWhitePaint)
-    canvas.drawText("Saved Trips: ${validBookings.size}  |  Saved Vehicles: ${vehicles.size}", 36f, 86f, subWhitePaint)
+    canvas.drawText("Saved Trips: ${validBookings.size}  |  Saved Vehicles: ${vehicles.size}$periodSuffix", 36f, 86f, subWhitePaint)
 
     // Summary Box
     val summaryRect = RectF(36f, 120f, 559f, 290f)
@@ -1842,7 +1900,7 @@ suspend fun generateFinancialHistoryPdf(
     canvas.drawText("Net Profit (Revenue - Combined Expenses - GST)", 50f, y, headingPaint)
     canvas.drawText(formatRsDecimal(netProfit), 543f, y, rightBoldPaint)
 
-    // Ledger Table
+    // Ledger Table (Route intentionally omitted from downloaded PDF report)
     var tableY = 316f
     canvas.drawText("SAVED REVENUE, EXPENSES & PROFITS LEDGER", 36f, tableY, headingPaint)
     tableY += 14f
@@ -1850,7 +1908,7 @@ suspend fun generateFinancialHistoryPdf(
     canvas.drawRoundRect(thRect, 6f, 6f, royalBluePaint)
     val thWhite = Paint(titleWhitePaint).apply { textSize = 9.5f }
     canvas.drawText("DATE", 46f, tableY + 17f, thWhite)
-    canvas.drawText("CUSTOMER / ROUTE", 118f, tableY + 17f, thWhite)
+    canvas.drawText("CUSTOMER", 118f, tableY + 17f, thWhite)
     canvas.drawText("REVENUE", 315f, tableY + 17f, thWhite)
     canvas.drawText("EXPENSE", 405f, tableY + 17f, thWhite)
     canvas.drawText("PROFIT", 490f, tableY + 17f, thWhite)
@@ -1859,7 +1917,7 @@ suspend fun generateFinancialHistoryPdf(
     validBookings.take(16).forEach { b ->
       val tripProfit = b.totalAmount - b.expenseAmount - b.gstAmount
       canvas.drawText(com.example.data.formatToDdMmYyyy(b.tripDate), 46f, rowY, bodyPaint)
-      canvas.drawText("${b.customerName} (${b.pickupLocation}->${b.dropLocation})".take(28), 118f, rowY, bodyPaint)
+      canvas.drawText(b.customerName.ifBlank { "Customer" }.take(28), 118f, rowY, bodyPaint)
       canvas.drawText(formatInr(b.totalAmount), 315f, rowY, boldBodyPaint)
       canvas.drawText(formatInr(b.expenseAmount), 405f, rowY, bodyPaint)
       canvas.drawText(formatInr(tripProfit), 490f, rowY, boldBodyPaint)
@@ -1883,14 +1941,20 @@ fun FinancialReportPdfDownloadDialog(
   agencyName: String,
   agencyGstin: String,
   reportType: String,
+  initialFromDate: String = "",
+  initialToDate: String = "",
   onDismiss: () -> Unit,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
+  var fromDate by remember(initialFromDate) { mutableStateOf(initialFromDate) }
+  var toDate by remember(initialToDate) { mutableStateOf(initialToDate) }
   var generatedFile by remember { mutableStateOf<File?>(null) }
   var errorText by remember { mutableStateOf<String?>(null) }
 
-  val validBookings = remember(bookings) { bookings.filter { it.tripStatus != "Cancelled" } }
+  val validBookings = remember(bookings, fromDate, toDate) {
+    filterBookingsByDateRange(bookings.filter { it.tripStatus != "Cancelled" }, fromDate, toDate)
+  }
   val totalRevenue = remember(validBookings) { validBookings.sumOf { it.totalAmount } }
   val tripExpenses = remember(validBookings) { validBookings.sumOf { it.expenseAmount } }
   val maintenanceExpenses = remember(vehicles) { vehicles.sumOf { it.maintenanceCost } }
@@ -1911,14 +1975,16 @@ fun FinancialReportPdfDownloadDialog(
     else -> "Revenue_Expenses_Profits_Report.pdf"
   }
 
-  LaunchedEffect(bookings, vehicles, agencyName, agencyGstin, reportType) {
+  LaunchedEffect(bookings, vehicles, agencyName, agencyGstin, reportType, fromDate, toDate) {
     val result = generateFinancialHistoryPdf(
       context = context,
       bookings = bookings,
       vehicles = vehicles,
       agencyName = agencyName,
       agencyGstin = agencyGstin,
-      reportType = reportType
+      reportType = reportType,
+      fromDate = fromDate,
+      toDate = toDate
     )
     result.fold(
       onSuccess = { file -> generatedFile = file },
@@ -1956,11 +2022,68 @@ fun FinancialReportPdfDownloadDialog(
       modifier = Modifier
         .fillMaxWidth()
         .clip(RoundedCornerShape(14.dp))
+        .background(Color.White)
+        .border(1.5.dp, Color(0xFFCBD9F3), RoundedCornerShape(14.dp))
+        .padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          Icon(
+            Icons.Default.CalendarMonth,
+            contentDescription = "Select Report Dates",
+            tint = SidebarActiveBlue,
+            modifier = Modifier.size(18.dp)
+          )
+          Text(
+            text = "Report Date Range (Calendar)",
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 13.sp,
+            color = TextPrimaryDark
+          )
+        }
+        if (fromDate.isNotBlank() || toDate.isNotBlank()) {
+          TextButton(
+            onClick = {
+              fromDate = ""
+              toDate = ""
+            }
+          ) {
+            Text("Clear", color = SidebarActiveBlue, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+          }
+        }
+      }
+      FormCalendarDateField(
+        dateValue = fromDate,
+        onDateChange = { fromDate = it },
+        label = "From Date (DD-MM-YYYY)",
+        modifier = Modifier.testTag("report_pdf_from_date_input")
+      )
+      FormCalendarDateField(
+        dateValue = toDate,
+        onDateChange = { toDate = it },
+        label = "To Date (DD-MM-YYYY)",
+        modifier = Modifier.testTag("report_pdf_to_date_input")
+      )
+    }
+
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(14.dp))
         .background(CardSurface)
         .border(1.dp, CardBorder, RoundedCornerShape(14.dp))
         .padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+      InvoiceLineRow("Trips Included", "${validBookings.size} Trips")
       InvoiceLineRow("Total Gross Revenue", formatInr(totalRevenue))
       InvoiceLineRow("Total Trip Operating Expenses", formatInr(tripExpenses))
       InvoiceLineRow("Total Vehicle Maintenance Expenses", formatInr(maintenanceExpenses))

@@ -75,15 +75,22 @@ object BookingReminderManager {
   }
 
   fun formatDisplayTime(rawTime: String): String {
-    val parts = rawTime.trim().split(":")
-    if (parts.size < 2) return rawTime.ifBlank { "09:00 AM" }
-    val hour24 = parts[0].toIntOrNull() ?: return rawTime
-    val minute = parts[1].filter { it.isDigit() }.toIntOrNull() ?: 0
-    val amPm = if (hour24 >= 12) "PM" else "AM"
+    val trimmed = rawTime.trim()
+    if (trimmed.isBlank()) return "09:00 AM"
+    val upper = trimmed.uppercase(Locale.US)
+    val explicitPm = upper.contains("PM")
+    val explicitAm = upper.contains("AM")
+    val parts = upper.replace("AM", "").replace("PM", "").trim().split(":")
+    if (parts.size < 2) return trimmed
+    var hour = parts[0].filter { it.isDigit() }.toIntOrNull() ?: return trimmed
+    val minute = parts[1].filter { it.isDigit() }.toIntOrNull()?.coerceIn(0, 59) ?: 0
+    if (explicitPm && hour in 1..11) hour += 12
+    if (explicitAm && hour == 12) hour = 0
+    val amPm = if (hour >= 12) "PM" else "AM"
     val hour12 = when {
-      hour24 == 0 -> 12
-      hour24 > 12 -> hour24 - 12
-      else -> hour24
+      hour == 0 -> 12
+      hour > 12 -> hour - 12
+      else -> hour
     }
     return String.format(Locale.US, "%02d:%02d %s", hour12, minute, amPm)
   }
