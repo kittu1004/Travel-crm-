@@ -6603,73 +6603,64 @@ function selectSettingsGstTab(rate) {
 
 function openSettingsForm() {
   closeModal();
-  state.isFormOpen = true;
   state.selectedSection = 'SYSTEM_SETTINGS';
   renderApp();
+  const card = document.getElementById('settings-travel-company-reg-card');
+  if (card && typeof card.scrollIntoView === 'function') {
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 function renderSettingsSection() {
-  const header = renderModuleHeader('System Settings & User Roles', 'Edit Travel Company Registration', 'openSettingsForm()');
+  const header = renderModuleHeader('System Settings & User Roles', 'Travel Company Registration', 'openSettingsForm()');
   const reg = state.companyRegistration || {};
   const currentRate = Number(state.settings.defaultGstPercent) || 0;
   const displayCompanyName = getResolvedCompanyName();
   const displayGstin = getConfiguredAgencyGstin();
   const displayPrefix = (reg.invoicePrefix || 'INV').toUpperCase();
-  const displayAddress = [reg.companyAddress, reg.city, reg.state, reg.pincode ? `PIN ${reg.pincode}` : ''].filter(Boolean).join(', ');
   const settingsErrorHtml = state.settingsFormError
     ? `<div class="sub-gate-alert" style="margin-top:10px;">${escapeHtml(state.settingsFormError)}</div>`
     : '';
+  const settingsSavedHtml = state.settingsSavedMessage
+    ? `<div style="margin-top:10px; padding:10px 14px; border-radius:10px; background:#ECFDF5; border:1px solid #A7F3D0; color:#047857; font-size:12.5px; font-weight:800;">&#9989; ${escapeHtml(state.settingsSavedMessage)}</div>`
+    : '';
 
-  const inlineForm = state.isFormOpen ? `
-    <div class="inline-webpage-form-card">
+  const logoThumb = reg.companyLogoDataUrl && reg.companyLogoDataUrl.startsWith('data:image/')
+    ? `<img src="${reg.companyLogoDataUrl}" alt="Company Logo" style="width:46px;height:46px;border-radius:12px;object-fit:cover;border:2px solid rgba(255,255,255,0.65);background:#FFFFFF;" />`
+    : `<div style="width:46px;height:46px;border-radius:12px;background:rgba(255,255,255,0.18);display:flex;align-items:center;justify-content:center;font-size:22px;">&#127970;</div>`;
+
+  const travelCompanyFormCard = `
+    <div id="settings-travel-company-reg-card" class="inline-webpage-form-card" style="margin-bottom:16px;">
       <div class="modal-wave-header">
-        <div>
-          <div class="modal-badge-pill">TRAVEL COMPANY REGISTRATION</div>
-          <div class="modal-title">Travel Company Registration Form</div>
+        <div style="display:flex; align-items:center; gap:12px;">
+          ${logoThumb}
+          <div>
+            <div class="modal-badge-pill">TRAVEL COMPANY REGISTRATION FORM</div>
+            <div class="modal-title">${escapeHtml(displayCompanyName || 'Travel Company Registration')}</div>
+            <div style="font-size:12px; color:rgba(255,255,255,0.88); margin-top:2px;">
+              Active Account: ${escapeHtml(state.activeEmail)} &bull; Invoice Prefix: ${escapeHtml(displayPrefix)}${displayGstin ? ' &bull; GSTIN: ' + escapeHtml(displayGstin) : ''} &bull; Default GST: ${currentRate}%
+            </div>
+          </div>
         </div>
-        <div style="display:flex; gap:8px;">
-          <button type="button" class="back-white-btn" onclick="closeInlineForm()" title="Close Form">&#10005;</button>
+        <div>
+          <span class="status-badge green" style="background:rgba(255,255,255,0.2); color:#FFFFFF; border:1px solid rgba(255,255,255,0.35);">${state.companyRegistration ? 'REGISTERED' : 'SETUP PROFILE'}</span>
         </div>
       </div>
-      <form autocomplete="off" onsubmit="saveSystemSettings(event)">
+      <form id="settings-company-registration-form" autocomplete="off" onsubmit="saveSystemSettings(event)">
         <div class="modal-body-scroll">
           ${renderTravelCompanyRegistrationSectionsHtml('set', reg, currentRate)}
           ${settingsErrorHtml}
+          ${settingsSavedHtml}
         </div>
         <div class="modal-footer-bar">
-          <button type="submit" class="btn-save-green">&#128190; Save Travel Company Registration</button>
+          <button type="submit" id="save-settings-company-reg-btn" class="btn-save-green">&#128190; Save Travel Company Registration</button>
           <button type="button" class="btn-outlined danger" style="justify-content:center; height:42px;" onclick="signOutAccount()">Sign Out (${escapeHtml(state.activeEmail)})</button>
         </div>
       </form>
     </div>
-  ` : '';
-
-  const logoThumb = reg.companyLogoDataUrl && reg.companyLogoDataUrl.startsWith('data:image/')
-    ? `<img src="${reg.companyLogoDataUrl}" alt="Company Logo" style="width:48px;height:48px;border-radius:12px;object-fit:cover;border:1px solid #CBD5E1;" />`
-    : `<div class="blue-icon-tile">&#127970;</div>`;
-
-  const summaryCard = `
-    <div class="crm-white-card">
-      <div class="card-header-line">
-        <div class="card-title-group">
-          ${logoThumb}
-          <div>
-            <div class="card-main-heading">${escapeHtml(displayCompanyName || 'Travel Company Not Registered')}</div>
-            <div class="card-route-sub">
-              ${reg.ownerName ? 'Owner: ' + escapeHtml(reg.ownerName) + ' &bull; ' : ''}Invoice Prefix: <strong>${escapeHtml(displayPrefix)}</strong> &bull; ${displayGstin ? 'GSTIN: ' + escapeHtml(displayGstin) + ' &bull; ' : ''}Default GST: ${currentRate}%
-            </div>
-            ${displayAddress ? `<div class="card-route-sub" style="margin-top:2px;">&#128205; ${escapeHtml(displayAddress)}</div>` : ''}
-          </div>
-        </div>
-        <span class="status-badge green">Active Account: ${escapeHtml(state.activeEmail)}</span>
-      </div>
-      <div class="card-actions-row">
-        <button class="btn-blue-filled" onclick="openSettingsForm()">&#9998; Edit Travel Company Registration</button>
-        <button class="btn-outlined danger" onclick="signOutAccount()">Sign Out (${escapeHtml(state.activeEmail)})</button>
-      </div>
-    </div>
   `;
-  return header + inlineForm + summaryCard + renderUserRolesCardHtml();
+
+  return header + travelCompanyFormCard + renderUserRolesCardHtml();
 }
 
 function saveSystemSettings(e) {
@@ -6677,11 +6668,13 @@ function saveSystemSettings(e) {
   const collected = collectTravelCompanyRegistrationFromDom('set');
   if (collected.error) {
     state.settingsFormError = collected.error;
+    state.settingsSavedMessage = '';
     renderApp();
     return;
   }
   const data = collected.data;
   state.settingsFormError = '';
+  state.settingsSavedMessage = 'Travel Company Registration saved successfully!';
   state.settings.agencyName = data.companyName;
   state.settings.agencyGstin = data.gstin;
   state.settings.defaultGstPercent = data.defaultGstPercent;

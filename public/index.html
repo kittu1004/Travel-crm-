@@ -3155,7 +3155,11 @@ function buildInvoiceNumber(booking) {
     }
     twoDigit = String(((Math.abs(hash) & 0x7FFF) % 89) + 10);
   }
-  return `INV-2026-1001-${twoDigit}`;
+  const rawPrefix = (state && state.companyRegistration && state.companyRegistration.invoicePrefix)
+    ? String(state.companyRegistration.invoicePrefix).trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 10)
+    : '';
+  const prefix = rawPrefix || 'INV';
+  return `${prefix}-2026-1001-${twoDigit}`;
 }
 
 function formatRsDecimal(amount) {
@@ -3202,6 +3206,10 @@ function amountToIndianWords(amount) {
 }
 
 function getTaxiInvoiceLogoSvg() {
+  const customLogo = state && state.companyRegistration && state.companyRegistration.companyLogoDataUrl;
+  if (customLogo && typeof customLogo === 'string' && customLogo.startsWith('data:image/')) {
+    return `<img src="${customLogo}" alt="Company Logo" style="width:48px;height:48px;object-fit:cover;border-radius:10px;display:block;" />`;
+  }
   return `
     <svg width="48" height="48" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
       <rect width="64" height="64" rx="12" fill="#1D63B8"/>
@@ -4567,28 +4575,164 @@ function selectRegistrationPaymentMethod(method) {
   renderApp();
 }
 
-function submitCompanyRegistrationAndPay(e) {
-  if (e) e.preventDefault();
-  const companyName = ((document.getElementById('reg-company-name') || {}).value || '').trim();
-  const ownerName = ((document.getElementById('reg-owner-name') || {}).value || '').trim();
-  const businessEmail = ((document.getElementById('reg-business-email') || {}).value || '').trim();
-  const mobileNumber = ((document.getElementById('reg-mobile-number') || {}).value || '').trim();
-  const gstin = ((document.getElementById('reg-gstin') || {}).value || '').trim().toUpperCase();
-  const companyAddress = ((document.getElementById('reg-company-address') || {}).value || '').trim();
-  const cityState = ((document.getElementById('reg-city-state') || {}).value || '').trim();
-  const planId = state.selectedSubscriptionPlanId || SUBSCRIPTION_PLANS[0].id;
-  const paymentMethod = state.selectedPaymentMethod || 'UPI';
+function handleCompanyLogoUpload(prefix, inputEl) {
+  const file = inputEl && inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    const rawDataUrl = String((ev && ev.target && ev.target.result) || '');
+    if (!rawDataUrl.startsWith('data:image/')) return;
+    const applyLogoDataUrl = (finalUrl) => {
+      const hidden = document.getElementById(`${prefix}-logo-data`);
+      if (hidden) hidden.value = finalUrl;
+      const preview = document.getElementById(`${prefix}-logo-preview`);
+      if (preview) {
+        preview.innerHTML = `<img src="${finalUrl}" alt="Company Logo" style="width:100%;height:100%;object-fit:cover;border-radius:12px;display:block;" />`;
+      }
+      const removeBtn = document.getElementById(`${prefix}-logo-remove-btn`);
+      if (removeBtn) removeBtn.style.display = 'inline-flex';
+    };
+    if (typeof Image !== 'undefined' && typeof document !== 'undefined') {
+      const img = new Image();
+      img.onload = function() {
+        try {
+          const maxDim = 240;
+          const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const w = Math.max(1, Math.round((img.width || 1) * scale));
+          const h = Math.max(1, Math.round((img.height || 1) * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, w, h);
+            applyLogoDataUrl(canvas.toDataURL('image/png'));
+            return;
+          }
+        } catch (_) {}
+        applyLogoDataUrl(rawDataUrl);
+      };
+      img.onerror = function() { applyLogoDataUrl(rawDataUrl); };
+      img.src = rawDataUrl;
+    } else {
+      applyLogoDataUrl(rawDataUrl);
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+function removeCompanyLogo(prefix) {
+  const hidden = document.getElementById(`${prefix}-logo-data`);
+  if (hidden) hidden.value = '';
+  const fileInput = document.getElementById(`${prefix}-logo-file`);
+  if (fileInput) fileInput.value = '';
+  const preview = document.getElementById(`${prefix}-logo-preview`);
+  if (preview) {
+    preview.innerHTML = `<div style="text-align:center;color:#0F766E;font-size:11px;font-weight:700;">&#128247;<br/>Logo</div>`;
+  }
+  const removeBtn = document.getElementById(`${prefix}-logo-remove-btn`);
+  if (removeBtn) removeBtn.style.display = 'none';
+}
+
+function updateInvoicePrefixPreview(prefix) {
+  const inp = document.getElementById(`${prefix}-invoice-prefix`);
+  const prevEl = document.getElementById(`${prefix}-invoice-preview`);
+  if (!inp || !prevEl) return;
+  const cleaned = String(inp.value || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 10);
+  if (inp.value !== cleaned) inp.value = cleaned;
+  const yr = new Date().getFullYear();
+  prevEl.textContent = `${cleaned || 'INV'}-${yr}-1001`;
+}
+
+function selectRegistrationGstRate(prefix, rate) {
+  const hidden = document.getElementById(`${prefix}-gst-slab`);
+  if (hidden) hidden.value = String(rate);
+  const holder = document.getElementById(`${prefix}-gst-tabs-holder`);
+  if (holder) {
+    holder.innerHTML = [0, 5, 12, 18].map(r => {
+      const active = Number(rate) === r;
+      return `
+        <button
+          type="button"
+          onclick="selectRegistrationGstRate('${prefix}', ${r})"
+          style="flex:1; min-width:64px; padding:9px 10px; border-radius:10px; cursor:pointer; font-weight:800; font-size:12.5px; border:1.5px solid ${active ? '#D97706' : '#FDE68A'}; background:${active ? '#D97706' : '#FFFBEB'}; color:${active ? '#FFFFFF' : '#92400E'};"
+        >GST ${r}%</button>
+      `;
+    }).join('');
+  }
+}
+
+function collectTravelCompanyRegistrationFromDom(prefix) {
+  const val = (id) => String((document.getElementById(`${prefix}-${id}`) || {}).value || '').trim();
+  const companyName = val('company-name');
+  const businessType = val('business-type') || 'Tours & Travels';
+  const fleetSize = val('fleet-size').replace(/\D/g, '').slice(0, 5);
+  const website = val('website');
+  const ownerName = val('owner-name');
+  const ownerDesignation = val('owner-designation') || 'Proprietor';
+  const ownerPhone = val('owner-phone');
+  const companyAddress = val('company-address');
+  const city = val('city');
+  const stateName = val('state');
+  const pincode = val('pincode').replace(/\D/g, '').slice(0, 6);
+  const cityState = [city, stateName].filter(Boolean).join(', ');
+  const mobileNumber = val('mobile-number');
+  const alternatePhone = val('alternate-phone');
+  const businessEmail = val('business-email');
+  const whatsappNumber = val('whatsapp-number');
+  const gstin = val('gstin').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15);
+  const panNumber = val('pan-number').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+  const defaultGstPercent = Math.max(0, Math.min(28, Number(val('gst-slab')) || 0));
+  const invoicePrefix = val('invoice-prefix').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 10);
+  const companyLogoDataUrl = val('logo-data');
 
   const digits = mobileNumber.replace(/\D/g, '');
   let err = '';
-  if (!companyName) err = 'Please enter your Company / Travel Agency Name.';
-  else if (!ownerName) err = 'Please enter the Owner / Contact Person Name.';
+  if (!companyName) err = 'Please enter your Travel Agency / Company Name.';
+  else if (!ownerName) err = 'Please enter the Owner Full Name.';
+  else if (!companyAddress) err = 'Please enter your Office Street Address.';
+  else if (!city) err = 'Please enter your Office City.';
+  else if (!stateName) err = 'Please enter your Office State.';
+  else if (digits.length < 10) err = 'Please enter a valid 10-digit Primary Contact Number.';
   else if (!businessEmail || !businessEmail.includes('@') || !businessEmail.includes('.')) err = 'Please enter a valid Business Email Address.';
-  else if (digits.length < 10) err = 'Please enter a valid 10-digit Mobile / Contact Number.';
-  else if (!companyAddress) err = 'Please enter your Company Address.';
+  else if (!invoicePrefix) err = 'Please enter an Invoice Prefix (e.g. INV, RT, STC).';
 
-  if (err) {
-    state.companyRegistrationError = err;
+  return {
+    error: err,
+    data: {
+      companyName,
+      businessType,
+      fleetSize,
+      website,
+      ownerName,
+      ownerDesignation,
+      ownerPhone,
+      companyAddress,
+      city,
+      state: stateName,
+      pincode,
+      cityState,
+      mobileNumber,
+      alternatePhone,
+      businessEmail,
+      whatsappNumber,
+      gstin,
+      panNumber,
+      defaultGstPercent,
+      invoicePrefix: invoicePrefix || 'INV',
+      companyLogoDataUrl
+    }
+  };
+}
+
+function submitCompanyRegistrationAndPay(e) {
+  if (e) e.preventDefault();
+  const collected = collectTravelCompanyRegistrationFromDom('reg');
+  const planId = state.selectedSubscriptionPlanId || SUBSCRIPTION_PLANS[0].id;
+  const paymentMethod = state.selectedPaymentMethod || 'UPI';
+
+  if (collected.error) {
+    state.companyRegistrationError = collected.error;
     state.subscriptionSuccess = '';
     renderApp();
     return;
@@ -4596,23 +4740,20 @@ function submitCompanyRegistrationAndPay(e) {
 
   const plan = SUBSCRIPTION_PLANS.find(p => p.id === planId) || SUBSCRIPTION_PLANS[0];
   const now = Date.now();
+  const data = collected.data;
   state.companyRegistration = {
-    companyName,
-    ownerName,
-    businessEmail,
-    mobileNumber,
-    gstin,
-    companyAddress,
-    cityState,
+    ...data,
     paymentMethod,
     selectedPlanId: plan.id,
     registeredAt: now
   };
   state.settings = {
     ...(state.settings || { defaultGstPercent: 5 }),
-    agencyName: companyName,
-    agencyGstin: gstin
+    agencyName: data.companyName,
+    agencyGstin: data.gstin,
+    defaultGstPercent: data.defaultGstPercent
   };
+  state.activeFormGstRate = data.defaultGstPercent;
   state.subscription = {
     planId: plan.id,
     planName: plan.name,
@@ -4624,7 +4765,7 @@ function submitCompanyRegistrationAndPay(e) {
   };
   state.companyRegistrationError = '';
   state.subscriptionError = '';
-  state.subscriptionSuccess = `Company "${companyName}" registered and ${plan.name} (₹${plan.priceInr}) paid via ${paymentMethod}!`;
+  state.subscriptionSuccess = `Travel Company "${data.companyName}" registered and ${plan.name} (₹${plan.priceInr}) paid via ${paymentMethod}!`;
   saveUserData();
   state.selectedSection = 'DASHBOARD';
   renderApp();
@@ -8919,13 +9060,6 @@ function renderSubscriptionSection() {
   }).join('');
 
   const reg = state.companyRegistration || {};
-  const defaultCompanyName = reg.companyName || (state.settings && state.settings.agencyName) || '';
-  const defaultOwnerName = reg.ownerName || '';
-  const defaultBusinessEmail = reg.businessEmail || state.activeEmail || '';
-  const defaultMobile = reg.mobileNumber || state.activeMobile || '';
-  const defaultGstin = reg.gstin || (state.settings && state.settings.agencyGstin) || '';
-  const defaultAddress = reg.companyAddress || '';
-  const defaultCityState = reg.cityState || '';
   const activePaymentMethod = state.selectedPaymentMethod || reg.paymentMethod || 'UPI';
   const paymentMethods = ['UPI', 'Card', 'Net Banking'];
 
@@ -8959,62 +9093,18 @@ function renderSubscriptionSection() {
     <div id="company-registration-form-card" class="crm-white-card" style="margin-top:18px; border:2px solid #0284E8; padding:20px;">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
         <div>
-          <div class="card-main-heading" style="font-size:18px;">&#127970; Company Registration Form</div>
+          <div class="card-main-heading" style="font-size:18px;">&#127970; Travel Company Registration Form</div>
           <div style="font-size:12.5px; color:var(--text-secondary); margin-top:3px;">
-            Register your travel company details and complete payment to activate your subscription.
+            Complete your travel agency profile, owner details, office address, contact, GST, invoice prefix, and company logo.
           </div>
         </div>
-        ${state.companyRegistration ? `<span class="sub-plan-badge" style="background:#059669;">REGISTERED</span>` : `<span class="sub-plan-badge" style="background:#0284E8;">COMPANY DETAILS</span>`}
+        ${state.companyRegistration ? `<span class="sub-plan-badge" style="background:#059669;">REGISTERED</span>` : `<span class="sub-plan-badge" style="background:#0284E8;">TRAVEL AGENCY</span>`}
       </div>
 
       <form id="company-registration-form" onsubmit="submitCompanyRegistrationAndPay(event)" autocomplete="off">
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:12px;">
-          <div class="field-group">
-            <label class="field-label" for="reg-company-name">Company / Travel Agency Name *</label>
-            <div class="input-box">
-              <input type="text" id="reg-company-name" value="${escapeHtml(defaultCompanyName)}" placeholder="e.g. Royal Travels &amp; Fleet Pvt. Ltd." required />
-            </div>
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="reg-owner-name">Owner / Contact Person Name *</label>
-            <div class="input-box">
-              <input type="text" id="reg-owner-name" value="${escapeHtml(defaultOwnerName)}" placeholder="Enter full name" required />
-            </div>
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="reg-business-email">Business Email Address *</label>
-            <div class="input-box">
-              <input type="email" id="reg-business-email" value="${escapeHtml(defaultBusinessEmail)}" placeholder="company@domain.com" required />
-            </div>
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="reg-mobile-number">Mobile / Contact Number *</label>
-            <div class="input-box">
-              <input type="tel" id="reg-mobile-number" value="${escapeHtml(defaultMobile)}" placeholder="Enter 10-digit mobile number" required />
-            </div>
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="reg-gstin">GSTIN / Tax Number (Optional)</label>
-            <div class="input-box">
-              <input type="text" id="reg-gstin" value="${escapeHtml(defaultGstin)}" placeholder="e.g. 27AABCU9603R1ZM" maxlength="15" />
-            </div>
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="reg-city-state">City &amp; State</label>
-            <div class="input-box">
-              <input type="text" id="reg-city-state" value="${escapeHtml(defaultCityState)}" placeholder="e.g. Hyderabad, Telangana" />
-            </div>
-          </div>
-        </div>
+        ${renderTravelCompanyRegistrationSectionsHtml('reg', reg, Number(state.settings && state.settings.defaultGstPercent) || 5)}
 
-        <div class="field-group" style="margin-top:12px;">
-          <label class="field-label" for="reg-company-address">Company Address *</label>
-          <div class="input-box">
-            <input type="text" id="reg-company-address" value="${escapeHtml(defaultAddress)}" placeholder="Office / Garage Street Address" required />
-          </div>
-        </div>
-
-        <div style="margin-top:14px;">
+        <div style="margin-top:16px; padding-top:14px; border-top:1px solid #E2E8F0;">
           <div class="field-label" style="margin-bottom:6px;">Selected Subscription Plan</div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             ${planSelectorPills}
@@ -9058,124 +9148,331 @@ function renderSubscriptionSection() {
   ` + companyRegistrationCard;
 }
 
+function renderTravelCompanyRegistrationSectionsHtml(prefix, reg, fallbackGstRate) {
+  const safeReg = reg || {};
+  const defaultCompanyName = safeReg.companyName || (state.settings && state.settings.agencyName) || '';
+  const defaultBusinessType = safeReg.businessType || 'Tours & Travels';
+  const defaultFleetSize = safeReg.fleetSize || '';
+  const defaultWebsite = safeReg.website || '';
+  const defaultOwnerName = safeReg.ownerName || '';
+  const defaultOwnerDesignation = safeReg.ownerDesignation || 'Proprietor';
+  const defaultOwnerPhone = safeReg.ownerPhone || '';
+  const defaultAddress = safeReg.companyAddress || '';
+  const legacyCityState = safeReg.cityState || '';
+  const defaultCity = safeReg.city || (legacyCityState.split(',')[0] || '').trim();
+  const defaultState = safeReg.state || (legacyCityState.includes(',') ? legacyCityState.split(',').slice(1).join(',').trim() : '');
+  const defaultPincode = safeReg.pincode || '';
+  const defaultMobile = safeReg.mobileNumber || state.activeMobile || '';
+  const defaultAltPhone = safeReg.alternatePhone || '';
+  const defaultBusinessEmail = safeReg.businessEmail || state.activeEmail || '';
+  const defaultWhatsapp = safeReg.whatsappNumber || '';
+  const defaultGstin = safeReg.gstin || (state.settings && state.settings.agencyGstin) || '';
+  const defaultPan = safeReg.panNumber || '';
+  const currentGstRate = Number.isFinite(Number(safeReg.defaultGstPercent))
+    ? Number(safeReg.defaultGstPercent)
+    : (Number(fallbackGstRate) || 0);
+  const defaultPrefix = (safeReg.invoicePrefix || 'INV').toUpperCase();
+  const defaultLogo = safeReg.companyLogoDataUrl || '';
+  const currentYear = new Date().getFullYear();
+
+  const businessTypes = ['Tours & Travels', 'Proprietorship', 'Partnership', 'Private Limited', 'LLP'];
+  const typeOptionsHtml = businessTypes.map(t => `<option value="${escapeHtml(t)}" ${defaultBusinessType === t ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('');
+
+  const gstTabsHtml = [0, 5, 12, 18].map(rate => {
+    const active = Number(currentGstRate) === rate;
+    return `
+      <button
+        type="button"
+        onclick="selectRegistrationGstRate('${prefix}', ${rate})"
+        style="flex:1; min-width:64px; padding:9px 10px; border-radius:10px; cursor:pointer; font-weight:800; font-size:12.5px; border:1.5px solid ${active ? '#D97706' : '#FDE68A'}; background:${active ? '#D97706' : '#FFFBEB'}; color:${active ? '#FFFFFF' : '#92400E'};"
+      >GST ${rate}%</button>
+    `;
+  }).join('');
+
+  const sectionCardStyle = 'background:#FAFBFD; border:1px solid #E2E8F0; border-radius:14px; padding:14px 16px; margin-bottom:12px;';
+  const sectionTitle = (num, title, color) => `
+    <div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
+      <span style="width:24px; height:24px; border-radius:999px; background:${color}; color:#FFFFFF; font-size:11.5px; font-weight:800; display:inline-flex; align-items:center; justify-content:center;">${num}</span>
+      <span style="font-size:14px; font-weight:800; color:#0F172A;">${title}</span>
+    </div>
+  `;
+
+  return `
+    <!-- 1. Travel Agency Details -->
+    <div style="${sectionCardStyle}">
+      ${sectionTitle('1', 'Travel Agency Details', '#0284E8')}
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px;">
+        <div class="field-group">
+          <label class="field-label" for="${prefix}-company-name">Travel Agency / Company Name *</label>
+          <div class="input-box">
+            <input type="text" id="${prefix}-company-name" value="${escapeHtml(defaultCompanyName)}" placeholder="e.g. Royal Travels &amp; Fleet Pvt. Ltd." required />
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="${prefix}-business-type">Business Type</label>
+          <div class="input-box">
+            <select id="${prefix}-business-type" style="width:100%; border:none; background:transparent; font-size:13.5px; font-weight:600; color:#0F172A; outline:none;">
+              ${typeOptionsHtml}
+            </select>
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="${prefix}-fleet-size">Fleet Size (Total Vehicles)</label>
+          <div class="input-box">
+            <input type="number" id="${prefix}-fleet-size" value="${escapeHtml(defaultFleetSize)}" placeholder="e.g. 12" min="0" />
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="${prefix}-website">Website / Booking URL (Optional)</label>
+          <div class="input-box">
+            <input type="text" id="${prefix}-website" value="${escapeHtml(defaultWebsite)}" placeholder="www.youragency.com" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Owner Details -->
+    <div style="${sectionCardStyle}">
+      ${sectionTitle('2', 'Owner Details', '#7C3AED')}
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px;">
+        <div class="field-group">
+          <label class="field-label" for="${prefix}-owner-name">Owner Full Name *</label>
+          <div class="input-box">
+            <input type="text" id="${prefix}-owner-name" value="${escapeHtml(defaultOwnerName)}" placeholder="Enter owner / proprietor full name" required />
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="${prefix}-owner-designation">Designation / Role</label>
+          <div class="input-box">
+            <input type="text" id="${prefix}-owner-designation" value="${escapeHtml(defaultOwnerDesignation)}" placeholder="Proprietor / Managing Director" />
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="${prefix}-owner-phone">Owner Mobile Number</label>
+          <div class="input-box">
+            <input type="tel" id="${prefix}-owner-phone" value="${escapeHtml(defaultOwnerPhone)}" placeholder="10-digit mobile number" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Office Address -->
+    <div style="${sectionCardStyle}">
+      ${sectionTitle('3', 'Office Address', '#0284C7')}
+      <div class="field-group" style="margin-bottom:12px;">
+        <label class="field-label" for="${prefix}-company-address">Office Street Address *</label>
+        <div class="input-box">
+          <input type="text" id="${prefix}-company-address" value="${escapeHtml(defaultAddress)}" placeholder="Shop / Office No., Building, Street, Area" required />
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px;">
+        <div class="field-group">
+          <label class="field-label" for="${prefix}-city">City *</label>
+          <div class="input-box">
+            <input type="text" id="${prefix}-city" value="${escapeHtml(defaultCity)}" placeholder="e.g. Hyderabad" required />
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="${prefix}-state">State *</label>
+          <div class="input-box">
+            <input type="text" id="${prefix}-state" value="${escapeHtml(defaultState)}" placeholder="e.g. Telangana" required />
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="${prefix}-pincode">Pincode</label>
+          <div class="input-box">
+            <input type="text" id="${prefix}-pincode" value="${escapeHtml(defaultPincode)}" placeholder="6-digit PIN code" maxlength="6" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. Contact Details -->
+    <div style="${sectionCardStyle}">
+      ${sectionTitle('4', 'Contact Details', '#059669')}
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px;">
+        <div class="field-group">
+          <label class="field-label" for="${prefix}-mobile-number">Primary Contact Number *</label>
+          <div class="input-box">
+            <input type="tel" id="${prefix}-mobile-number" value="${escapeHtml(defaultMobile)}" placeholder="10-digit mobile number" required />
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="${prefix}-alternate-phone">Alternate / Office Phone</label>
+          <div class="input-box">
+            <input type="tel" id="${prefix}-alternate-phone" value="${escapeHtml(defaultAltPhone)}" placeholder="Optional landline or mobile" />
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="${prefix}-business-email">Business Email Address *</label>
+          <div class="input-box">
+            <input type="email" id="${prefix}-business-email" value="${escapeHtml(defaultBusinessEmail)}" placeholder="bookings@youragency.com" required />
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="${prefix}-whatsapp-number">WhatsApp / Booking Desk Number</label>
+          <div class="input-box">
+            <input type="tel" id="${prefix}-whatsapp-number" value="${escapeHtml(defaultWhatsapp)}" placeholder="Optional WhatsApp support number" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. GST Details -->
+    <div style="${sectionCardStyle}">
+      ${sectionTitle('5', 'GST Details', '#D97706')}
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px; margin-bottom:12px;">
+        <div class="field-group">
+          <label class="field-label" for="${prefix}-gstin">GSTIN / Tax Number (Optional)</label>
+          <div class="input-box">
+            <input type="text" id="${prefix}-gstin" value="${escapeHtml(defaultGstin)}" placeholder="Leave blank if not GST registered" maxlength="15" style="text-transform:uppercase;" />
+          </div>
+          <div style="font-size:11px; color:#64748B; margin-top:4px;">Shown on invoices &amp; PDFs only when entered here.</div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="${prefix}-pan-number">PAN Number (Optional)</label>
+          <div class="input-box">
+            <input type="text" id="${prefix}-pan-number" value="${escapeHtml(defaultPan)}" placeholder="e.g. AABCU9603R" maxlength="10" style="text-transform:uppercase;" />
+          </div>
+        </div>
+      </div>
+      <div class="field-group">
+        <label class="field-label" style="margin-bottom:6px;">Default Passenger Transport GST Slab</label>
+        <input type="hidden" id="${prefix}-gst-slab" value="${currentGstRate}" />
+        <div id="${prefix}-gst-tabs-holder" style="display:flex; gap:8px; flex-wrap:wrap;">
+          ${gstTabsHtml}
+        </div>
+      </div>
+    </div>
+
+    <!-- 6. Invoice Prefix & 7. Company Logo side-by-side -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:12px;">
+      <div style="${sectionCardStyle} margin-bottom:0;">
+        ${sectionTitle('6', 'Invoice Prefix', '#2563EB')}
+        <div class="field-group">
+          <label class="field-label" for="${prefix}-invoice-prefix">Invoice Prefix *</label>
+          <div class="input-box">
+            <input type="text" id="${prefix}-invoice-prefix" value="${escapeHtml(defaultPrefix)}" placeholder="e.g. INV, RT, STC" maxlength="10" style="text-transform:uppercase; font-weight:700;" oninput="updateInvoicePrefixPreview('${prefix}')" required />
+          </div>
+        </div>
+        <div style="margin-top:10px; padding:10px 12px; border-radius:10px; background:#EFF6FF; border:1px solid #BFDBFE; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <span style="font-size:11.5px; color:#475569; font-weight:600;">Live Invoice Format</span>
+          <span id="${prefix}-invoice-preview" style="font-size:13px; font-weight:800; color:#1D4ED8;">${escapeHtml(defaultPrefix)}-${currentYear}-1001</span>
+        </div>
+      </div>
+
+      <div style="${sectionCardStyle} margin-bottom:0;">
+        ${sectionTitle('7', 'Company Logo', '#0D9488')}
+        <input type="hidden" id="${prefix}-logo-data" value="${escapeHtml(defaultLogo)}" />
+        <div style="display:flex; align-items:center; gap:14px;">
+          <div id="${prefix}-logo-preview" style="width:72px; height:72px; min-width:72px; border-radius:14px; background:#F0FDFA; border:1.5px solid #99F6E4; display:flex; align-items:center; justify-content:center; overflow:hidden;">
+            ${defaultLogo
+              ? `<img src="${defaultLogo}" alt="Company Logo" style="width:100%;height:100%;object-fit:cover;border-radius:12px;display:block;" />`
+              : `<div style="text-align:center;color:#0F766E;font-size:11px;font-weight:700;">&#128247;<br/>Logo</div>`}
+          </div>
+          <div style="flex:1;">
+            <div style="font-size:12px; color:#475569; margin-bottom:8px;">Upload your travel agency logo (PNG / JPG) for invoices &amp; profile.</div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <label for="${prefix}-logo-file" style="display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border-radius:10px; background:#0D9488; color:#FFFFFF; font-size:12px; font-weight:800; cursor:pointer;">
+                &#8682; ${defaultLogo ? 'Change Logo' : 'Upload Logo'}
+              </label>
+              <input type="file" id="${prefix}-logo-file" accept="image/*" style="display:none;" onchange="handleCompanyLogoUpload('${prefix}', this)" />
+              <button type="button" id="${prefix}-logo-remove-btn" onclick="removeCompanyLogo('${prefix}')" style="display:${defaultLogo ? 'inline-flex' : 'none'}; align-items:center; gap:4px; padding:8px 10px; border-radius:10px; background:#FEF2F2; border:1px solid #FECACA; color:#DC2626; font-size:12px; font-weight:700; cursor:pointer;">Remove</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function selectSettingsGstTab(rate) {
-  const input = document.getElementById('set-gst-slab');
-  if (input) input.value = rate;
-  const holder = document.getElementById('settings-gst-tabs-holder');
-  if (holder) holder.innerHTML = renderGstSelectTabsHtml(rate, 'selectSettingsGstTab');
+  selectRegistrationGstRate('set', rate);
 }
 
 function openSettingsForm() {
   closeModal();
-  state.isFormOpen = true;
   state.selectedSection = 'SYSTEM_SETTINGS';
   renderApp();
+  const card = document.getElementById('settings-travel-company-reg-card');
+  if (card && typeof card.scrollIntoView === 'function') {
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 function renderSettingsSection() {
-  const header = renderModuleHeader('System Settings & User Roles', 'Edit System Settings', 'openSettingsForm()');
+  const header = renderModuleHeader('System Settings & User Roles', 'Travel Company Registration', 'openSettingsForm()');
+  const reg = state.companyRegistration || {};
   const currentRate = Number(state.settings.defaultGstPercent) || 0;
   const displayCompanyName = getResolvedCompanyName();
   const displayGstin = getConfiguredAgencyGstin();
-  const inlineForm = state.isFormOpen ? `
-    <div class="inline-webpage-form-card">
+  const displayPrefix = (reg.invoicePrefix || 'INV').toUpperCase();
+  const settingsErrorHtml = state.settingsFormError
+    ? `<div class="sub-gate-alert" style="margin-top:10px;">${escapeHtml(state.settingsFormError)}</div>`
+    : '';
+  const settingsSavedHtml = state.settingsSavedMessage
+    ? `<div style="margin-top:10px; padding:10px 14px; border-radius:10px; background:#ECFDF5; border:1px solid #A7F3D0; color:#047857; font-size:12.5px; font-weight:800;">&#9989; ${escapeHtml(state.settingsSavedMessage)}</div>`
+    : '';
+
+  const logoThumb = reg.companyLogoDataUrl && reg.companyLogoDataUrl.startsWith('data:image/')
+    ? `<img src="${reg.companyLogoDataUrl}" alt="Company Logo" style="width:46px;height:46px;border-radius:12px;object-fit:cover;border:2px solid rgba(255,255,255,0.65);background:#FFFFFF;" />`
+    : `<div style="width:46px;height:46px;border-radius:12px;background:rgba(255,255,255,0.18);display:flex;align-items:center;justify-content:center;font-size:22px;">&#127970;</div>`;
+
+  const travelCompanyFormCard = `
+    <div id="settings-travel-company-reg-card" class="inline-webpage-form-card" style="margin-bottom:16px;">
       <div class="modal-wave-header">
-        <div>
-          <div class="modal-badge-pill">COMPANY REGISTRATION DETAILS &amp; GST CONFIGURATION</div>
-          <div class="modal-title">System Settings &amp; GST Select Tab</div>
-        </div>
-        <div style="display:flex; gap:8px;">
-          <button type="button" class="back-white-btn" onclick="closeInlineForm()" title="Close Form">&#10005;</button>
-        </div>
-      </div>
-      <div class="form-entry-tabs-row">
-        <button type="button" class="form-entry-tab-pill active" onclick="focusStepSection('settings-step-1', this)">
-          <span class="form-entry-tab-num">1</span><span>Company Registration Details</span>
-        </button>
-        <button type="button" class="form-entry-tab-pill" onclick="focusStepSection('settings-step-2', this)">
-          <span class="form-entry-tab-num">2</span><span>Default GST Select Tab</span>
-        </button>
-      </div>
-      <form autocomplete="off" onsubmit="saveSystemSettings(event)">
-        <div class="modal-body-scroll">
-          <div class="steps-side-by-side-grid">
-            <div class="step-card" id="settings-step-1">
-              <div class="step-banner"><span class="step-number-circle">1</span><span>Company Registration Details</span></div>
-              <div class="step-card-body">
-                <div class="field-group">
-                  <label class="field-label">Travel Agency / Company Name</label>
-                  <div class="input-box">
-                    <input type="text" id="set-agency-name" value="${escapeHtml(displayCompanyName)}" placeholder="Enter Agency Name" />
-                  </div>
-                </div>
-                <div class="field-group">
-                  <label class="field-label">Company GSTIN (Optional)</label>
-                  <div class="input-box">
-                    <input type="text" id="set-agency-gstin" value="${escapeHtml(displayGstin)}" placeholder="Leave blank if not GST registered" maxlength="15" />
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="step-card" id="settings-step-2">
-              <div class="step-banner purple"><span class="step-number-circle">2</span><span>Default GST Select Tab</span></div>
-              <div class="step-card-body">
-                <div id="settings-gst-tabs-holder" class="field-group full-span">
-                  ${renderGstSelectTabsHtml(currentRate, 'selectSettingsGstTab')}
-                </div>
-                <div class="field-group full-span">
-                  <label class="field-label">Passenger Transport GST % (0, 5, 12, or 18)</label>
-                  <div class="input-box">
-                    <input type="number" id="set-gst-slab" value="${currentRate}" min="0" max="18" />
-                  </div>
-                </div>
-              </div>
+        <div style="display:flex; align-items:center; gap:12px;">
+          ${logoThumb}
+          <div>
+            <div class="modal-badge-pill">TRAVEL COMPANY REGISTRATION FORM</div>
+            <div class="modal-title">${escapeHtml(displayCompanyName || 'Travel Company Registration')}</div>
+            <div style="font-size:12px; color:rgba(255,255,255,0.88); margin-top:2px;">
+              Active Account: ${escapeHtml(state.activeEmail)} &bull; Invoice Prefix: ${escapeHtml(displayPrefix)}${displayGstin ? ' &bull; GSTIN: ' + escapeHtml(displayGstin) : ''} &bull; Default GST: ${currentRate}%
             </div>
           </div>
         </div>
+        <div>
+          <span class="status-badge green" style="background:rgba(255,255,255,0.2); color:#FFFFFF; border:1px solid rgba(255,255,255,0.35);">${state.companyRegistration ? 'REGISTERED' : 'SETUP PROFILE'}</span>
+        </div>
+      </div>
+      <form id="settings-company-registration-form" autocomplete="off" onsubmit="saveSystemSettings(event)">
+        <div class="modal-body-scroll">
+          ${renderTravelCompanyRegistrationSectionsHtml('set', reg, currentRate)}
+          ${settingsErrorHtml}
+          ${settingsSavedHtml}
+        </div>
         <div class="modal-footer-bar">
-          <button type="submit" class="btn-save-green">&#128190; Save Configuration</button>
+          <button type="submit" id="save-settings-company-reg-btn" class="btn-save-green">&#128190; Save Travel Company Registration</button>
           <button type="button" class="btn-outlined danger" style="justify-content:center; height:42px;" onclick="signOutAccount()">Sign Out (${escapeHtml(state.activeEmail)})</button>
         </div>
       </form>
     </div>
-  ` : '';
-
-  const summaryCard = `
-    <div class="crm-white-card">
-      <div class="card-header-line">
-        <div class="card-title-group">
-          <div class="blue-icon-tile">&#9881;</div>
-          <div>
-            <div class="card-main-heading">${escapeHtml(displayCompanyName || 'Company Name Not Set')}</div>
-            <div class="card-route-sub">${displayGstin ? 'GSTIN: ' + escapeHtml(displayGstin) + ' • ' : ''}Default GST Slab: ${currentRate}%</div>
-          </div>
-        </div>
-        <span class="status-badge green">Active Account: ${escapeHtml(state.activeEmail)}</span>
-      </div>
-      <div class="card-actions-row">
-        <button class="btn-blue-filled" onclick="openSettingsForm()">&#9998; Edit System Settings</button>
-        <button class="btn-outlined danger" onclick="signOutAccount()">Sign Out (${escapeHtml(state.activeEmail)})</button>
-      </div>
-    </div>
   `;
-  return header + inlineForm + summaryCard + renderUserRolesCardHtml();
+
+  return header + travelCompanyFormCard + renderUserRolesCardHtml();
 }
 
 function saveSystemSettings(e) {
   e.preventDefault();
-  const cleanAgency = (document.getElementById('set-agency-name')?.value || '').trim();
-  const cleanGstin = (document.getElementById('set-agency-gstin')?.value || '').trim().toUpperCase();
-  state.settings.agencyName = cleanAgency;
-  state.settings.agencyGstin = cleanGstin;
-  state.settings.defaultGstPercent = Number(document.getElementById('set-gst-slab')?.value) || 0;
-  if (state.companyRegistration) {
-    state.companyRegistration = {
-      ...state.companyRegistration,
-      companyName: cleanAgency || state.companyRegistration.companyName,
-      gstin: cleanGstin
-    };
+  const collected = collectTravelCompanyRegistrationFromDom('set');
+  if (collected.error) {
+    state.settingsFormError = collected.error;
+    state.settingsSavedMessage = '';
+    renderApp();
+    return;
   }
-  state.activeFormGstRate = state.settings.defaultGstPercent;
+  const data = collected.data;
+  state.settingsFormError = '';
+  state.settingsSavedMessage = 'Travel Company Registration saved successfully!';
+  state.settings.agencyName = data.companyName;
+  state.settings.agencyGstin = data.gstin;
+  state.settings.defaultGstPercent = data.defaultGstPercent;
+  state.companyRegistration = {
+    ...(state.companyRegistration || {}),
+    ...data,
+    registeredAt: (state.companyRegistration && state.companyRegistration.registeredAt) || Date.now()
+  };
+  state.activeFormGstRate = data.defaultGstPercent;
   state.isFormOpen = false;
   saveUserData();
   renderApp();
