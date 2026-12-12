@@ -3047,7 +3047,7 @@ function renderAndroidInvoiceSheetHtml(b) {
           <div class="ati-info-primary">${pickupUpper} &nbsp;--&gt;&nbsp; ${dropUpper} (${distKm} KM)</div>
           <div class="ati-info-secondary" style="color:#0F172A;">Vehicle: ${vehicleLabel} &nbsp;|&nbsp; Reg No: ${regNo}</div>
           <div class="ati-info-secondary" style="color:#0F172A;">Driver: ${driverLabel} &nbsp;|&nbsp; Ph: ${driverPhoneLabel}</div>
-          <div class="ati-info-secondary">Trip Details: ${b.tripPackage || 'Only Drop'}</div>
+          <div class="ati-info-secondary">Trip Details: ${b.tripPackage || 'One-Way Cab'}</div>
         </div>
       </div>
 
@@ -4970,13 +4970,15 @@ const CAB_OPTIONS = [
 ];
 
 const TRIP_DETAIL_PACKAGES = [
-  'Only Drop',
+  'One-Way Cab',
   'Round Trip',
   'Local Package',
   '4 Hours Rental',
   '8 Hours Rental',
   '10 Hours Rental',
-  'Day Package'
+  'Day Package',
+  'Airport Transfer',
+  'Outstation Package'
 ];
 
 const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
@@ -5021,9 +5023,9 @@ function installGlobalAutoCapitalization() {
 
 function normalizeTripPackageWeb(raw) {
   const s = String(raw || '').trim();
-  if (!s) return 'Only Drop';
+  if (!s || /^only drop$/i.test(s)) return 'One-Way Cab';
   if (/12/i.test(s) && /hour|hr/i.test(s)) return 'Local Package';
-  return TRIP_DETAIL_PACKAGES.includes(s) ? s : 'Only Drop';
+  return TRIP_DETAIL_PACKAGES.includes(s) ? s : 'One-Way Cab';
 }
 
 function getCabOptionByCategory(cat) {
@@ -5720,7 +5722,7 @@ function renderBookingHistorySection() {
             <div class="blue-icon-tile">&#128663;</div>
             <div>
               <div class="card-main-heading">${b.customerName}${b.companyName ? ' — ' + b.companyName : ''} (${b.vehicleCategory}${b.vehicleModel ? ' • ' + b.vehicleModel : ''})</div>
-              <div class="card-route-sub">${b.pickupLocation} → ${b.dropLocation} • ${b.tripPackage || 'Only Drop'}</div>
+              <div class="card-route-sub">${b.pickupLocation} → ${b.dropLocation} • ${b.tripPackage || 'One-Way Cab'}</div>
             </div>
           </div>
           <span class="status-badge ${b.tripStatus === 'Completed' ? 'green' : b.tripStatus === 'Cancelled' ? 'red' : 'blue'}">${b.tripStatus}</span>
@@ -5774,7 +5776,7 @@ function renderInvoicesSection() {
             <div class="blue-icon-tile">&#129534;</div>
             <div>
               <div class="card-main-heading">${invNo} — ${b.customerName}${b.companyName ? ' (' + b.companyName + ')' : ''}</div>
-              <div class="card-route-sub">${b.pickupLocation} → ${b.dropLocation} • ${b.tripPackage || 'Only Drop'} (${b.distanceKm || 0} km)</div>
+              <div class="card-route-sub">${b.pickupLocation} → ${b.dropLocation} • ${b.tripPackage || 'One-Way Cab'} (${b.distanceKm || 0} km)</div>
             </div>
           </div>
           <span class="status-badge ${b.paymentStatus === 'Paid' ? 'green' : 'amber'}" style="cursor:pointer;" onclick="toggleBookingPayment('${b.id}')">${b.paymentStatus} (${b.paymentChannel})</span>
@@ -6095,17 +6097,7 @@ function scrollToLeadSubSection(secId) {
 }
 
 function buildLeadFormHtml(prefix = 'ld', existing = {}) {
-  const tripTypes = [
-    'One-Way Cab',
-    'Round Trip',
-    'Local Package',
-    '4 Hours Rental',
-    '8 Hours Rental',
-    '10 Hours Rental',
-    'Day Package',
-    'Airport Transfer',
-    'Outstation Package'
-  ];
+  const tripTypes = TRIP_DETAIL_PACKAGES.slice();
   const vehiclePrefs = CAB_OPTIONS.map(c => c.label);
   const leadStatuses = [
     'New (Fresh Inquiry)',
@@ -6903,7 +6895,7 @@ function buildTripExpensesFormHtml(completedTrips, activeTrip, prefix = 'te') {
             <label class="cbf-label">Trip Date &amp; Package</label>
             <div class="cbf-input-wrap">
               <span class="cbf-icon">&#128197;</span>
-              <input type="text" value="${activeTrip ? `${activeTrip.tripDate} • ${activeTrip.tripPackage || 'Only Drop'}` : 'N/A'}" readonly />
+              <input type="text" value="${activeTrip ? `${activeTrip.tripDate} • ${activeTrip.tripPackage || 'One-Way Cab'}` : 'N/A'}" readonly />
             </div>
           </div>
         </div>
@@ -7021,7 +7013,7 @@ function renderTripExpensesSection() {
             <div class="blue-icon-tile">&#128663;</div>
             <div>
               <div class="card-main-heading">${b.customerName}${b.companyName ? ' — ' + b.companyName : ''} (${b.pickupLocation} → ${b.dropLocation})</div>
-              <div class="card-route-sub">${b.tripPackage || 'Only Drop'} • ${b.distanceKm || 0} km • Date: ${b.tripDate}</div>
+              <div class="card-route-sub">${b.tripPackage || 'One-Way Cab'} • ${b.distanceKm || 0} km • Date: ${b.tripDate}</div>
             </div>
           </div>
           <span class="status-badge green">Completed</span>
@@ -8240,7 +8232,7 @@ function collectBookingDraftFromDom(prefix = 'bk') {
     tripDate: isoDateToDdMmYyyy(document.getElementById(`${prefix}-date`)?.value.trim()) || todayDdMmYyyy(),
     pickupLocation: document.getElementById(`${prefix}-pickup`)?.value.trim() || 'Vijayawada',
     dropLocation: document.getElementById(`${prefix}-drop`)?.value.trim() || 'Destination',
-    tripPackage: document.getElementById(`${prefix}-trip-package`)?.value || 'Only Drop',
+    tripPackage: document.getElementById(`${prefix}-trip-package`)?.value || 'One-Way Cab',
     distanceKm: Number(document.getElementById(`${prefix}-distance`)?.value) || 0,
     vehicleCategory: document.getElementById(`${prefix}-category`)?.value || 'Sedan',
     vehicleModel: document.getElementById(`${prefix}-veh-model`)?.value.trim() || 'Swift Dzire / Amaze / Aura',
@@ -8511,7 +8503,7 @@ function downloadSingleTripExpenseDoc(bookingId) {
   const rows = [
     { label: 'Customer Name & Mobile', value: `${b.customerName} (${b.customerPhone || 'N/A'})` },
     { label: 'Customer Address', value: b.customerAddress || 'N/A' },
-    { label: 'Trip Route & Package', value: `${b.pickupLocation} --> ${b.dropLocation} (${b.tripPackage || 'Only Drop'} • ${b.distanceKm || 0} KM)` },
+    { label: 'Trip Route & Package', value: `${b.pickupLocation} --> ${b.dropLocation} (${b.tripPackage || 'One-Way Cab'} • ${b.distanceKm || 0} KM)` },
     { label: 'Trip Date & Status', value: `${b.tripDate} (${b.tripStatus || 'Completed'})` },
     { label: 'Vehicle & Driver Details', value: `${b.vehicleModel || b.vehicleCategory} (${b.vehicleNumber || 'N/A'}) • Driver: ${b.driverName || 'N/A'} (${b.driverPhone || 'N/A'})` },
     { label: 'Fuel / Diesel Expense', value: formatRsDecimal(b.fuelExpense || 0) },
@@ -9309,7 +9301,7 @@ function convertLeadToBooking(leadId) {
     customerPhone: lead.clientPhone,
     pickupLocation: capitalizeFirstAlphabet(pickup),
     dropLocation: capitalizeFirstAlphabet(drop),
-    tripPackage: normalizeTripPackageWeb(lead.tripType === 'One-Way Cab' ? 'Only Drop' : lead.tripType),
+    tripPackage: normalizeTripPackageWeb(lead.tripType),
     vehicleCategory: mappedCabSpec.category,
     vehicleModel: '',
     vehicleNumber: '',

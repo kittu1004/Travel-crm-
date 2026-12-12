@@ -947,7 +947,7 @@ fun NewBookingDialog(
       customerPhone = ""
       pickup = ""
       drop = ""
-      tripPackage = "Only Drop"
+      tripPackage = "One-Way Cab"
       category = "Sedan"
       vehicleModel = ""
       vehicleNumber = ""
@@ -2721,6 +2721,25 @@ fun AddLeadDialog(
         label = "Travel Time (12-Hr AM/PM) *",
         modifier = Modifier.fillMaxWidth()
       )
+
+      Surface(
+        color = Color(0xFFFEF2F2),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+        modifier = Modifier.fillMaxWidth()
+      ) {
+        Text(
+          text = if (isEditMode) {
+            "Auto-Alarm Notice: Changing the booking date or time will automatically cancel all pending alarms for this lead."
+          } else {
+            "Auto-Alarm Enabled: Saving this new lead schedules mobile alarm alerts at 2h, 1h 30m, 1h, 30m before, and at the exact booking time."
+          },
+          color = Color(0xFF991B1B),
+          fontSize = 11.5.sp,
+          fontWeight = FontWeight.SemiBold,
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        )
+      }
 
       FormSelectDropdown(
         selectedValue = status,

@@ -356,7 +356,7 @@ suspend fun generateBookingInvoicePdf(
       Paint(boldDarkPaint).apply { textSize = 9.2f }
     )
     canvas.drawText(
-      "Trip: ${booking.tripPackage.ifBlank { "Only Drop" }}",
+      "Trip: ${booking.tripPackage.ifBlank { "One-Way Cab" }}",
       318f,
       226f,
       regularSlatePaint
@@ -1079,7 +1079,7 @@ fun InvoicePdfGeneratedDialog(
             color = TextPrimaryDark
           )
           Text(
-            text = "Trip: ${booking.tripPackage.ifBlank { "Only Drop" }}",
+            text = "Trip: ${booking.tripPackage.ifBlank { "One-Way Cab" }}",
             fontSize = 9.5.sp,
             color = TextSecondarySlate
           )

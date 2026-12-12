@@ -149,7 +149,7 @@ data class Booking(
   val customerPhone: String = "",
   val pickupLocation: String = "",
   val dropLocation: String = "",
-  val tripPackage: String = "Only Drop",
+  val tripPackage: String = "One-Way Cab",
   val vehicleCategory: String = "Sedan",
   val vehicleModel: String = "",
   val vehicleNumber: String = "",

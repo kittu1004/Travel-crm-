@@ -419,7 +419,7 @@ function getTaxiInvoiceLogoSvg() {
 /* ==========================================================================
    EXACT ANDROID APP ROYAL-BLUE TAXI TAX INVOICE HTML GENERATOR
    ========================================================================== */
-function renderAndroidInvoiceSheetHtml(b) {
+function renderAndroidInvoiceSheetHtml(b, includeInvoiceFooter = true) {
   const invoiceNo = buildInvoiceNumber(b);
   const displayAgency = (state.settings.agencyName || '').trim() || 'APEX CABS';
   const displayGstin = (state.settings.agencyGstin || '').trim() || '37ABCDE1234F1Z5';
@@ -463,7 +463,7 @@ function renderAndroidInvoiceSheetHtml(b) {
   ` : '';
 
   return `
-    <div class="android-tax-invoice-sheet" id="printable-android-invoice">
+    <div class="android-tax-invoice-sheet" id="printable-android-invoice"${includeInvoiceFooter ? ' data-pdf-type="invoice"' : ''}>
       <!-- 1. Top Royal-Blue Rounded Header Banner -->
       <div class="ati-header-banner">
         <div class="ati-header-left">
@@ -477,7 +477,7 @@ function renderAndroidInvoiceSheetHtml(b) {
           </div>
         </div>
         <div class="ati-header-right">
-          <span class="ati-yellow-badge">TAX INVOICE</span>
+          <span class="ati-yellow-badge">${includeInvoiceFooter ? 'TAX INVOICE' : 'BOOKING SUMMARY'}</span>
           <div class="ati-inv-no">${invoiceNo}</div>
           <div class="ati-inv-date">Date: ${formattedDate}</div>
         </div>
@@ -496,7 +496,7 @@ function renderAndroidInvoiceSheetHtml(b) {
           <div class="ati-info-primary">${pickupUpper} &nbsp;--&gt;&nbsp; ${dropUpper} (${distKm} KM)</div>
           <div class="ati-info-secondary" style="color:#0F172A;">Vehicle: ${vehicleLabel} &nbsp;|&nbsp; Reg No: ${regNo}</div>
           <div class="ati-info-secondary" style="color:#0F172A;">Driver: ${driverLabel} &nbsp;|&nbsp; Ph: ${driverPhoneLabel}</div>
-          <div class="ati-info-secondary">Trip Details: ${b.tripPackage || 'Only Drop'}</div>
+          <div class="ati-info-secondary">Trip Details: ${b.tripPackage || 'One-Way Cab'}</div>
         </div>
       </div>
 
@@ -560,7 +560,8 @@ function renderAndroidInvoiceSheetHtml(b) {
         </div>
       </div>
 
-      <!-- 5. Footer & Authorized Signatory -->
+      ${includeInvoiceFooter ? `
+      <!-- 5. Footer & Authorized Signatory (Invoice PDF Only) -->
       <div class="ati-footer-row">
         <div>
           <div style="font-size:11px; font-weight:800; color:#0F172A;">Thank you for riding with ${displayAgency}!</div>
@@ -571,7 +572,7 @@ function renderAndroidInvoiceSheetHtml(b) {
           <div class="ati-signatory-line"></div>
           <div style="font-size:9.5px; color:#64748B;">Authorized Signatory</div>
         </div>
-      </div>
+      </div>` : ''}
     </div>
   `;
 }
@@ -940,37 +941,40 @@ function renderSheetHtmlToCanvasForPdf(docTitle, innerBodyHtml) {
     curY += boxH + 36;
   }
 
-  // 5. Footer & Authorized Signatory
-  const footerY = Math.max(curY + 20, H - 150);
-  ctx.strokeStyle = '#CBD5E1';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(padX, footerY);
-  ctx.lineTo(padX + contentW, footerY);
-  ctx.stroke();
+  // 5. Footer & Authorized Signatory — STRICTLY for Invoice PDFs only
+  const isInvoicePdf = Boolean(temp.querySelector('[data-pdf-type="invoice"]'));
+  if (isInvoicePdf) {
+    const footerY = Math.max(curY + 20, H - 150);
+    ctx.strokeStyle = '#CBD5E1';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(padX, footerY);
+    ctx.lineTo(padX + contentW, footerY);
+    ctx.stroke();
 
-  const sigName = (temp.querySelector('.ati-signatory-box div')?.textContent || agencyName).trim();
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#0F172A';
-  ctx.font = 'bold 19px sans-serif';
-  ctx.fillText(`Thank you for choosing ${agencyName}!`, padX, footerY + 42);
-  ctx.fillStyle = '#64748B';
-  ctx.font = 'bold 15px sans-serif';
-  ctx.fillText('Official computer-generated CRM PDF document.', padX, footerY + 70);
+    const sigName = (temp.querySelector('.ati-signatory-box div')?.textContent || agencyName).trim();
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#0F172A';
+    ctx.font = 'bold 19px sans-serif';
+    ctx.fillText(`Thank you for riding with ${agencyName}!`, padX, footerY + 42);
+    ctx.fillStyle = '#64748B';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.fillText('This is a computer-generated tax invoice and does not require a physical seal.', padX, footerY + 70);
 
-  ctx.textAlign = 'center';
-  const sigCenterX = padX + contentW - 130;
-  ctx.fillStyle = '#0F172A';
-  ctx.font = 'bold 19px sans-serif';
-  ctx.fillText(sigName, sigCenterX, footerY + 36);
-  ctx.strokeStyle = '#64748B';
-  ctx.beginPath();
-  ctx.moveTo(sigCenterX - 110, footerY + 48);
-  ctx.lineTo(sigCenterX + 110, footerY + 48);
-  ctx.stroke();
-  ctx.fillStyle = '#64748B';
-  ctx.font = 'bold 15px sans-serif';
-  ctx.fillText('Authorized Signatory', sigCenterX, footerY + 72);
+    ctx.textAlign = 'center';
+    const sigCenterX = padX + contentW - 130;
+    ctx.fillStyle = '#0F172A';
+    ctx.font = 'bold 19px sans-serif';
+    ctx.fillText(sigName, sigCenterX, footerY + 36);
+    ctx.strokeStyle = '#64748B';
+    ctx.beginPath();
+    ctx.moveTo(sigCenterX - 110, footerY + 48);
+    ctx.lineTo(sigCenterX + 110, footerY + 48);
+    ctx.stroke();
+    ctx.fillStyle = '#64748B';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.fillText('Authorized Signatory', sigCenterX, footerY + 72);
+  }
 
   return canvas;
 }
@@ -1778,7 +1782,7 @@ function renderApp() {
       sectionHtml = renderSettingsSection();
       break;
   }
-  const reminderBannerHtml = hasActiveSubscriptionAccess() ? renderBookingReminderBannersHtml() : '';
+  const reminderBannerHtml = hasActiveSubscriptionAccess() ? renderLeadAlarmBannersHtml() : '';
   container.innerHTML = reminderBannerHtml + sectionHtml;
 }
 
@@ -2419,18 +2423,526 @@ const CAB_OPTIONS = [
 ];
 
 const TRIP_DETAIL_PACKAGES = [
-  'Only Drop',
+  'One-Way Cab',
   'Round Trip',
   'Local Package',
   '4 Hours Rental',
   '8 Hours Rental',
   '10 Hours Rental',
-  'Day Package'
+  'Day Package',
+  'Airport Transfer',
+  'Outstation Package'
 ];
 
 const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
 const REMINDER_REPEAT_MS = 30 * 60 * 1000;
+const LEAD_ALARM_OFFSETS_MIN = [120, 90, 60, 30, 0];
+const LEAD_ALARM_CATCHUP_GRACE_MS = 15 * 60 * 1000;
+const LEAD_ALARM_STORAGE_KEYS = {
+  DEVICE_ID: 'fleetcrm_lead_alarm_device_id_v1',
+  SCHEDULES: 'fleetcrm_lead_alarms_v1',
+  DELIVERED: 'fleetcrm_lead_alarms_delivered_v1',
+  RINGING: 'fleetcrm_lead_alarms_ringing_v1'
+};
+
 let bookingReminderIntervalId = null;
+const webLeadAlarmTimers = new Map();
+let webLeadAlarmAudioCtx = null;
+let webLeadAlarmBeepInterval = null;
+let webLeadAlarmSwReg = null;
+let webLeadAlarmChannel = null;
+
+function getOrCreateWebDeviceId() {
+  try {
+    let id = localStorage.getItem(LEAD_ALARM_STORAGE_KEYS.DEVICE_ID);
+    if (!id) {
+      const rand = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+        ? crypto.randomUUID()
+        : `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      id = `web_${rand}`;
+      localStorage.setItem(LEAD_ALARM_STORAGE_KEYS.DEVICE_ID, id);
+    }
+    return id;
+  } catch (_) {
+    return 'web_fallback_device';
+  }
+}
+
+function loadWebLeadAlarmSchedules() {
+  try {
+    const raw = localStorage.getItem(LEAD_ALARM_STORAGE_KEYS.SCHEDULES);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveWebLeadAlarmSchedules(list) {
+  try {
+    localStorage.setItem(LEAD_ALARM_STORAGE_KEYS.SCHEDULES, JSON.stringify(Array.isArray(list) ? list : []));
+  } catch (_) {}
+}
+
+function loadWebDeliveredSlotKeys() {
+  try {
+    const raw = localStorage.getItem(LEAD_ALARM_STORAGE_KEYS.DELIVERED);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed : []);
+  } catch (_) {
+    return new Set();
+  }
+}
+
+function saveWebDeliveredSlotKeys(keySet) {
+  try {
+    const arr = Array.from(keySet || []).slice(-500);
+    localStorage.setItem(LEAD_ALARM_STORAGE_KEYS.DELIVERED, JSON.stringify(arr));
+  } catch (_) {}
+}
+
+function loadWebRingingLeadAlarms() {
+  try {
+    const raw = localStorage.getItem(LEAD_ALARM_STORAGE_KEYS.RINGING);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveWebRingingLeadAlarms(list) {
+  try {
+    localStorage.setItem(LEAD_ALARM_STORAGE_KEYS.RINGING, JSON.stringify(Array.isArray(list) ? list : []));
+  } catch (_) {}
+}
+
+function buildLeadAlarmSlotKey(leadId, bookingMs, offsetMin) {
+  return `${leadId}_${bookingMs}_${offsetMin}`;
+}
+
+function leadAlarmOffsetBadge(offsetMin) {
+  switch (Number(offsetMin)) {
+    case 120: return '2h Before';
+    case 90: return '1h 30m Before';
+    case 60: return '1h Before';
+    case 30: return '30m Before';
+    case 0: return 'BOOKING NOW';
+    default: return `${offsetMin}m Before`;
+  }
+}
+
+function leadAlarmOffsetDescription(offsetMin) {
+  switch (Number(offsetMin)) {
+    case 120: return '2 hours before booking';
+    case 90: return '1 hour 30 minutes before booking';
+    case 60: return '1 hour before booking';
+    case 30: return '30 minutes before booking';
+    case 0: return 'Exact booking time — Now!';
+    default: return `${offsetMin} min before booking`;
+  }
+}
+
+function parseLeadDateTimeToMs(travelDateTime) {
+  const clean = String(travelDateTime || '').trim().replace(/\s+/g, ' ');
+  if (!clean) return null;
+  const parts = clean.split(' ');
+  const datePart = parts[0] || '';
+  const timePart = parts.slice(1).join(' ').trim();
+
+  let day, month, year;
+  const dmy = datePart.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+  const ymd = datePart.match(/^(\d{4})[-/](\d{2})[-/](\d{2})$/);
+  if (dmy) {
+    day = parseInt(dmy[1], 10);
+    month = parseInt(dmy[2], 10) - 1;
+    year = parseInt(dmy[3], 10);
+  } else if (ymd) {
+    year = parseInt(ymd[1], 10);
+    month = parseInt(ymd[2], 10) - 1;
+    day = parseInt(ymd[3], 10);
+  } else {
+    return null;
+  }
+
+  let hh = 9;
+  let mm = 0;
+  if (timePart) {
+    const m12 = timePart.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+    const m24 = timePart.match(/^(\d{1,2}):(\d{2})$/);
+    if (m12) {
+      let h12 = parseInt(m12[1], 10) % 12;
+      if (m12[3].toUpperCase() === 'PM') h12 += 12;
+      hh = h12;
+      mm = Math.min(59, Math.max(0, parseInt(m12[2], 10)));
+    } else if (m24) {
+      hh = Math.min(23, Math.max(0, parseInt(m24[1], 10)));
+      mm = Math.min(59, Math.max(0, parseInt(m24[2], 10)));
+    } else {
+      return null;
+    }
+  }
+  const dt = new Date(year, month, day, hh, mm, 0, 0);
+  return isNaN(dt.getTime()) ? null : dt.getTime();
+}
+
+function clearWebLeadAlarmTimersForLead(leadId) {
+  const handles = webLeadAlarmTimers.get(leadId);
+  if (Array.isArray(handles)) {
+    handles.forEach(h => { try { clearTimeout(h); } catch (_) {} });
+  }
+  webLeadAlarmTimers.delete(leadId);
+}
+
+function broadcastLeadAlarmSync(msg) {
+  try {
+    if (webLeadAlarmChannel) webLeadAlarmChannel.postMessage(msg);
+  } catch (_) {}
+}
+
+function playSingleMobileAlarmPulse() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!webLeadAlarmAudioCtx) {
+      webLeadAlarmAudioCtx = new AudioCtx();
+    }
+    if (webLeadAlarmAudioCtx.state === 'suspended') {
+      webLeadAlarmAudioCtx.resume().catch(() => {});
+    }
+    const now = webLeadAlarmAudioCtx.currentTime;
+    [0, 0.22, 0.44].forEach((offset, idx) => {
+      const osc = webLeadAlarmAudioCtx.createOscillator();
+      const gain = webLeadAlarmAudioCtx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(idx % 2 === 0 ? 880 : 1175, now + offset);
+      gain.gain.setValueAtTime(0.001, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.18, now + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.17);
+      osc.connect(gain);
+      gain.connect(webLeadAlarmAudioCtx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.18);
+    });
+  } catch (_) {}
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate([500, 200, 500, 200, 700]);
+    }
+  } catch (_) {}
+}
+
+function startWebLeadAlarmSound() {
+  stopWebLeadAlarmSound();
+  playSingleMobileAlarmPulse();
+  webLeadAlarmBeepInterval = setInterval(() => {
+    playSingleMobileAlarmPulse();
+  }, 1400);
+}
+
+function stopWebLeadAlarmSound() {
+  if (webLeadAlarmBeepInterval) {
+    clearInterval(webLeadAlarmBeepInterval);
+    webLeadAlarmBeepInterval = null;
+  }
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(0);
+    }
+  } catch (_) {}
+}
+
+function initWebLeadAlarmInfra() {
+  getOrCreateWebDeviceId();
+  if (!webLeadAlarmChannel && typeof BroadcastChannel !== 'undefined') {
+    try {
+      webLeadAlarmChannel = new BroadcastChannel('fleetcrm_lead_alarm_sync');
+      webLeadAlarmChannel.onmessage = (ev) => {
+        const msg = ev && ev.data;
+        if (!msg || !msg.type) return;
+        if (msg.type === 'LEAD_ALARM_CANCEL_ALL' && msg.leadId) {
+          clearWebLeadAlarmTimersForLead(msg.leadId);
+          const rem = loadWebRingingLeadAlarms().filter(a => a.leadId !== msg.leadId);
+          saveWebRingingLeadAlarms(rem);
+          if (rem.length === 0) stopWebLeadAlarmSound();
+          if (state.activeEmail && !state.isFormOpen) renderApp();
+        } else if (msg.type === 'LEAD_ALARM_STOP' && msg.leadId) {
+          const rem = loadWebRingingLeadAlarms().filter(a => a.leadId !== msg.leadId);
+          saveWebRingingLeadAlarms(rem);
+          if (rem.length === 0) stopWebLeadAlarmSound();
+          if (state.activeEmail && !state.isFormOpen) renderApp();
+        } else if (msg.type === 'LEAD_ALARM_CLAIMED') {
+          if (state.activeEmail && !state.isFormOpen) renderApp();
+        }
+      };
+    } catch (_) {}
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.serviceWorker) {
+    try {
+      const proto = (typeof window !== 'undefined' && window.location && window.location.protocol) || '';
+      if (proto === 'http:' || proto === 'https:') {
+        navigator.serviceWorker.register('./sw.js').then((reg) => {
+          webLeadAlarmSwReg = reg;
+        }).catch(() => {});
+      }
+      if (!window.__leadAlarmSwMsgBound) {
+        window.__leadAlarmSwMsgBound = true;
+        navigator.serviceWorker.addEventListener('message', (ev) => {
+          const data = ev && ev.data;
+          if (!data || !data.type) return;
+          if (data.type === 'LEAD_ALARM_STOP' && data.leadId) {
+            stopRingingLeadAlarmWeb(data.leadId);
+          } else if (data.type === 'LEAD_ALARM_CANCEL_ALL' && data.leadId) {
+            cancelLeadAlarmsWeb(data.leadId, 'Cancelled from notification', false);
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  if (typeof document !== 'undefined' && !window.__leadAlarmVisBound) {
+    window.__leadAlarmVisBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        checkDueLeadAlarmsWeb();
+      }
+    });
+  }
+}
+
+function scheduleLeadAlarmsWeb(lead, createdViaNewLeadForm = false, nowMs = Date.now()) {
+  if (!createdViaNewLeadForm || !lead || !lead.id) return null;
+  const bookingMs = parseLeadDateTimeToMs(lead.travelDateTime);
+  if (!bookingMs) return null;
+
+  clearWebLeadAlarmTimersForLead(lead.id);
+  const localDeviceId = getOrCreateWebDeviceId();
+  const deliveredSet = loadWebDeliveredSlotKeys();
+
+  const slots = LEAD_ALARM_OFFSETS_MIN.map(offsetMin => {
+    const triggerAtMs = bookingMs - (offsetMin * 60 * 1000);
+    const slotKey = buildLeadAlarmSlotKey(lead.id, bookingMs, offsetMin);
+    const alreadyPast = triggerAtMs < (nowMs - 60000);
+    return {
+      offsetMinutes: offsetMin,
+      triggerAtMs,
+      slotKey,
+      delivered: alreadyPast || deliveredSet.has(slotKey)
+    };
+  });
+
+  const schedule = {
+    leadId: lead.id,
+    clientName: lead.clientName || 'Customer',
+    clientPhone: lead.clientPhone || '',
+    pickupLocation: lead.pickupLocation || '',
+    dropLocation: lead.dropLocation || '',
+    tripType: lead.tripType || 'One-Way Cab',
+    travelDateTime: lead.travelDateTime || '',
+    bookingEpochMillis: bookingMs,
+    originDeviceId: localDeviceId,
+    createdViaNewLeadForm: true,
+    active: true,
+    cancelledReason: '',
+    slots
+  };
+
+  const all = loadWebLeadAlarmSchedules().filter(s => s.leadId !== lead.id);
+  all.push(schedule);
+  saveWebLeadAlarmSchedules(all);
+
+  armWebLeadAlarmTimersForSchedule(schedule, nowMs);
+  return schedule;
+}
+
+function armWebLeadAlarmTimersForSchedule(schedule, nowMs = Date.now()) {
+  if (!schedule || !schedule.active || !schedule.createdViaNewLeadForm) return;
+  if (schedule.originDeviceId !== getOrCreateWebDeviceId()) return;
+  clearWebLeadAlarmTimersForLead(schedule.leadId);
+  const deliveredSet = loadWebDeliveredSlotKeys();
+  const handles = [];
+  (schedule.slots || []).forEach(slot => {
+    if (slot.delivered || deliveredSet.has(slot.slotKey)) return;
+    const delayMs = slot.triggerAtMs - nowMs;
+    if (delayMs >= -LEAD_ALARM_CATCHUP_GRACE_MS && delayMs <= 2147483647) {
+      const wait = Math.max(250, delayMs);
+      const h = setTimeout(() => {
+        triggerLeadAlarmSlotWeb(schedule.leadId, slot.offsetMinutes, slot.slotKey);
+      }, wait);
+      handles.push(h);
+    }
+  });
+  if (handles.length > 0) {
+    webLeadAlarmTimers.set(schedule.leadId, handles);
+  }
+}
+
+function cancelLeadAlarmsWeb(leadId, reason = 'Cancelled', removeRecord = false) {
+  if (!leadId) return;
+  clearWebLeadAlarmTimersForLead(leadId);
+
+  const remRinging = loadWebRingingLeadAlarms().filter(a => a.leadId !== leadId);
+  saveWebRingingLeadAlarms(remRinging);
+  if (remRinging.length === 0) {
+    stopWebLeadAlarmSound();
+  }
+
+  let all = loadWebLeadAlarmSchedules();
+  if (removeRecord) {
+    all = all.filter(s => s.leadId !== leadId);
+  } else {
+    all = all.map(s => s.leadId === leadId ? {
+      ...s,
+      active: false,
+      cancelledReason: reason,
+      slots: (s.slots || []).map(sl => ({ ...sl, delivered: true }))
+    } : s);
+  }
+  saveWebLeadAlarmSchedules(all);
+  broadcastLeadAlarmSync({ type: 'LEAD_ALARM_CANCEL_ALL', leadId, reason });
+  if (state.activeEmail && !state.isFormOpen) {
+    renderApp();
+  }
+}
+
+function triggerLeadAlarmSlotWeb(leadId, offsetMinutes, slotKey, nowMs = Date.now()) {
+  const all = loadWebLeadAlarmSchedules();
+  const idx = all.findIndex(s => s.leadId === leadId);
+  if (idx === -1) return false;
+  const schedule = all[idx];
+  const localDeviceId = getOrCreateWebDeviceId();
+
+  // Strict scope & origin-device guard: ONLY active New Lead Form schedules on this origin device
+  if (!schedule.active || !schedule.createdViaNewLeadForm || schedule.originDeviceId !== localDeviceId) {
+    clearWebLeadAlarmTimersForLead(leadId);
+    return false;
+  }
+
+  const resolvedKey = slotKey || buildLeadAlarmSlotKey(leadId, schedule.bookingEpochMillis, offsetMinutes);
+  const deliveredSet = loadWebDeliveredSlotKeys();
+  if (deliveredSet.has(resolvedKey)) {
+    return false; // Deduplicated: already fired
+  }
+
+  // Atomically claim slotKey in persisted registry
+  deliveredSet.add(resolvedKey);
+  saveWebDeliveredSlotKeys(deliveredSet);
+
+  const updatedSlots = (schedule.slots || []).map(sl =>
+    (sl.slotKey === resolvedKey || Number(sl.offsetMinutes) === Number(offsetMinutes))
+      ? { ...sl, delivered: true }
+      : sl
+  );
+  const stillHasPending = updatedSlots.some(sl => !sl.delivered);
+  all[idx] = {
+    ...schedule,
+    slots: updatedSlots,
+    active: stillHasPending
+  };
+  saveWebLeadAlarmSchedules(all);
+
+  // Record ringing alarm item for top mobile-alarm banner
+  const ringingItem = {
+    leadId: schedule.leadId,
+    slotKey: resolvedKey,
+    offsetMinutes: Number(offsetMinutes),
+    clientName: schedule.clientName,
+    clientPhone: schedule.clientPhone,
+    pickupLocation: schedule.pickupLocation,
+    dropLocation: schedule.dropLocation,
+    tripType: schedule.tripType,
+    travelDateTime: schedule.travelDateTime,
+    bookingEpochMillis: schedule.bookingEpochMillis,
+    triggeredAtMs: nowMs
+  };
+  const ringingList = loadWebRingingLeadAlarms().filter(a => a.leadId !== schedule.leadId && a.slotKey !== resolvedKey);
+  ringingList.unshift(ringingItem);
+  saveWebRingingLeadAlarms(ringingList);
+
+  // Play mobile alarm sound + vibration
+  startWebLeadAlarmSound();
+
+  // Deliver background-capable OS notification with deterministic tag for dedup
+  const badge = leadAlarmOffsetBadge(offsetMinutes);
+  const desc = leadAlarmOffsetDescription(offsetMinutes);
+  const routeText = [schedule.pickupLocation, schedule.dropLocation].filter(Boolean).join(' → ');
+  const title = `Lead Booking Alarm • ${badge}`;
+  const body = `${schedule.clientName}${schedule.clientPhone ? ' (' + schedule.clientPhone + ')' : ''} • ${schedule.travelDateTime} (${desc})${routeText ? ' • ' + routeText : ''}`;
+  const notifOptions = {
+    body,
+    tag: `lead-alarm-${resolvedKey}`,
+    renotify: false,
+    requireInteraction: true,
+    vibrate: [600, 250, 600, 250, 800],
+    data: { leadId: schedule.leadId, offsetMinutes: Number(offsetMinutes), slotKey: resolvedKey },
+    actions: [
+      { action: 'stop', title: 'Stop Alarm' },
+      { action: 'cancel_all', title: 'Cancel All Alarms' }
+    ]
+  };
+
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    try {
+      if (webLeadAlarmSwReg && typeof webLeadAlarmSwReg.showNotification === 'function') {
+        webLeadAlarmSwReg.showNotification(title, notifOptions).catch(() => {
+          try { new Notification(title, { body, tag: notifOptions.tag, requireInteraction: true }); } catch (_) {}
+        });
+      } else {
+        new Notification(title, { body, tag: notifOptions.tag, requireInteraction: true });
+      }
+    } catch (_) {}
+  }
+
+  broadcastLeadAlarmSync({ type: 'LEAD_ALARM_CLAIMED', leadId: schedule.leadId, offsetMinutes: Number(offsetMinutes), slotKey: resolvedKey });
+  if (state.activeEmail && !state.isFormOpen) {
+    renderApp();
+  }
+  return true;
+}
+
+function stopRingingLeadAlarmWeb(leadId) {
+  const remaining = loadWebRingingLeadAlarms().filter(a => a.leadId !== leadId);
+  saveWebRingingLeadAlarms(remaining);
+  if (remaining.length === 0) {
+    stopWebLeadAlarmSound();
+  }
+  broadcastLeadAlarmSync({ type: 'LEAD_ALARM_STOP', leadId });
+  if (state.activeEmail && !state.isFormOpen) {
+    renderApp();
+  }
+}
+
+function checkDueLeadAlarmsWeb(nowMs = Date.now()) {
+  const localDeviceId = getOrCreateWebDeviceId();
+  const schedules = loadWebLeadAlarmSchedules();
+  const deliveredSet = loadWebDeliveredSlotKeys();
+  schedules.forEach(schedule => {
+    if (!schedule || !schedule.active || !schedule.createdViaNewLeadForm || schedule.originDeviceId !== localDeviceId) return;
+    if (!webLeadAlarmTimers.has(schedule.leadId)) {
+      armWebLeadAlarmTimersForSchedule(schedule, nowMs);
+    }
+    (schedule.slots || []).forEach(slot => {
+      if (!slot.delivered && !deliveredSet.has(slot.slotKey)) {
+        if (nowMs >= slot.triggerAtMs && (nowMs - slot.triggerAtMs) <= LEAD_ALARM_CATCHUP_GRACE_MS) {
+          triggerLeadAlarmSlotWeb(schedule.leadId, slot.offsetMinutes, slot.slotKey, nowMs);
+        }
+      }
+    });
+  });
+  return loadWebRingingLeadAlarms();
+}
+
+function getWebLeadAlarmScheduleForLead(leadId) {
+  if (!leadId) return null;
+  return loadWebLeadAlarmSchedules().find(s => s.leadId === leadId) || null;
+}
+
+function getWebLeadAlarmPendingCount(schedule, nowMs = Date.now()) {
+  if (!schedule || !schedule.active || !schedule.createdViaNewLeadForm) return 0;
+  const deliveredSet = loadWebDeliveredSlotKeys();
+  return (schedule.slots || []).filter(sl => !sl.delivered && !deliveredSet.has(sl.slotKey) && sl.triggerAtMs >= (nowMs - 60000)).length;
+}
 
 function capitalizeFirstAlphabet(val) {
   if (typeof val !== 'string' || !val) return val;
@@ -2470,9 +2982,9 @@ function installGlobalAutoCapitalization() {
 
 function normalizeTripPackageWeb(raw) {
   const s = String(raw || '').trim();
-  if (!s) return 'Only Drop';
+  if (!s || /^only drop$/i.test(s)) return 'One-Way Cab';
   if (/12/i.test(s) && /hour|hr/i.test(s)) return 'Local Package';
-  return TRIP_DETAIL_PACKAGES.includes(s) ? s : 'Only Drop';
+  return TRIP_DETAIL_PACKAGES.includes(s) ? s : 'One-Way Cab';
 }
 
 function getCabOptionByCategory(cat) {
@@ -2547,111 +3059,53 @@ function formatReminderCountdown(pickupMs, nowMs = Date.now()) {
   return `Pickup passed ${Math.abs(diffMin)} min ago`;
 }
 
-function getActiveDueBookingReminders(nowMs = Date.now()) {
-  const list = [];
-  (state.bookings || []).forEach(b => {
-    if (!b || b.tripStatus === 'Cancelled' || b.reminderDismissed) return;
-    if (!b.pickupTime) return;
-    const pickupMs = parseBookingPickupMs(b.tripDate, b.pickupTime);
-    if (!pickupMs) return;
-    if (nowMs >= pickupMs - TWO_HOURS_MS) {
-      list.push({ booking: b, pickupMs });
-    }
-  });
-  return list.sort((a, b) => a.pickupMs - b.pickupMs);
-}
-
 function requestBrowserNotificationPermission() {
   if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
     try { Notification.requestPermission().then(() => renderApp()); } catch (_) {}
   }
 }
 
-function checkAndTriggerBookingReminders() {
-  const nowMs = Date.now();
-  const due = getActiveDueBookingReminders(nowMs);
-  let changed = false;
-  due.forEach(({ booking, pickupMs }) => {
-    const last = Number(booking.lastRemindedAt) || 0;
-    if (last === 0 || (nowMs - last) >= REMINDER_REPEAT_MS) {
-      booking.lastRemindedAt = nowMs;
-      booking.reminderCount = (Number(booking.reminderCount) || 0) + 1;
-      changed = true;
-      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        try {
-          const countdown = formatReminderCountdown(pickupMs, nowMs);
-          new Notification(`Upcoming Booking Reminder (${countdown})`, {
-            body: `${booking.customerName || 'Customer'} • ${booking.tripDate} at ${formatPickupTime12h(booking.pickupTime)} • ${booking.pickupLocation} → ${booking.dropLocation}. Repeats every 30 min until turned off manually.`
-          });
-        } catch (_) {}
-      }
-    }
-  });
-  if (changed) {
-    saveUserData();
-    if (state.activeEmail && !state.isFormOpen) {
-      renderApp();
-    }
-  }
-}
-
-function turnOffBookingReminder(bookingId) {
-  state.bookings = (state.bookings || []).map(b =>
-    b.id === bookingId ? { ...b, reminderDismissed: true } : b
-  );
-  saveUserData();
-  renderApp();
-}
-
-function enableBookingReminder(bookingId) {
-  state.bookings = (state.bookings || []).map(b =>
-    b.id === bookingId ? { ...b, reminderDismissed: false, lastRemindedAt: 0 } : b
-  );
-  saveUserData();
-  checkAndTriggerBookingReminders();
-  renderApp();
-}
-
 function startBookingReminderTicker() {
+  initWebLeadAlarmInfra();
   if (bookingReminderIntervalId) clearInterval(bookingReminderIntervalId);
-  checkAndTriggerBookingReminders();
+  checkDueLeadAlarmsWeb();
   bookingReminderIntervalId = setInterval(() => {
-    if (state.activeEmail) checkAndTriggerBookingReminders();
-  }, 30000);
+    checkDueLeadAlarmsWeb();
+  }, 15000);
 }
 
-function renderBookingReminderBannersHtml() {
-  const due = getActiveDueBookingReminders();
-  if (due.length === 0) return '';
+function renderLeadAlarmBannersHtml() {
+  const ringing = loadWebRingingLeadAlarms();
+  if (ringing.length === 0) return '';
   const needNotifPerm = typeof Notification !== 'undefined' && Notification.permission === 'default';
   return `
-    <div id="booking-reminder-banner-list" style="display:flex; flex-direction:column; gap:10px; margin-bottom:14px;">
-      ${due.map(({ booking: b, pickupMs }) => {
-        const countdown = formatReminderCountdown(pickupMs);
-        const vehText = [b.vehicleModel, b.vehicleNumber].filter(Boolean).join(' • ');
+    <div id="lead-alarm-banner-list" style="display:flex; flex-direction:column; gap:10px; margin-bottom:14px;">
+      ${ringing.map(a => {
+        const badge = leadAlarmOffsetBadge(a.offsetMinutes);
+        const detail = leadAlarmOffsetDescription(a.offsetMinutes);
+        const route = [a.pickupLocation, a.dropLocation].filter(Boolean).join(' → ');
         return `
-          <div style="background:#FFF7ED; border:2px solid #EA580C; border-radius:14px; padding:14px 16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; box-shadow:0 4px 14px rgba(234,88,12,0.14);">
+          <div style="background:#FEF2F2; border:2px solid #DC2626; border-radius:16px; padding:14px 16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; box-shadow:0 6px 18px rgba(220,38,38,0.2);">
             <div style="display:flex; align-items:flex-start; gap:12px; flex:1; min-width:220px;">
-              <div style="width:38px; height:38px; border-radius:10px; background:#EA580C; color:#FFFFFF; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0;">&#128276;</div>
+              <div style="width:42px; height:42px; border-radius:12px; background:#DC2626; color:#FFFFFF; display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0;">&#9200;</div>
               <div>
                 <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
-                  <strong style="color:#9A3412; font-size:14px;">Upcoming Booking Reminder</strong>
-                  <span style="background:#FED7AA; color:#9A3412; font-size:11px; font-weight:800; padding:2px 8px; border-radius:999px;">${countdown}</span>
+                  <strong style="color:#B91C1C; font-size:13px; letter-spacing:0.4px;">LEAD BOOKING ALARM</strong>
+                  <span style="background:#DC2626; color:#FFFFFF; font-size:11px; font-weight:800; padding:2px 9px; border-radius:999px;">${badge}</span>
                 </div>
-                <div style="font-size:13px; font-weight:700; color:#1E293B; margin-top:2px;">
-                  ${b.customerName || 'Customer'} • ${b.tripDate} at ${formatPickupTime12h(b.pickupTime)}
+                <div style="font-size:14.5px; font-weight:800; color:#0F172A; margin-top:3px;">
+                  ${escapeHtml(a.clientName || 'Customer')}${a.clientPhone ? ' • ' + escapeHtml(a.clientPhone) : ''}
                 </div>
-                <div style="font-size:12px; color:#475569; margin-top:2px;">
-                  ${b.pickupLocation || ''} → ${b.dropLocation || ''}${vehText ? ' • Vehicle: ' + vehText : ''}
+                <div style="font-size:12.5px; font-weight:700; color:#991B1B; margin-top:2px;">
+                  Booking Time: ${escapeHtml(a.travelDateTime || '')} (${detail})
                 </div>
-                <div style="font-size:11px; color:#C2410C; font-weight:600; margin-top:3px;">
-                  Starts 2 hours before pickup &amp; repeats every 30 minutes until turned off manually.
-                </div>
+                ${route ? `<div style="font-size:12px; color:#475569; margin-top:2px;">Route: ${escapeHtml(route)} • ${escapeHtml(a.tripType || 'One-Way Cab')}</div>` : ''}
               </div>
             </div>
             <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-              ${needNotifPerm ? `<button type="button" onclick="requestBrowserNotificationPermission()" style="padding:8px 12px; border-radius:10px; border:1px solid #EA580C; background:#FFFFFF; color:#C2410C; font-size:12px; font-weight:700; cursor:pointer;">Enable Browser Alerts</button>` : ''}
-              <button type="button" onclick="turnOffBookingReminder('${b.id}')" style="padding:9px 14px; border-radius:10px; border:none; background:#DC2626; color:#FFFFFF; font-size:12.5px; font-weight:800; cursor:pointer;">&#128277; Turn Off Reminder</button>
+              ${needNotifPerm ? `<button type="button" onclick="requestBrowserNotificationPermission()" style="padding:10px 12px; border-radius:10px; border:1px solid #DC2626; background:#FFFFFF; color:#B91C1C; font-size:12px; font-weight:700; cursor:pointer;">Enable Alarm Alerts</button>` : ''}
+              <button type="button" onclick="stopRingingLeadAlarmWeb('${a.leadId}')" style="padding:10px 16px; border-radius:10px; border:none; background:#DC2626; color:#FFFFFF; font-size:13px; font-weight:800; cursor:pointer;">&#128263; Stop Alarm</button>
+              <button type="button" onclick="cancelLeadAlarmsWeb('${a.leadId}', 'Cancelled by user', false)" style="padding:10px 14px; border-radius:10px; border:1.5px solid #DC2626; background:#FFFFFF; color:#B91C1C; font-size:12.5px; font-weight:800; cursor:pointer;">&#128277; Cancel All Alarms</button>
             </div>
           </div>
         `;
@@ -2711,7 +3165,7 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
           <div class="cbf-subtitle">${isInvoiceForm ? 'Fill customer, vehicle, driver, and fare details to generate and save an invoice.' : 'Complete the Booking Details Form and Trip Expenses Form below.'}</div>
         </div>
         <div class="cbf-header-btns">
-          <button type="button" class="cbf-back-btn" onclick="downloadFormEntry('booking', '${prefix}')">&#11015; Download PDF</button>
+          <button type="button" class="cbf-back-btn" onclick="downloadFormEntry('${isInvoiceForm ? 'invoice' : 'booking'}', '${prefix}')">&#11015; Download PDF</button>
           <button type="button" class="cbf-back-btn" onclick="closeInlineForm()">&#8592; ${isInvoiceForm ? 'Back to Invoices History' : 'Back to Booking History'}</button>
         </div>
       </div>
@@ -3008,7 +3462,7 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
             <span>&#10004;</span>
             <span>${isInvoiceForm ? (existing.id ? 'Update Invoice' : 'Save Invoice') : (existing.id ? 'Update Booking' : 'Save Booking')}</span>
           </button>
-          <button type="button" class="btn-download-blue" style="min-height:48px; flex:0.45;" onclick="downloadFormEntry('booking', '${prefix}')">&#11015; Download PDF</button>
+          <button type="button" class="btn-download-blue" style="min-height:48px; flex:0.45;" onclick="downloadFormEntry('${isInvoiceForm ? 'invoice' : 'booking'}', '${prefix}')">&#11015; Download PDF</button>
           <button type="button" class="cbf-reset-btn" onclick="resetEditingStateAndFocusForm()">
             <span>&#8635;</span>
             <span>Reset</span>
@@ -3169,7 +3623,7 @@ function renderBookingHistorySection() {
             <div class="blue-icon-tile">&#128663;</div>
             <div>
               <div class="card-main-heading">${b.customerName}${b.companyName ? ' — ' + b.companyName : ''} (${b.vehicleCategory}${b.vehicleModel ? ' • ' + b.vehicleModel : ''})</div>
-              <div class="card-route-sub">${b.pickupLocation} → ${b.dropLocation} • ${b.tripPackage || 'Only Drop'}</div>
+              <div class="card-route-sub">${b.pickupLocation} → ${b.dropLocation} • ${b.tripPackage || 'One-Way Cab'}</div>
             </div>
           </div>
           <span class="status-badge ${b.tripStatus === 'Completed' ? 'green' : b.tripStatus === 'Cancelled' ? 'red' : 'blue'}">${b.tripStatus}</span>
@@ -3179,7 +3633,6 @@ function renderBookingHistorySection() {
           <div class="meta-info-item"><span class="icon">&#128100;</span>Driver: ${b.driverName || 'Auto Assigned'} ${b.driverPhone ? '(' + b.driverPhone + ')' : ''}</div>
           <div class="meta-info-item"><span class="icon">&#128663;</span>Vehicle: ${b.vehicleModel ? b.vehicleModel + ' - ' : ''}${b.vehicleNumber || 'N/A'}</div>
           <div class="meta-info-item"><span class="icon">&#128197;</span>Date: ${b.tripDate}${b.pickupTime ? ' • Pickup: ' + formatPickupTime12h(b.pickupTime) : ''}</div>
-          ${b.pickupTime ? `<div class="meta-info-item" style="color:${b.reminderDismissed ? '#64748B' : '#C2410C'}; font-weight:600;"><span class="icon">${b.reminderDismissed ? '&#128277;' : '&#128276;'}</span>${b.reminderDismissed ? 'Reminder turned off manually' : 'Alert 2h before pickup • repeats every 30 min until turned off'}</div>` : ''}
         </div>
         <div class="icy-summary-box">
           <div>
@@ -3197,9 +3650,6 @@ function renderBookingHistorySection() {
           ${b.tripStatus !== 'Completed'
             ? `<button class="btn-green-filled" onclick="setBookingStatus('${b.id}','Completed')">&#10003; Mark Completed</button>`
             : `<button class="btn-outlined" onclick="openTripExpenseEditor('${b.id}')">&#8645; View in Trip Details &amp; Edit Expenses</button>`}
-          ${b.pickupTime ? (!b.reminderDismissed
-            ? `<button class="btn-outlined" style="border-color:#EA580C; color:#EA580C;" onclick="turnOffBookingReminder('${b.id}')">&#128277; Turn Off Reminder</button>`
-            : `<button class="btn-outlined" onclick="enableBookingReminder('${b.id}')">&#128276; Enable Reminder</button>`) : ''}
           <button class="btn-outlined danger" onclick="deleteBooking('${b.id}')">&#128465; Delete</button>
         </div>
       </div>
@@ -3223,7 +3673,7 @@ function renderInvoicesSection() {
             <div class="blue-icon-tile">&#129534;</div>
             <div>
               <div class="card-main-heading">${invNo} — ${b.customerName}${b.companyName ? ' (' + b.companyName + ')' : ''}</div>
-              <div class="card-route-sub">${b.pickupLocation} → ${b.dropLocation} • ${b.tripPackage || 'Only Drop'} (${b.distanceKm || 0} km)</div>
+              <div class="card-route-sub">${b.pickupLocation} → ${b.dropLocation} • ${b.tripPackage || 'One-Way Cab'} (${b.distanceKm || 0} km)</div>
             </div>
           </div>
           <span class="status-badge ${b.paymentStatus === 'Paid' ? 'green' : 'amber'}" style="cursor:pointer;" onclick="toggleBookingPayment('${b.id}')">${b.paymentStatus} (${b.paymentChannel})</span>
@@ -3544,17 +3994,7 @@ function scrollToLeadSubSection(secId) {
 }
 
 function buildLeadFormHtml(prefix = 'ld', existing = {}) {
-  const tripTypes = [
-    'One-Way Cab',
-    'Round Trip',
-    'Local Package',
-    '4 Hours Rental',
-    '8 Hours Rental',
-    '10 Hours Rental',
-    'Day Package',
-    'Airport Transfer',
-    'Outstation Package'
-  ];
+  const tripTypes = TRIP_DETAIL_PACKAGES.slice();
   const vehiclePrefs = CAB_OPTIONS.map(c => c.label);
   const leadStatuses = [
     'New (Fresh Inquiry)',
@@ -3715,6 +4155,12 @@ function buildLeadFormHtml(prefix = 'ld', existing = {}) {
               </div>
             </div>
 
+            <div style="margin:6px 0 12px 0; padding:10px 12px; border-radius:10px; background:#FEF2F2; border:1px solid #FCA5A5; color:#991B1B; font-size:12px; font-weight:700;">
+              &#9200; ${existing.id
+                ? 'Auto-Alarm Notice: Changing the booking date or time will automatically cancel all pending alarms for this lead.'
+                : 'Auto-Alarm Enabled: Saving this new lead schedules mobile-style alarm alerts at 2h, 1h 30m, 1h, 30m before, and at the exact booking time.'}
+            </div>
+
             <!-- Row 4: Lead Status | Priority Level | Passengers Count -->
             <div class="cbf-grid-3">
               <div class="cbf-field">
@@ -3836,7 +4282,23 @@ function renderLeadsSection() {
   if (state.leads.length === 0) {
     return header + inlineForm + `<div class="crm-white-card" style="text-align:center; padding:20px;">No saved travel leads yet. Click <strong>+ New Customer Lead Entry</strong> at the top right to open the lead form.</div>`;
   }
-  return header + inlineForm + state.leads.map(l => `
+  return header + inlineForm + state.leads.map(l => {
+    const alarmSched = getWebLeadAlarmScheduleForLead(l.id);
+    const pendingSlots = getWebLeadAlarmPendingCount(alarmSched);
+    const isAlarmArmed = Boolean(alarmSched && alarmSched.active && pendingSlots > 0);
+    const alarmBanner = alarmSched ? `
+      <div style="margin:8px 0 10px 0; padding:9px 12px; border-radius:10px; background:${isAlarmArmed ? '#FEF2F2' : '#F1F5F9'}; border:1px solid ${isAlarmArmed ? '#FCA5A5' : '#CBD5E1'}; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+        <div style="font-size:12px; font-weight:700; color:${isAlarmArmed ? '#B91C1C' : '#475569'};">
+          ${isAlarmArmed
+            ? `&#9200; Alarm Active (${pendingSlots} reminders: 2h, 1h 30m, 1h, 30m, Exact)`
+            : alarmSched.cancelledReason
+              ? `&#128277; Alarms Cancelled (${escapeHtml(alarmSched.cancelledReason)})`
+              : '&#128277; All scheduled alarms delivered'}
+        </div>
+        ${isAlarmArmed ? `<button type="button" onclick="cancelLeadAlarmsWeb('${l.id}', 'Cancelled by user', false)" style="padding:5px 10px; border-radius:8px; border:1px solid #DC2626; background:#FFFFFF; color:#DC2626; font-size:11.5px; font-weight:800; cursor:pointer;">Cancel Alarms</button>` : ''}
+      </div>
+    ` : '';
+    return `
     <div class="crm-white-card">
       <div class="card-header-line">
         <div class="card-title-group">
@@ -3861,6 +4323,7 @@ function renderLeadsSection() {
         </div>
         <div class="icy-total-text">Quote: ${formatInr(l.quotedAmount)}</div>
       </div>
+      ${alarmBanner}
       <div class="card-actions-row">
         <button class="btn-green-filled" onclick="convertLeadToBooking('${l.id}')">&#10003; Convert to Booking</button>
         <button class="btn-blue-filled" onclick="downloadSingleLeadDoc('${l.id}')">&#11015; Download Lead PDF</button>
@@ -3868,7 +4331,8 @@ function renderLeadsSection() {
         <button class="btn-outlined danger" onclick="deleteLead('${l.id}')">&#128465; Delete</button>
       </div>
     </div>
-  `).join('');
+  `;
+  }).join('');
 }
 
 const DRIVER_DOC_UPLOAD_TYPES = [
@@ -4317,7 +4781,6 @@ function buildTripExpensesFormHtml(completedTrips, activeTrip, prefix = 'te') {
           <div class="cbf-subtitle">Select a completed trip below and enter or update its trip operating expenses (Fuel, Driver Bata, Toll, Parking, and Other Expenses).</div>
         </div>
         <div class="cbf-header-btns">
-          ${activeTrip ? `<button type="button" class="cbf-back-btn" onclick="downloadSingleTripExpenseDoc('${activeTrip.id}')">&#11015; Download Expense PDF</button>` : ''}
           <button type="button" class="cbf-back-btn" onclick="closeInlineForm()">&#8592; Back to Trip Details</button>
         </div>
       </div>
@@ -4352,7 +4815,7 @@ function buildTripExpensesFormHtml(completedTrips, activeTrip, prefix = 'te') {
             <label class="cbf-label">Trip Date &amp; Package</label>
             <div class="cbf-input-wrap">
               <span class="cbf-icon">&#128197;</span>
-              <input type="text" value="${activeTrip ? `${activeTrip.tripDate} • ${activeTrip.tripPackage || 'Only Drop'}` : 'N/A'}" readonly />
+              <input type="text" value="${activeTrip ? `${activeTrip.tripDate} • ${activeTrip.tripPackage || 'One-Way Cab'}` : 'N/A'}" readonly />
             </div>
           </div>
         </div>
@@ -4439,7 +4902,6 @@ function buildTripExpensesFormHtml(completedTrips, activeTrip, prefix = 'te') {
             <span>&#128190;</span>
             <span>Save Trip Expenses</span>
           </button>
-          ${activeTrip ? `<button type="button" class="btn-download-blue" style="min-height:48px; flex:0.45;" onclick="downloadSingleTripExpenseDoc('${activeTrip.id}')">&#11015; Download Expense PDF</button>` : ''}
           <button type="button" class="cbf-reset-btn" onclick="resetEditingStateAndFocusForm()">&#8635; Reset</button>
         </div>
       </form>
@@ -4470,7 +4932,7 @@ function renderTripExpensesSection() {
             <div class="blue-icon-tile">&#128663;</div>
             <div>
               <div class="card-main-heading">${b.customerName}${b.companyName ? ' — ' + b.companyName : ''} (${b.pickupLocation} → ${b.dropLocation})</div>
-              <div class="card-route-sub">${b.tripPackage || 'Only Drop'} • ${b.distanceKm || 0} km • Date: ${b.tripDate}</div>
+              <div class="card-route-sub">${b.tripPackage || 'One-Way Cab'} • ${b.distanceKm || 0} km • Date: ${b.tripDate}</div>
             </div>
           </div>
           <span class="status-badge green">Completed</span>
@@ -4491,7 +4953,6 @@ function renderTripExpensesSection() {
         </div>
         <div class="card-actions-row">
           <button class="btn-blue-filled" onclick="openTripExpenseEditor('${b.id}')">&#9998; Edit Trip Expenses</button>
-          <button class="btn-outlined" onclick="downloadSingleTripExpenseDoc('${b.id}')">&#11015; Download Expense PDF</button>
         </div>
       </div>
     `;
@@ -5689,7 +6150,7 @@ function collectBookingDraftFromDom(prefix = 'bk') {
     tripDate: isoDateToDdMmYyyy(document.getElementById(`${prefix}-date`)?.value.trim()) || todayDdMmYyyy(),
     pickupLocation: document.getElementById(`${prefix}-pickup`)?.value.trim() || 'Vijayawada',
     dropLocation: document.getElementById(`${prefix}-drop`)?.value.trim() || 'Destination',
-    tripPackage: document.getElementById(`${prefix}-trip-package`)?.value || 'Only Drop',
+    tripPackage: document.getElementById(`${prefix}-trip-package`)?.value || 'One-Way Cab',
     distanceKm: Number(document.getElementById(`${prefix}-distance`)?.value) || 0,
     vehicleCategory: document.getElementById(`${prefix}-category`)?.value || 'Sedan',
     vehicleModel: document.getElementById(`${prefix}-veh-model`)?.value.trim() || 'Swift Dzire / Amaze / Aura',
@@ -5748,30 +6209,22 @@ function buildGenericAndroidSheetHtml(badgeText, docTitle, docSub, rowsArray, fo
           <tbody>${rowsHtml}</tbody>
         </table>
       </div>
-      <div class="ati-footer-row">
-        <div>
-          <div style="font-size:11px; font-weight:800; color:#0F172A;">Generated by ${displayAgency} Travel CRM</div>
-          <div style="font-size:9.5px; color:#64748B; margin-top:2px;">Official computer-generated CRM record.</div>
-        </div>
-        <div class="ati-signatory-box">
-          <div style="font-size:11px; font-weight:800; color:#0F172A;">${footerRightLabel || displayAgency}</div>
-          <div class="ati-signatory-line"></div>
-          <div style="font-size:9.5px; color:#64748B;">Authorized Signatory</div>
-        </div>
-      </div>
     </div>
   `;
 }
 
 function downloadFormEntry(formType, prefix = '') {
   if (formType === 'booking' || formType === 'invoice') {
+    const isInvoiceDoc = formType === 'invoice';
     const draft = collectBookingDraftFromDom(prefix || 'bk');
     const invNo = buildInvoiceNumber(draft);
     const safeName = (draft.customerName || 'Client').replace(/[^a-zA-Z0-9_-]/g, '_');
-    const sheetHtml = renderAndroidInvoiceSheetHtml(draft);
-    triggerStandaloneDocDownload(`${invNo}_${safeName}.html`, `Tax Invoice ${invNo}`, sheetHtml);
-    openPreviewSheetModal(`Invoice ${invNo} Ready`, sheetHtml, `${invNo}_${safeName}.html`);
-    showStatusBanner(`Downloaded Invoice ${invNo} for ${draft.customerName}`);
+    const sheetHtml = renderAndroidInvoiceSheetHtml(draft, isInvoiceDoc);
+    const titlePrefix = isInvoiceDoc ? `Tax Invoice ${invNo}` : `Booking Summary ${invNo}`;
+    const filePrefix = isInvoiceDoc ? `${invNo}_${safeName}.html` : `Booking_${invNo}_${safeName}.html`;
+    triggerStandaloneDocDownload(filePrefix, titlePrefix, sheetHtml);
+    openPreviewSheetModal(`${isInvoiceDoc ? 'Invoice' : 'Booking'} ${invNo} Ready`, sheetHtml, filePrefix);
+    showStatusBanner(`Downloaded ${isInvoiceDoc ? 'Invoice' : 'Booking Summary'} ${invNo} for ${draft.customerName}`);
     return;
   }
 
@@ -5960,7 +6413,7 @@ function downloadSingleTripExpenseDoc(bookingId) {
   const rows = [
     { label: 'Customer Name & Mobile', value: `${b.customerName} (${b.customerPhone || 'N/A'})` },
     { label: 'Customer Address', value: b.customerAddress || 'N/A' },
-    { label: 'Trip Route & Package', value: `${b.pickupLocation} --> ${b.dropLocation} (${b.tripPackage || 'Only Drop'} • ${b.distanceKm || 0} KM)` },
+    { label: 'Trip Route & Package', value: `${b.pickupLocation} --> ${b.dropLocation} (${b.tripPackage || 'One-Way Cab'} • ${b.distanceKm || 0} KM)` },
     { label: 'Trip Date & Status', value: `${b.tripDate} (${b.tripStatus || 'Completed'})` },
     { label: 'Vehicle & Driver Details', value: `${b.vehicleModel || b.vehicleCategory} (${b.vehicleNumber || 'N/A'}) • Driver: ${b.driverName || 'N/A'} (${b.driverPhone || 'N/A'})` },
     { label: 'Fuel / Diesel Expense', value: formatRsDecimal(b.fuelExpense || 0) },
@@ -6539,8 +6992,6 @@ function submitBookingForm(e, existingId, prefix = 'bk') {
   state.editingBookingId = null;
   state.isFormOpen = false;
   saveUserData();
-  requestBrowserNotificationPermission();
-  checkAndTriggerBookingReminders();
   closeModal();
   renderApp();
 }
@@ -6698,6 +7149,7 @@ function openLeadModal(leadId = null) {
 
 function submitLeadForm(e, prefix = 'ld', existingId = '') {
   e.preventDefault();
+  const prevLead = existingId ? (state.leads || []).find(l => l.id === existingId) : null;
   const pickup = document.getElementById(`${prefix}-pickup`)?.value.trim() || '';
   const drop = document.getElementById(`${prefix}-drop`)?.value.trim() || '';
   const payload = {
@@ -6728,13 +7180,20 @@ function submitLeadForm(e, prefix = 'ld', existingId = '') {
     referrerOrganization: document.getElementById(`${prefix}-referrer-org`)?.value.trim() || '',
     referralCommission: document.getElementById(`${prefix}-commission`)?.value.trim() || '',
     commissionStatus: document.getElementById(`${prefix}-commission-status`)?.value || 'None (No Commission)',
-    referenceNotes: document.getElementById(`${prefix}-ref-notes`)?.value.trim() || ''
+    referenceNotes: document.getElementById(`${prefix}-ref-notes`)?.value.trim() || '',
+    createdViaNewLeadForm: existingId ? Boolean(prevLead && prevLead.createdViaNewLeadForm) : true,
+    originDeviceId: existingId ? ((prevLead && prevLead.originDeviceId) || '') : getOrCreateWebDeviceId()
   };
 
   if (existingId) {
     state.leads = state.leads.map(l => l.id === existingId ? payload : l);
+    if (prevLead && String(prevLead.travelDateTime || '').trim() !== String(payload.travelDateTime || '').trim()) {
+      cancelLeadAlarmsWeb(existingId, 'Booking date/time changed', false);
+    }
   } else {
     state.leads.unshift(payload);
+    requestBrowserNotificationPermission();
+    scheduleLeadAlarmsWeb(payload, true);
   }
   state.editingLeadId = null;
   state.isFormOpen = false;
@@ -6758,7 +7217,7 @@ function convertLeadToBooking(leadId) {
     customerPhone: lead.clientPhone,
     pickupLocation: capitalizeFirstAlphabet(pickup),
     dropLocation: capitalizeFirstAlphabet(drop),
-    tripPackage: normalizeTripPackageWeb(lead.tripType === 'One-Way Cab' ? 'Only Drop' : lead.tripType),
+    tripPackage: normalizeTripPackageWeb(lead.tripType),
     vehicleCategory: mappedCabSpec.category,
     vehicleModel: '',
     vehicleNumber: '',
@@ -6777,7 +7236,7 @@ function convertLeadToBooking(leadId) {
     tripStatus: 'Completed',
     tripDate: (lead.travelDateTime ? lead.travelDateTime.split(' ')[0] : '') || todayDdMmYyyy(),
     pickupTime: defaultPickupTime24h(),
-    reminderDismissed: false,
+    reminderDismissed: true,
     lastRemindedAt: 0,
     reminderCount: 0
   };
@@ -6785,11 +7244,11 @@ function convertLeadToBooking(leadId) {
   const linkedBooking = resolveAndSyncCustomerForBookingWeb(rawBooking, true);
   state.bookings.unshift(linkedBooking);
   saveUserData();
-  checkAndTriggerBookingReminders();
   renderApp();
 }
 
 function deleteLead(id) {
+  cancelLeadAlarmsWeb(id, 'Lead deleted', true);
   state.leads = state.leads.filter(l => l.id !== id);
   saveUserData();
   renderApp();
@@ -6907,7 +7366,7 @@ window.addEventListener('DOMContentLoaded', () => {
       const parsed = JSON.parse(rawSession);
       if (parsed && parsed.email && (parsed.provider === 'google' || accounts[parsed.email])) {
         completeAccountLogin(parsed.email, parsed.provider || 'email');
-        checkAndTriggerBookingReminders();
+        checkDueLeadAlarmsWeb();
         return;
       }
     } catch (_) {}

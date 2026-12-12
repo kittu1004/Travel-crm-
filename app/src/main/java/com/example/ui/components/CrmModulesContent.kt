@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AlarmOn
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -80,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.auth.SubscriptionStatus
 import com.example.notifications.BookingReminderManager
+import com.example.notifications.LeadAlarmManager
 import com.example.data.Booking
 import com.example.data.CrmSection
 import com.example.data.Customer
@@ -242,6 +244,7 @@ fun CrmModuleDispatcher(
   reminderRefreshTick: Int = 0,
   onTurnOffBookingReminder: (String) -> Unit = {},
   onEnableBookingReminder: (String) -> Unit = {},
+  onCancelLeadAlarms: (String) -> Unit = {},
   teamUsers: List<com.example.auth.TeamUserAccount> = emptyList(),
   onSaveTeamUser: (com.example.auth.TeamUserAccount) -> Unit = {},
   onToggleTeamUserStatus: (com.example.auth.TeamUserAccount) -> Unit = {},
@@ -261,8 +264,15 @@ fun CrmModuleDispatcher(
           message = "No saved travel leads yet. Tap 'Add Lead' to create an inquiry."
         )
       } else {
+        val leadContext = LocalContext.current
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
           leads.forEach { lead ->
+            val alarmSchedule = remember(lead.id, lead.travelDateTime, reminderRefreshTick) {
+              LeadAlarmManager.getScheduleForLead(leadContext, lead.id)
+            }
+            val pendingAlarmSlots = remember(alarmSchedule, reminderRefreshTick) {
+              LeadAlarmManager.getPendingSlotsCount(alarmSchedule)
+            }
             Card(
               shape = RoundedCornerShape(18.dp),
               colors = CardDefaults.cardColors(containerColor = CardSurface),
@@ -351,6 +361,63 @@ fun CrmModuleDispatcher(
                       color = SidebarActiveBlue,
                       fontSize = 15.sp
                     )
+                  }
+                }
+                if (alarmSchedule != null) {
+                  val isAlarmArmed = alarmSchedule.active && pendingAlarmSlots > 0
+                  Surface(
+                    color = if (isAlarmArmed) Color(0xFFFEF2F2) else Color(0xFFF1F5F9),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(
+                      1.dp,
+                      if (isAlarmArmed) Color(0xFFFCA5A5) else Color(0xFFCBD5E1)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                  ) {
+                    Row(
+                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                      Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                      ) {
+                        Icon(
+                          imageVector = if (isAlarmArmed) Icons.Default.AlarmOn else Icons.Default.NotificationsOff,
+                          contentDescription = if (isAlarmArmed) "Lead alarm active" else "Lead alarms cancelled",
+                          tint = if (isAlarmArmed) Color(0xFFDC2626) else TextSecondarySlate,
+                          modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                          text = if (isAlarmArmed) {
+                            "Alarm Active ($pendingAlarmSlots reminders: 2h, 1h 30m, 1h, 30m, Exact)"
+                          } else if (alarmSchedule.cancelledReason.isNotBlank()) {
+                            "Alarms Cancelled (${alarmSchedule.cancelledReason})"
+                          } else {
+                            "All scheduled alarms delivered"
+                          },
+                          fontSize = 11.5.sp,
+                          fontWeight = FontWeight.Bold,
+                          color = if (isAlarmArmed) Color(0xFFB91C1C) else TextSecondarySlate
+                        )
+                      }
+                      if (isAlarmArmed) {
+                        TextButton(
+                          onClick = { onCancelLeadAlarms(lead.id) },
+                          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                          modifier = Modifier.testTag("cancel_lead_alarms_card_${lead.id}")
+                        ) {
+                          Text(
+                            text = "Cancel Alarms",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFFDC2626)
+                          )
+                        }
+                      }
+                    }
                   }
                 }
                 FlowRow(
@@ -445,7 +512,7 @@ fun CrmModuleDispatcher(
                         color = TextPrimaryDark
                       )
                       Text(
-                        "${booking.pickupLocation} → ${booking.dropLocation} • ${booking.tripPackage.ifBlank { "Only Drop" }}",
+                        "${booking.pickupLocation} → ${booking.dropLocation} • ${booking.tripPackage.ifBlank { "One-Way Cab" }}",
                         fontSize = 13.sp,
                         color = TextSecondarySlate
                       )
@@ -493,7 +560,7 @@ fun CrmModuleDispatcher(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                   ) {
                     Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = SidebarActiveBlue, modifier = Modifier.size(15.dp))
-                    Text("Vehicle: $modelInfo${booking.vehicleNumber} • Trip: ${booking.tripPackage.ifBlank { "Only Drop" }}", fontSize = 12.5.sp, color = TextPrimaryDark)
+                    Text("Vehicle: $modelInfo${booking.vehicleNumber} • Trip: ${booking.tripPackage.ifBlank { "One-Way Cab" }}", fontSize = 12.5.sp, color = TextPrimaryDark)
                   }
                   Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -504,29 +571,6 @@ fun CrmModuleDispatcher(
                       " • Pickup: ${BookingReminderManager.formatDisplayTime(it)}"
                     } ?: ""
                     Text("Date: ${formatToDdMmYyyy(booking.tripDate)}$pickupTimeLabel", fontSize = 12.5.sp, color = TextPrimaryDark)
-                  }
-                  if (bookingReminder != null) {
-                    Row(
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                      Icon(
-                        imageVector = if (bookingReminder.manuallyDismissed) Icons.Default.NotificationsOff else Icons.Default.NotificationsActive,
-                        contentDescription = null,
-                        tint = if (bookingReminder.manuallyDismissed) TextSecondarySlate else Color(0xFFEA580C),
-                        modifier = Modifier.size(15.dp)
-                      )
-                      Text(
-                        text = if (bookingReminder.manuallyDismissed) {
-                          "Reminder turned off manually"
-                        } else {
-                          "Alert 2h before pickup • repeats every 30 min until turned off"
-                        },
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (bookingReminder.manuallyDismissed) TextSecondarySlate else Color(0xFFC2410C)
-                      )
-                    }
                   }
                 }
 
@@ -614,33 +658,6 @@ fun CrmModuleDispatcher(
                       Text("Cancel", fontSize = 12.sp, color = KpiRedIcon, fontWeight = FontWeight.Bold)
                     }
                   }
-                  if (bookingReminder != null) {
-                    if (!bookingReminder.manuallyDismissed) {
-                      OutlinedButton(
-                        onClick = { onTurnOffBookingReminder(booking.id) },
-                        border = BorderStroke(1.dp, Color(0xFFEA580C)),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("card_turn_off_reminder_${booking.id}")
-                      ) {
-                        Icon(Icons.Default.NotificationsOff, contentDescription = null, tint = Color(0xFFEA580C), modifier = Modifier.size(13.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Turn Off Reminder", fontSize = 12.sp, color = Color(0xFFEA580C), fontWeight = FontWeight.Bold)
-                      }
-                    } else {
-                      OutlinedButton(
-                        onClick = { onEnableBookingReminder(booking.id) },
-                        border = BorderStroke(1.dp, SidebarActiveBlue.copy(alpha = 0.45f)),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("card_enable_reminder_${booking.id}")
-                      ) {
-                        Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = SidebarActiveBlue, modifier = Modifier.size(13.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Enable Reminder", fontSize = 12.sp, color = SidebarActiveBlue, fontWeight = FontWeight.Bold)
-                      }
-                    }
-                  }
                   IconButton(
                     onClick = { onDeleteBooking(booking.id) },
                     modifier = Modifier.size(34.dp)
@@ -710,7 +727,7 @@ fun CrmModuleDispatcher(
                       )
                       val modelLabel = if (b.vehicleModel.isNotBlank()) " • ${b.vehicleModel}" else ""
                       Text(
-                        text = "Date: ${formatToDdMmYyyy(b.tripDate)} • ${b.tripPackage.ifBlank { "Only Drop" }} • ${b.vehicleCategory}$modelLabel • Driver: ${b.driverName}${if (b.driverPhone.isNotBlank()) " (${b.driverPhone})" else ""}",
+                        text = "Date: ${formatToDdMmYyyy(b.tripDate)} • ${b.tripPackage.ifBlank { "One-Way Cab" }} • ${b.vehicleCategory}$modelLabel • Driver: ${b.driverName}${if (b.driverPhone.isNotBlank()) " (${b.driverPhone})" else ""}",
                         fontSize = 12.sp,
                         color = TextSecondarySlate
                       )
@@ -1689,7 +1706,7 @@ fun CrmModuleDispatcher(
                       Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                      Text("${b.pickupLocation} → ${b.dropLocation} • ${b.tripPackage.ifBlank { "Only Drop" }}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = TextPrimaryDark)
+                      Text("${b.pickupLocation} → ${b.dropLocation} • ${b.tripPackage.ifBlank { "One-Way Cab" }}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = TextPrimaryDark)
                       Text(
                         "Driver: ${b.driverName} • ${b.vehicleNumber} • ${b.distanceKm} km",
                         fontSize = 12.sp,

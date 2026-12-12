@@ -99,11 +99,13 @@ import com.example.ui.components.GstTaxPdfDownloadDialog
 import com.example.ui.components.InvoicePdfGeneratedDialog
 import com.example.ui.components.KpiCardSpec
 import com.example.ui.components.KpiDetailsDialog
+import com.example.ui.components.LeadAlarmBannerList
 import com.example.ui.components.NewBookingDialog
 import com.example.ui.components.TripExpenseEntryDialog
 import com.example.data.MasterAdminSyncClient
-import com.example.notifications.BookingReminderItem
+import com.example.notifications.ActiveRingingLeadAlarm
 import com.example.notifications.BookingReminderManager
+import com.example.notifications.LeadAlarmManager
 import com.example.ui.theme.CanvasBackground
 import com.example.ui.theme.FleetCRMTheme
 import com.example.ui.theme.SidebarNavy
@@ -275,7 +277,7 @@ fun FleetCrmCommandCenterScreen(
   }
 
   var reminderRefreshTick by remember { mutableIntStateOf(0) }
-  var dueReminders by remember { mutableStateOf<List<BookingReminderItem>>(emptyList()) }
+  var ringingLeadAlarms by remember { mutableStateOf<List<ActiveRingingLeadAlarm>>(emptyList()) }
   val notificationPermissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestPermission()
   ) { _ ->
@@ -283,15 +285,15 @@ fun FleetCrmCommandCenterScreen(
   }
 
   LaunchedEffect(Unit) {
-    runCatching { BookingReminderManager.ensureNotificationChannel(context) }
+    runCatching { LeadAlarmManager.ensureAlarmNotificationChannel(context) }
   }
 
-  LaunchedEffect(bookings, reminderRefreshTick) {
+  LaunchedEffect(leads, reminderRefreshTick) {
     while (true) {
-      dueReminders = runCatching {
-        BookingReminderManager.checkDueRemindersInForeground(context)
+      ringingLeadAlarms = runCatching {
+        LeadAlarmManager.checkDueAlarmsInForeground(context)
       }.getOrDefault(emptyList())
-      delay(30_000L)
+      delay(15_000L)
     }
   }
 
@@ -543,11 +545,16 @@ fun FleetCrmCommandCenterScreen(
             }
           )
 
-          BookingReminderBannerList(
-            dueReminders = dueReminders,
-            onTurnOffReminder = { bookingId ->
-              BookingReminderManager.turnOffReminderManually(context, bookingId)
-              dueReminders = BookingReminderManager.checkDueRemindersInForeground(context)
+          LeadAlarmBannerList(
+            ringingAlarms = ringingLeadAlarms,
+            onStopAlarm = { leadId, offsetMinutes ->
+              LeadAlarmManager.stopRingingAlarm(context, leadId, offsetMinutes)
+              ringingLeadAlarms = LeadAlarmManager.checkDueAlarmsInForeground(context)
+              reminderRefreshTick++
+            },
+            onCancelAllAlarms = { leadId ->
+              LeadAlarmManager.cancelAllAlarmsForLead(context, leadId, reason = "Cancelled by user")
+              ringingLeadAlarms = LeadAlarmManager.checkDueAlarmsInForeground(context)
               reminderRefreshTick++
             }
           )
@@ -622,12 +629,21 @@ fun FleetCrmCommandCenterScreen(
                 showAddPaymentDialog = true
               },
               onConvertLead = { viewModel.convertLeadToBooking(it) },
-              onDeleteLead = { viewModel.deleteLead(it) },
+              onDeleteLead = { leadId ->
+                LeadAlarmManager.cancelAllAlarmsForLead(
+                  context = context,
+                  leadId = leadId,
+                  reason = "Lead deleted",
+                  removeRecord = true
+                )
+                ringingLeadAlarms = LeadAlarmManager.checkDueAlarmsInForeground(context)
+                reminderRefreshTick++
+                viewModel.deleteLead(leadId)
+              },
               onUpdateBookingStatus = { b, st -> viewModel.updateBookingStatus(b, st) },
               onToggleBookingPayment = { viewModel.toggleBookingPaymentStatus(it) },
               onDeleteBooking = { bookingId ->
                 BookingReminderManager.removeReminderForBooking(context, bookingId)
-                dueReminders = BookingReminderManager.checkDueRemindersInForeground(context)
                 reminderRefreshTick++
                 viewModel.deleteBooking(bookingId)
               },
@@ -764,12 +780,15 @@ fun FleetCrmCommandCenterScreen(
               reminderRefreshTick = reminderRefreshTick,
               onTurnOffBookingReminder = { bookingId ->
                 BookingReminderManager.turnOffReminderManually(context, bookingId)
-                dueReminders = BookingReminderManager.checkDueRemindersInForeground(context)
                 reminderRefreshTick++
               },
               onEnableBookingReminder = { bookingId ->
                 BookingReminderManager.enableReminderAgain(context, bookingId)
-                dueReminders = BookingReminderManager.checkDueRemindersInForeground(context)
+                reminderRefreshTick++
+              },
+              onCancelLeadAlarms = { leadId ->
+                LeadAlarmManager.cancelAllAlarmsForLead(context, leadId, reason = "Cancelled by user")
+                ringingLeadAlarms = LeadAlarmManager.checkDueAlarmsInForeground(context)
                 reminderRefreshTick++
               },
               teamUsers = teamUsers,
@@ -917,21 +936,8 @@ fun FleetCrmCommandCenterScreen(
           expenseAmount = exp,
           distanceKm = dist,
           tripDate = date,
-          onSaved = { savedBooking ->
-            BookingReminderManager.scheduleBookingReminder(
-              context = context,
-              bookingId = savedBooking.id,
-              customerName = savedBooking.customerName,
-              customerPhone = savedBooking.customerPhone,
-              pickupLocation = savedBooking.pickupLocation,
-              dropLocation = savedBooking.dropLocation,
-              vehicleModel = savedBooking.vehicleModel,
-              vehicleNumber = savedBooking.vehicleNumber,
-              tripDate = savedBooking.tripDate,
-              pickupTime24h = pickupTime,
-              resetDismissed = true
-            )
-            dueReminders = BookingReminderManager.checkDueRemindersInForeground(context)
+          onSaved = { _ ->
+            // Automatic alarms are strictly restricted to leads created via the New Lead Entry Form
             reminderRefreshTick++
           }
         )
@@ -1064,6 +1070,18 @@ fun FleetCrmCommandCenterScreen(
         editingLead = null
       },
       onConfirm = { name, phone, custAddr, email, pickup, drop, route, travelDt, tripType, cat, quote, src, status, priority, pax, notes, refName, refPhone, refOrg, comm, commStatus, refNotes ->
+        val isCreatingNewLead = editingLead == null
+        if (isCreatingNewLead && travelDt.isNotBlank() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+          ) == PackageManager.PERMISSION_GRANTED
+          if (!granted) {
+            runCatching {
+              notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+          }
+        }
         viewModel.saveLeadDetails(
           existingLead = editingLead,
           clientName = name,
@@ -1087,7 +1105,33 @@ fun FleetCrmCommandCenterScreen(
           referrerOrganization = refOrg,
           referralCommission = comm,
           commissionStatus = commStatus,
-          referenceNotes = refNotes
+          referenceNotes = refNotes,
+          onSaved = { savedLead, isNewLead, dateTimeChanged ->
+            if (isNewLead && savedLead.travelDateTime.isNotBlank()) {
+              LeadAlarmManager.scheduleAlarmsForNewLead(
+                context = context,
+                leadId = savedLead.id,
+                clientName = savedLead.clientName,
+                clientPhone = savedLead.clientPhone,
+                pickupLocation = savedLead.pickupLocation,
+                dropLocation = savedLead.dropLocation,
+                tripType = savedLead.tripType,
+                travelDateTime = savedLead.travelDateTime,
+                createdViaNewLeadForm = true
+              )
+              ringingLeadAlarms = LeadAlarmManager.checkDueAlarmsInForeground(context)
+              reminderRefreshTick++
+            } else if (!isNewLead && dateTimeChanged) {
+              LeadAlarmManager.cancelAllAlarmsForLead(
+                context = context,
+                leadId = savedLead.id,
+                reason = "Booking date/time changed",
+                removeRecord = false
+              )
+              ringingLeadAlarms = LeadAlarmManager.checkDueAlarmsInForeground(context)
+              reminderRefreshTick++
+            }
+          }
         )
         editingLead = null
       }

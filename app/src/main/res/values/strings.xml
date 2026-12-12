@@ -38,4 +38,10 @@
     <string name="enable_reminder">Enable Reminder</string>
     <string name="reminder_active_badge">Reminder Active (2h before • every 30m)</string>
     <string name="reminder_off_badge">Reminder Off</string>
+    <string name="lead_alarm_channel_name">Lead Booking Alarm Reminders</string>
+    <string name="lead_alarm_channel_desc">Alarm-style reminders for new leads at 2h, 1h 30m, 1h, 30m before booking and at exact booking time.</string>
+    <string name="lead_alarm_title">Lead Booking Alarm</string>
+    <string name="stop_alarm_button">Stop Alarm</string>
+    <string name="cancel_lead_alarms_button">Cancel Alarms</string>
+    <string name="lead_alarm_schedule_hint">Alarms: 2h, 1h 30m, 1h, 30m before &amp; exact time</string>
 </resources>

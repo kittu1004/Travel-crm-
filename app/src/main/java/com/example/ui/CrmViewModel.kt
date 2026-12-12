@@ -218,7 +218,7 @@ class CrmViewModel(
     customerPhone: String,
     pickupLocation: String,
     dropLocation: String,
-    tripPackage: String = "Only Drop",
+    tripPackage: String = "One-Way Cab",
     vehicleCategory: String,
     vehicleModel: String = "",
     vehicleNumber: String,
@@ -254,7 +254,7 @@ class CrmViewModel(
         customerPhone = customerPhone.trim(),
         pickupLocation = pickupLocation.trim(),
         dropLocation = dropLocation.trim(),
-        tripPackage = tripPackage.ifBlank { "Only Drop" },
+        tripPackage = tripPackage.ifBlank { "One-Way Cab" },
         vehicleCategory = vehicleCategory.ifBlank { "Sedan" },
         vehicleModel = vehicleModel.trim(),
         vehicleNumber = vehicleNumber.trim(),
@@ -393,7 +393,7 @@ class CrmViewModel(
     customerPhone: String,
     pickupLocation: String,
     dropLocation: String,
-    tripPackage: String = "Only Drop",
+    tripPackage: String = "One-Way Cab",
     vehicleCategory: String,
     vehicleModel: String = "",
     vehicleNumber: String,
@@ -670,6 +670,7 @@ class CrmViewModel(
     referralCommission: String = "",
     commissionStatus: String = "None (No Commission)",
     referenceNotes: String = "",
+    onSaved: (savedLead: Lead, isNewLead: Boolean, dateTimeChanged: Boolean) -> Unit = { _, _, _ -> },
   ) {
     val resolvedClient = clientName.trim()
     val cleanPickup = pickupLocation.trim()
@@ -706,10 +707,16 @@ class CrmViewModel(
         commissionStatus = commissionStatus.ifBlank { "None (No Commission)" },
         referenceNotes = referenceNotes.trim(),
       )
-      if (existingLead != null && existingLead.id.isNotBlank() && existingLead.createdAt != null) {
-        repository.updateLead(payload)
+      val isExisting = existingLead != null && existingLead.id.isNotBlank() && existingLead.createdAt != null
+      val dateTimeChanged = isExisting && existingLead!!.travelDateTime.trim() != payload.travelDateTime.trim()
+      if (isExisting) {
+        repository.updateLead(payload).onSuccess {
+          onSaved(payload, false, dateTimeChanged)
+        }
       } else {
-        repository.addLead(payload)
+        repository.addLead(payload).onSuccess { newId ->
+          onSaved(payload.copy(id = newId), true, false)
+        }
       }
     }
   }
@@ -751,9 +758,8 @@ class CrmViewModel(
         else -> "Sedan"
       }
       val mappedTripPackage = when {
-        lead.tripType.equals("One-Way Cab", ignoreCase = true) -> "Only Drop"
+        lead.tripType.isBlank() || lead.tripType.equals("Only Drop", ignoreCase = true) -> "One-Way Cab"
         lead.tripType.contains("12", ignoreCase = true) && lead.tripType.contains("Hour", ignoreCase = true) -> "Local Package"
-        lead.tripType.isBlank() -> "Only Drop"
         else -> lead.tripType
       }
       val rawConvertedBooking = Booking(

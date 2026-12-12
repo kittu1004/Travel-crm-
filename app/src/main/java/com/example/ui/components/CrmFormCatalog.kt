@@ -29,16 +29,6 @@ val CAB_OPTION_SPECS: List<CabOptionSpec> = listOf(
   )
 )
 
-val SHARED_TRIP_DETAIL_PACKAGES: List<String> = listOf(
-  "Only Drop",
-  "Round Trip",
-  "Local Package",
-  "4 Hours Rental",
-  "8 Hours Rental",
-  "10 Hours Rental",
-  "Day Package"
-)
-
 val SHARED_LEAD_TRIP_TYPES: List<String> = listOf(
   "One-Way Cab",
   "Round Trip",
@@ -50,6 +40,8 @@ val SHARED_LEAD_TRIP_TYPES: List<String> = listOf(
   "Airport Transfer",
   "Outstation Package"
 )
+
+val SHARED_TRIP_DETAIL_PACKAGES: List<String> = SHARED_LEAD_TRIP_TYPES
 
 val SHARED_LEAD_VEHICLE_PREFERENCES: List<String> = CAB_OPTION_SPECS.map { it.label }
 
@@ -71,21 +63,14 @@ fun cabOptionForLabel(label: String): CabOptionSpec {
 
 fun normalizeTripDetailPackage(raw: String?): String {
   val trimmed = raw?.trim().orEmpty()
-  if (trimmed.isBlank()) return "Only Drop"
+  if (trimmed.isBlank() || trimmed.equals("Only Drop", ignoreCase = true)) return "One-Way Cab"
   if (trimmed.contains("12", ignoreCase = true) && trimmed.contains("Hour", ignoreCase = true)) {
     return "Local Package"
   }
-  return if (trimmed in SHARED_TRIP_DETAIL_PACKAGES) trimmed else "Only Drop"
+  return if (trimmed in SHARED_TRIP_DETAIL_PACKAGES) trimmed else "One-Way Cab"
 }
 
-fun normalizeLeadTripType(raw: String?): String {
-  val trimmed = raw?.trim().orEmpty()
-  if (trimmed.isBlank()) return "One-Way Cab"
-  if (trimmed.contains("12", ignoreCase = true) && trimmed.contains("Hour", ignoreCase = true)) {
-    return "Local Package"
-  }
-  return if (trimmed in SHARED_LEAD_TRIP_TYPES) trimmed else "One-Way Cab"
-}
+fun normalizeLeadTripType(raw: String?): String = normalizeTripDetailPackage(raw)
 
 /**
  * Ensures the first alphabetic character in any user-filled detail is uppercase.
