@@ -830,3 +830,297 @@ private fun ResetPasswordDialog(
     }
   )
 }
+
+@Composable
+fun MandatoryPasswordChangeScreen(
+  userEmail: String,
+  onPasswordChanged: () -> Unit,
+  onSignOut: () -> Unit,
+) {
+  val context = LocalContext.current
+  val focusManager = LocalFocusManager.current
+
+  var newPassword by remember { mutableStateOf("") }
+  var confirmPassword by remember { mutableStateOf("") }
+  var showNewPassword by remember { mutableStateOf(false) }
+  var showConfirmPassword by remember { mutableStateOf(false) }
+  var errorMessage by remember { mutableStateOf<String?>(null) }
+  var isSubmitting by remember { mutableStateOf(false) }
+
+  fun submitPasswordChange() {
+    focusManager.clearFocus()
+    errorMessage = null
+    isSubmitting = true
+    EmailAuthStore.completeFirstLoginPasswordChange(
+      context = context,
+      rawEmail = userEmail,
+      newPassword = newPassword,
+      confirmPassword = confirmPassword
+    ).onSuccess {
+      isSubmitting = false
+      onPasswordChanged()
+    }.onFailure { err ->
+      isSubmitting = false
+      errorMessage = err.message ?: "Unable to update password."
+    }
+  }
+
+  Column(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(CanvasBackground)
+      .windowInsetsPadding(WindowInsets.safeDrawing)
+      .imePadding()
+      .verticalScroll(rememberScrollState()),
+    horizontalAlignment = Alignment.CenterHorizontally
+  ) {
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(190.dp)
+        .background(
+          Brush.linearGradient(
+            colors = listOf(Color(0xFF0052D4), Color(0xFF0088F5), Color(0xFF0EC3FF)),
+            start = Offset(0f, 0f),
+            end = Offset(900f, 500f)
+          )
+        ),
+      contentAlignment = Alignment.Center
+    ) {
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.padding(bottom = 20.dp, start = 20.dp, end = 20.dp)
+      ) {
+        Box(
+          modifier = Modifier
+            .size(58.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(
+            imageVector = Icons.Default.Lock,
+            contentDescription = "Change Password Required",
+            tint = Color(0xFF0058DF),
+            modifier = Modifier.size(32.dp)
+          )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+          text = "Change Your Password",
+          fontSize = 22.sp,
+          fontWeight = FontWeight.ExtraBold,
+          color = Color.White
+        )
+        Text(
+          text = "First-Login Security Setup",
+          fontSize = 13.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = Color(0xFFE0F2FE)
+        )
+      }
+    }
+
+    Card(
+      modifier = Modifier
+        .fillMaxWidth()
+        .widthIn(max = 460.dp)
+        .padding(horizontal = 20.dp)
+        .offset(y = (-28).dp)
+        .testTag("mandatory_password_change_card"),
+      shape = RoundedCornerShape(24.dp),
+      colors = CardDefaults.cardColors(containerColor = CardSurface),
+      border = BorderStroke(1.dp, CardBorder),
+      elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(22.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+      ) {
+        Surface(
+          color = Color(0xFFEFF6FF),
+          shape = RoundedCornerShape(12.dp),
+          border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+          ) {
+            Text(
+              text = "Signed in as $userEmail",
+              fontSize = 13.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = SidebarActiveBlue
+            )
+            Text(
+              text = "You signed in with an Administrator-assigned default password. Create a new personal password to access the CRM Dashboard.",
+              fontSize = 12.sp,
+              color = TextSecondarySlate
+            )
+          }
+        }
+
+        OutlinedTextField(
+          value = newPassword,
+          onValueChange = {
+            newPassword = it
+            errorMessage = null
+          },
+          label = { Text("New Password *") },
+          placeholder = { Text("Enter at least 6 characters") },
+          leadingIcon = {
+            Icon(
+              imageVector = Icons.Default.Lock,
+              contentDescription = null,
+              tint = SidebarActiveBlue
+            )
+          },
+          trailingIcon = {
+            IconButton(
+              onClick = { showNewPassword = !showNewPassword },
+              modifier = Modifier.size(48.dp)
+            ) {
+              Icon(
+                imageVector = if (showNewPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                contentDescription = if (showNewPassword) "Hide new password" else "Show new password",
+                tint = TextSecondarySlate
+              )
+            }
+          },
+          visualTransformation = if (showNewPassword) VisualTransformation.None else PasswordVisualTransformation(),
+          singleLine = true,
+          enabled = !isSubmitting,
+          keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Password,
+            imeAction = ImeAction.Next
+          ),
+          shape = RoundedCornerShape(12.dp),
+          colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = SidebarActiveBlue,
+            unfocusedBorderColor = CardBorder,
+            focusedLabelColor = SidebarActiveBlue
+          ),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("force_new_password_input")
+        )
+
+        OutlinedTextField(
+          value = confirmPassword,
+          onValueChange = {
+            confirmPassword = it
+            errorMessage = null
+          },
+          label = { Text("Confirm Password *") },
+          placeholder = { Text("Re-enter your new password") },
+          leadingIcon = {
+            Icon(
+              imageVector = Icons.Default.Lock,
+              contentDescription = null,
+              tint = SidebarActiveBlue
+            )
+          },
+          trailingIcon = {
+            IconButton(
+              onClick = { showConfirmPassword = !showConfirmPassword },
+              modifier = Modifier.size(48.dp)
+            ) {
+              Icon(
+                imageVector = if (showConfirmPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                contentDescription = if (showConfirmPassword) "Hide confirm password" else "Show confirm password",
+                tint = TextSecondarySlate
+              )
+            }
+          },
+          visualTransformation = if (showConfirmPassword) VisualTransformation.None else PasswordVisualTransformation(),
+          singleLine = true,
+          enabled = !isSubmitting,
+          keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Password,
+            imeAction = ImeAction.Done
+          ),
+          keyboardActions = KeyboardActions(
+            onDone = {
+              if (!isSubmitting) submitPasswordChange()
+            }
+          ),
+          shape = RoundedCornerShape(12.dp),
+          colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = SidebarActiveBlue,
+            unfocusedBorderColor = CardBorder,
+            focusedLabelColor = SidebarActiveBlue
+          ),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("force_confirm_password_input")
+        )
+
+        if (errorMessage != null) {
+          Surface(
+            color = KpiRedBg,
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, KpiRedIcon.copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Text(
+              text = errorMessage ?: "",
+              color = KpiRedIcon,
+              fontSize = 13.sp,
+              fontWeight = FontWeight.Bold,
+              modifier = Modifier.padding(12.dp),
+              textAlign = TextAlign.Center
+            )
+          }
+        }
+
+        Button(
+          onClick = { submitPasswordChange() },
+          enabled = !isSubmitting,
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .testTag("force_change_password_submit"),
+          shape = RoundedCornerShape(14.dp),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = KpiGreenIcon,
+            contentColor = Color.White
+          )
+        ) {
+          if (isSubmitting) {
+            CircularProgressIndicator(
+              modifier = Modifier.size(22.dp),
+              color = Color.White,
+              strokeWidth = 2.dp
+            )
+          } else {
+            Text(
+              text = "Update Password & Open Dashboard",
+              fontSize = 14.5.sp,
+              fontWeight = FontWeight.ExtraBold
+            )
+          }
+        }
+
+        OutlinedButton(
+          onClick = onSignOut,
+          enabled = !isSubmitting,
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .testTag("force_change_password_signout"),
+          shape = RoundedCornerShape(12.dp),
+          border = BorderStroke(1.dp, CardBorder)
+        ) {
+          Text(
+            text = "Sign Out",
+            color = TextSecondarySlate,
+            fontWeight = FontWeight.Bold
+          )
+        }
+      }
+    }
+  }
+}

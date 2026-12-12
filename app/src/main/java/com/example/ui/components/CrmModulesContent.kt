@@ -246,7 +246,7 @@ fun CrmModuleDispatcher(
   onEnableBookingReminder: (String) -> Unit = {},
   onCancelLeadAlarms: (String) -> Unit = {},
   teamUsers: List<com.example.auth.TeamUserAccount> = emptyList(),
-  onSaveTeamUser: (com.example.auth.TeamUserAccount) -> Unit = {},
+  onSaveTeamUser: (com.example.auth.TeamUserAccount, String) -> Unit = { _, _ -> },
   onToggleTeamUserStatus: (com.example.auth.TeamUserAccount) -> Unit = {},
   onDeleteTeamUser: (String) -> Unit = {},
 ) {
@@ -857,7 +857,13 @@ fun CrmModuleDispatcher(
             ) {
               Icon(Icons.Default.Percent, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
             }
-            Text("GSTIN: $agencyGstin ($agencyName)", fontWeight = FontWeight.ExtraBold, color = TextPrimaryDark, fontSize = 14.sp)
+            val trimmedGstin = agencyGstin.trim()
+            Text(
+              text = if (trimmedGstin.isNotBlank()) "GSTIN: $trimmedGstin ($agencyName)" else agencyName.ifBlank { "Company GST Summary" },
+              fontWeight = FontWeight.ExtraBold,
+              color = TextPrimaryDark,
+              fontSize = 14.sp
+            )
           }
           HorizontalDivider(color = CardBorder)
           TaxRow("Total Taxable Passenger Fare Value", formatInr(taxableValue))
@@ -2944,7 +2950,7 @@ fun CrmModuleDispatcher(
               ) {
                 Icon(Icons.Default.Settings, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
               }
-              Text("Agency & GST Tariff Configuration", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = TextPrimaryDark)
+              Text("Company Registration Details & GST Configuration", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = TextPrimaryDark)
             }
             HorizontalDivider(color = CardBorder)
             val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -2968,12 +2974,15 @@ fun CrmModuleDispatcher(
             OutlinedTextField(
               value = gstinInput,
               onValueChange = { gstinInput = it.uppercase() },
-              label = { Text("Company GSTIN") },
+              label = { Text("Company GSTIN (Optional)") },
+              placeholder = { Text("Leave blank if not GST registered") },
               keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
               shape = RoundedCornerShape(12.dp),
               colors = fieldColors,
               singleLine = true,
-              modifier = Modifier.fillMaxWidth()
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_company_gstin_input")
             )
             Column(
               modifier = Modifier.fillMaxWidth(),

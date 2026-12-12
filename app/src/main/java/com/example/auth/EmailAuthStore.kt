@@ -142,6 +142,9 @@ object EmailAuthStore {
     }
     val entry = accounts.optJSONObject(email)
       ?: return Result.failure(IllegalArgumentException("Email not registered. Tap Register to create login."))
+    if (!entry.optBoolean("active", true)) {
+      return Result.failure(IllegalArgumentException("Your account is inactive. Please contact your Administrator."))
+    }
     val saltBase64 = entry.optString("salt", "")
     val expectedHash = entry.optString("hash", "")
     if (saltBase64.isBlank() || expectedHash.isBlank()) {
@@ -163,6 +166,129 @@ object EmailAuthStore {
     return Result.success(email)
   }
 
+  fun provisionTeamUserAccount(
+    context: Context,
+    rawEmail: String,
+    defaultPassword: String,
+    ownerUserId: String,
+    role: String,
+    isActive: Boolean = true,
+  ): Result<String> {
+    val email = normalizeEmail(rawEmail)
+    if (!isValidEmail(email)) {
+      return Result.failure(IllegalArgumentException("Enter a valid email address."))
+    }
+    if (defaultPassword.length < 6) {
+      return Result.failure(IllegalArgumentException("Default password must be at least 6 characters."))
+    }
+    val accounts = readAccountsMap(context)
+    val saltBytes = generateSalt()
+    val saltBase64 = Base64.encodeToString(saltBytes, Base64.NO_WRAP)
+    val hash = hashPassword(saltBytes, defaultPassword)
+    val entry = JSONObject().apply {
+      put("salt", saltBase64)
+      put("hash", hash)
+      put("mustChangePassword", true)
+      put("isTeamUser", true)
+      put("ownerUserId", ownerUserId.trim())
+      put("role", role.trim())
+      put("active", isActive)
+    }
+    accounts.put(email, entry)
+    writeAccountsMap(context, accounts)
+    return Result.success(email)
+  }
+
+  fun updateTeamUserAccountMetadata(
+    context: Context,
+    rawEmail: String,
+    role: String? = null,
+    isActive: Boolean? = null,
+  ) {
+    val email = normalizeEmail(rawEmail)
+    if (email.isBlank()) return
+    val accounts = readAccountsMap(context)
+    val entry = accounts.optJSONObject(email) ?: return
+    if (role != null) entry.put("role", role.trim())
+    if (isActive != null) entry.put("active", isActive)
+    accounts.put(email, entry)
+    writeAccountsMap(context, accounts)
+  }
+
+  fun removeTeamUserAccount(context: Context, rawEmail: String) {
+    val email = normalizeEmail(rawEmail)
+    if (email.isBlank()) return
+    val accounts = readAccountsMap(context)
+    val entry = accounts.optJSONObject(email) ?: return
+    if (entry.optBoolean("isTeamUser", false)) {
+      accounts.remove(email)
+      writeAccountsMap(context, accounts)
+    }
+  }
+
+  fun requiresPasswordChange(context: Context, rawEmail: String): Boolean {
+    val email = normalizeEmail(rawEmail)
+    if (email.isBlank()) return false
+    val entry = readAccountsMap(context).optJSONObject(email) ?: return false
+    return entry.optBoolean("mustChangePassword", false)
+  }
+
+  fun getOwnerUserIdForAccount(context: Context, rawEmail: String): String? {
+    val email = normalizeEmail(rawEmail)
+    if (email.isBlank()) return null
+    val entry = readAccountsMap(context).optJSONObject(email) ?: return null
+    return entry.optString("ownerUserId", "").trim().takeIf { it.isNotBlank() }
+  }
+
+  fun completeFirstLoginPasswordChange(
+    context: Context,
+    rawEmail: String,
+    newPassword: String,
+    confirmPassword: String,
+  ): Result<String> {
+    val email = normalizeEmail(rawEmail)
+    if (!isValidEmail(email)) {
+      return Result.failure(IllegalArgumentException("Invalid account email."))
+    }
+    if (newPassword.length < 6) {
+      return Result.failure(IllegalArgumentException("New password must be at least 6 characters."))
+    }
+    if (newPassword != confirmPassword) {
+      return Result.failure(IllegalArgumentException("New Password and Confirm Password do not match."))
+    }
+    val accounts = readAccountsMap(context)
+    val existing = accounts.optJSONObject(email)
+      ?: return Result.failure(IllegalArgumentException("Account not found."))
+
+    val oldSaltBase64 = existing.optString("salt", "")
+    val oldHash = existing.optString("hash", "")
+    if (oldSaltBase64.isNotBlank() && oldHash.isNotBlank()) {
+      val oldSaltBytes = runCatching { Base64.decode(oldSaltBase64, Base64.NO_WRAP) }.getOrNull()
+      if (oldSaltBytes != null) {
+        val candidateOldHash = hashPassword(oldSaltBytes, newPassword)
+        if (MessageDigest.isEqual(
+            oldHash.toByteArray(Charsets.UTF_8),
+            candidateOldHash.toByteArray(Charsets.UTF_8)
+          )
+        ) {
+          return Result.failure(
+            IllegalArgumentException("New password must be different from your default password.")
+          )
+        }
+      }
+    }
+
+    val newSaltBytes = generateSalt()
+    val newSaltBase64 = Base64.encodeToString(newSaltBytes, Base64.NO_WRAP)
+    val newHash = hashPassword(newSaltBytes, newPassword)
+    existing.put("salt", newSaltBase64)
+    existing.put("hash", newHash)
+    existing.put("mustChangePassword", false)
+    accounts.put(email, existing)
+    writeAccountsMap(context, accounts)
+    return Result.success(email)
+  }
+
   fun resetPassword(
     context: Context,
     rawEmail: String,
@@ -180,19 +306,15 @@ object EmailAuthStore {
       return Result.failure(IllegalArgumentException("Passwords do not match."))
     }
     val accounts = readAccountsMap(context)
-    if (!accounts.has(email)) {
-      return Result.failure(IllegalArgumentException("Email address is not registered."))
-    }
+    val existing = accounts.optJSONObject(email)
+      ?: return Result.failure(IllegalArgumentException("Email address is not registered."))
     val saltBytes = generateSalt()
     val saltBase64 = Base64.encodeToString(saltBytes, Base64.NO_WRAP)
     val hash = hashPassword(saltBytes, newPassword)
-    accounts.put(
-      email,
-      JSONObject().apply {
-        put("salt", saltBase64)
-        put("hash", hash)
-      }
-    )
+    existing.put("salt", saltBase64)
+    existing.put("hash", hash)
+    existing.put("mustChangePassword", false)
+    accounts.put(email, existing)
     writeAccountsMap(context, accounts)
     return Result.success(email)
   }

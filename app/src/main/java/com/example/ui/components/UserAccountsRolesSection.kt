@@ -19,9 +19,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -45,12 +48,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.auth.EmailAuthStore
 import com.example.auth.TeamUserAccount
 import com.example.auth.UserAccountsStore
 import com.example.ui.theme.CardBorder
@@ -73,16 +80,19 @@ import java.util.UUID
 fun UserAccountsAndRolesCard(
   adminEmail: String,
   teamUsers: List<TeamUserAccount>,
-  onSaveUser: (TeamUserAccount) -> Unit,
+  onSaveUser: (TeamUserAccount, String) -> Unit,
   onToggleUserStatus: (TeamUserAccount) -> Unit,
   onDeleteUser: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val context = LocalContext.current
   var showUserForm by remember { mutableStateOf(false) }
   var editingUser by remember { mutableStateOf<TeamUserAccount?>(null) }
   var fullNameInput by remember { mutableStateOf("") }
   var emailInput by remember { mutableStateOf("") }
   var phoneInput by remember { mutableStateOf("") }
+  var defaultPasswordInput by remember { mutableStateOf("") }
+  var showDefaultPassword by remember { mutableStateOf(false) }
   var selectedRole by remember { mutableStateOf("Booking Operator") }
   var selectedStatus by remember { mutableStateOf("Active") }
   var formError by remember { mutableStateOf<String?>(null) }
@@ -92,6 +102,8 @@ fun UserAccountsAndRolesCard(
     fullNameInput = ""
     emailInput = ""
     phoneInput = ""
+    defaultPasswordInput = ""
+    showDefaultPassword = false
     selectedRole = "Booking Operator"
     selectedStatus = "Active"
     formError = null
@@ -103,6 +115,8 @@ fun UserAccountsAndRolesCard(
     fullNameInput = user.fullName
     emailInput = user.email
     phoneInput = user.phone
+    defaultPasswordInput = ""
+    showDefaultPassword = false
     selectedRole = user.role.ifBlank { "Booking Operator" }
     selectedStatus = user.status.ifBlank { "Active" }
     formError = null
@@ -259,6 +273,58 @@ fun UserAccountsAndRolesCard(
                 .testTag("new_user_phone_input")
             )
 
+            OutlinedTextField(
+              value = defaultPasswordInput,
+              onValueChange = {
+                defaultPasswordInput = it
+                formError = null
+              },
+              label = {
+                Text(
+                  if (editingUser == null) "Default Password * (min 6 chars)"
+                  else "Reset Default Password (optional)"
+                )
+              },
+              placeholder = {
+                Text(
+                  if (editingUser == null) "Assign initial login password"
+                  else "Leave blank to keep current password"
+                )
+              },
+              leadingIcon = {
+                Icon(
+                  imageVector = Icons.Default.Lock,
+                  contentDescription = null,
+                  tint = SidebarActiveBlue
+                )
+              },
+              trailingIcon = {
+                IconButton(
+                  onClick = { showDefaultPassword = !showDefaultPassword },
+                  modifier = Modifier.size(48.dp)
+                ) {
+                  Icon(
+                    imageVector = if (showDefaultPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = if (showDefaultPassword) "Hide default password" else "Show default password",
+                    tint = TextSecondarySlate
+                  )
+                }
+              },
+              visualTransformation = if (showDefaultPassword) VisualTransformation.None else PasswordVisualTransformation(),
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+              shape = RoundedCornerShape(12.dp),
+              colors = fieldColors,
+              singleLine = true,
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("new_user_password_input")
+            )
+            Text(
+              text = "The user will be required to set a new password immediately after their first login.",
+              fontSize = 11.sp,
+              color = TextSecondarySlate
+            )
+
             Text(
               text = "Select Access Role",
               fontWeight = FontWeight.ExtraBold,
@@ -353,6 +419,8 @@ fun UserAccountsAndRolesCard(
                   val cleanName = capitalizeFirstAlphabet(fullNameInput.trim())
                   val cleanEmail = emailInput.trim().lowercase()
                   val cleanPhone = phoneInput.trim()
+                  val pwd = defaultPasswordInput
+                  val isNewUser = editingUser == null
                   when {
                     cleanName.isEmpty() -> {
                       formError = "Please enter the user's full name."
@@ -368,7 +436,14 @@ fun UserAccountsAndRolesCard(
                     } -> {
                       formError = "A user account with this email already exists."
                     }
+                    isNewUser && pwd.length < 6 -> {
+                      formError = "Please assign a default password of at least 6 characters."
+                    }
+                    !isNewUser && pwd.isNotEmpty() && pwd.length < 6 -> {
+                      formError = "Reset password must be at least 6 characters."
+                    }
                     else -> {
+                      val requiresReset = if (pwd.isNotEmpty()) true else (editingUser?.mustChangePassword ?: false)
                       val payload = TeamUserAccount(
                         id = editingUser?.id ?: "usr_${UUID.randomUUID().toString().take(8)}",
                         fullName = cleanName,
@@ -376,11 +451,13 @@ fun UserAccountsAndRolesCard(
                         phone = cleanPhone,
                         role = selectedRole,
                         status = selectedStatus,
-                        createdAtMillis = editingUser?.createdAtMillis ?: System.currentTimeMillis()
+                        createdAtMillis = editingUser?.createdAtMillis ?: System.currentTimeMillis(),
+                        mustChangePassword = requiresReset
                       )
-                      onSaveUser(payload)
+                      onSaveUser(payload, pwd)
                       showUserForm = false
                       editingUser = null
+                      defaultPasswordInput = ""
                       formError = null
                     }
                   }
@@ -521,6 +598,14 @@ fun UserAccountsAndRolesCard(
                   fontSize = 11.5.sp,
                   color = TextSecondarySlate
                 )
+                if (EmailAuthStore.requiresPasswordChange(context, user.email)) {
+                  Spacer(modifier = Modifier.height(4.dp))
+                  UserRoleStatusBadge(
+                    text = "Password Change Pending (1st Login)",
+                    bg = KpiAmberBg,
+                    fg = KpiAmberIcon
+                  )
+                }
               }
               UserRoleStatusBadge(
                 text = if (isUserActive) "Active" else "Inactive",

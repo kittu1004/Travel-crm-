@@ -258,7 +258,7 @@ suspend fun generateBookingInvoicePdf(
     }
 
     val displayAgency = agencyName.ifBlank { "APEX CABS" }
-    val displayGstin = agencyGstin.ifBlank { "37ABCDE1234F1Z5" }
+    val displayGstin = agencyGstin.trim()
     val displayPhone = booking.driverPhone.ifBlank { booking.customerPhone.ifBlank { "+91 7670868036" } }
     val displayCity = booking.pickupLocation.ifBlank { "Vijayawada" }
     val formattedDate = com.example.data.formatToDdMmYyyy(booking.tripDate)
@@ -292,8 +292,13 @@ suspend fun generateBookingInvoicePdf(
       82f,
       subWhitePaint
     )
+    val contactGstinLine = if (displayGstin.isNotBlank()) {
+      "Ph: $displayPhone   |   GSTIN: $displayGstin"
+    } else {
+      "Ph: $displayPhone"
+    }
     canvas.drawText(
-      "Ph: $displayPhone   |   GSTIN: $displayGstin",
+      contactGstinLine,
       126f,
       108f,
       subWhitePaint
@@ -597,7 +602,9 @@ suspend fun generateGstTaxDetailsPdf(
     // Header
     canvas.drawRect(0f, 0f, 595f, 110f, navyPaint)
     canvas.drawText("GST Tax Details Statement", 36f, 44f, titleWhitePaint)
-    canvas.drawText("$agencyName  •  GSTIN: $agencyGstin", 36f, 68f, subWhitePaint)
+    val trimmedGstin = agencyGstin.trim()
+    val agencySubLine = if (trimmedGstin.isNotBlank()) "$agencyName  •  GSTIN: $trimmedGstin" else agencyName
+    canvas.drawText(agencySubLine, 36f, 68f, subWhitePaint)
     canvas.drawText("SAC Code: 996411 (Passenger Transport Services)", 36f, 88f, subWhitePaint)
 
     // Summary Box
@@ -780,7 +787,13 @@ fun GstTaxPdfDownloadDialog(
         .padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-      Text("GSTIN: $agencyGstin ($agencyName)", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = SidebarActiveBlue)
+      val trimmedGstin = agencyGstin.trim()
+      Text(
+        text = if (trimmedGstin.isNotBlank()) "GSTIN: $trimmedGstin ($agencyName)" else agencyName,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 14.sp,
+        color = SidebarActiveBlue
+      )
       HorizontalDivider(color = CardBorder)
       InvoiceLineRow("Total Taxable Passenger Fare Value", formatInr(taxableValue))
       InvoiceLineRow("Output CGST (${defaultGstPercent / 2.0}%)", formatInr(cgst))
@@ -904,7 +917,7 @@ fun InvoicePdfGeneratedDialog(
   ) {
     // Visual Invoice Preview Card matching the uploaded Taxi Invoice layout
     val displayAgency = agencyName.ifBlank { "APEX CABS" }
-    val displayGstin = agencyGstin.ifBlank { "37ABCDE1234F1Z5" }
+    val displayGstin = agencyGstin.trim()
     val displayPhone = booking.driverPhone.ifBlank { booking.customerPhone.ifBlank { "+91 7670868036" } }
     val displayCity = booking.pickupLocation.ifBlank { "Vijayawada" }
     val formattedDate = com.example.data.formatToDdMmYyyy(booking.tripDate)
@@ -969,7 +982,7 @@ fun InvoicePdfGeneratedDialog(
               color = Color(0xFFDBEAFE)
             )
             Text(
-              text = "Ph: $displayPhone  |  GSTIN: $displayGstin",
+              text = if (displayGstin.isNotBlank()) "Ph: $displayPhone  |  GSTIN: $displayGstin" else "Ph: $displayPhone",
               fontSize = 9.sp,
               color = Color(0xFFDBEAFE)
             )
@@ -1865,8 +1878,9 @@ suspend fun generateFinancialHistoryPdf(
     canvas.drawRect(0f, 0f, 595f, 102f, royalBluePaint)
     canvas.drawText(headerTitle, 36f, 44f, titleWhitePaint)
     val displayAgency = agencyName.ifBlank { "APEX CABS" }
-    val displayGstin = agencyGstin.ifBlank { "37ABCDE1234F1Z5" }
-    canvas.drawText("$displayAgency  |  GSTIN: $displayGstin", 36f, 66f, subWhitePaint)
+    val displayGstin = agencyGstin.trim()
+    val agencyHeaderLine = if (displayGstin.isNotBlank()) "$displayAgency  |  GSTIN: $displayGstin" else displayAgency
+    canvas.drawText(agencyHeaderLine, 36f, 66f, subWhitePaint)
     canvas.drawText("Saved Trips: ${validBookings.size}  |  Saved Vehicles: ${vehicles.size}$periodSuffix", 36f, 86f, subWhitePaint)
 
     // Summary Box

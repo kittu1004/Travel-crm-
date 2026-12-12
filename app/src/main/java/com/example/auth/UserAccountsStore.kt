@@ -12,6 +12,7 @@ data class TeamUserAccount(
   val role: String = "Booking Operator",
   val status: String = "Active",
   val createdAtMillis: Long = System.currentTimeMillis(),
+  val mustChangePassword: Boolean = false,
 )
 
 data class SavedAgencySettings(
@@ -60,7 +61,8 @@ object UserAccountsStore {
                 phone = obj.optString("phone", "").trim(),
                 role = obj.optString("role", "Booking Operator").ifBlank { "Booking Operator" },
                 status = obj.optString("status", "Active").ifBlank { "Active" },
-                createdAtMillis = obj.optLong("createdAtMillis", System.currentTimeMillis())
+                createdAtMillis = obj.optLong("createdAtMillis", System.currentTimeMillis()),
+                mustChangePassword = obj.optBoolean("mustChangePassword", false)
               )
             )
           }
@@ -81,6 +83,7 @@ object UserAccountsStore {
           put("role", u.role)
           put("status", u.status)
           put("createdAtMillis", u.createdAtMillis)
+          put("mustChangePassword", u.mustChangePassword)
         }
       )
     }

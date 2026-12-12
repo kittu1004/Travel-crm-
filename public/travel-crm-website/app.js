@@ -53,6 +53,16 @@ function getResolvedCompanyName() {
   return fromSettings || fromReg || '';
 }
 
+function getConfiguredAgencyGstin() {
+  const fromReg = (state.companyRegistration && state.companyRegistration.gstin)
+    ? String(state.companyRegistration.gstin).trim().toUpperCase()
+    : '';
+  const fromSettings = (state.settings && state.settings.agencyGstin)
+    ? String(state.settings.agencyGstin).trim().toUpperCase()
+    : '';
+  return fromReg || fromSettings || '';
+}
+
 const TRIAL_COUPON_CODE = 'Demo1day';
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const SUBSCRIPTION_PLANS = [
@@ -422,7 +432,7 @@ function getTaxiInvoiceLogoSvg() {
 function renderAndroidInvoiceSheetHtml(b, includeInvoiceFooter = true) {
   const invoiceNo = buildInvoiceNumber(b);
   const displayAgency = (state.settings.agencyName || '').trim() || 'APEX CABS';
-  const displayGstin = (state.settings.agencyGstin || '').trim() || '37ABCDE1234F1Z5';
+  const displayGstin = getConfiguredAgencyGstin();
   const displayPhone = (b.driverPhone || b.customerPhone || '+91 7670868036').trim();
   const rawCity = (b.pickupLocation || 'Vijayawada').trim();
   const displayCity = rawCity.includes(',') ? rawCity : `${rawCity}, Andhra Pradesh`;
@@ -471,9 +481,9 @@ function renderAndroidInvoiceSheetHtml(b, includeInvoiceFooter = true) {
             ${getTaxiInvoiceLogoSvg()}
           </div>
           <div>
-            <div class="ati-agency-name">${displayAgency.toUpperCase()}</div>
-            <div class="ati-agency-sub">${displayCity}</div>
-            <div class="ati-agency-sub">Ph: ${displayPhone} &nbsp;|&nbsp; GSTIN: ${displayGstin}</div>
+            <div class="ati-agency-name">${escapeHtml(displayAgency.toUpperCase())}</div>
+            <div class="ati-agency-sub">${escapeHtml(displayCity)}</div>
+            <div class="ati-agency-sub">Ph: ${escapeHtml(displayPhone)}${displayGstin ? ' &nbsp;|&nbsp; GSTIN: ' + escapeHtml(displayGstin) : ''}</div>
           </div>
         </div>
         <div class="ati-header-right">
@@ -1159,12 +1169,166 @@ async function handleAuthSubmit(e) {
     if (!entry) {
       return showAuthAlert('Email not registered. Tap Register to create an account.');
     }
+    if (String(entry.status || 'Active').toLowerCase() === 'inactive') {
+      return showAuthAlert('Your account is inactive. Please contact your Administrator.');
+    }
     const actualHash = await hashWebPassword(entry.salt || '', password);
     if (!entry.hash || actualHash !== entry.hash) {
       return showAuthAlert('Incorrect email or password.');
     }
+    if (entry.mustChangePassword === true) {
+      localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({
+        email,
+        provider: 'email',
+        pendingPasswordChange: true
+      }));
+      showMandatoryPasswordChangeScreen(email);
+      return;
+    }
     completeAccountLogin(email, 'email');
   }
+}
+
+function toggleInputPasswordVisibility(inputId, btnEl) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const isHidden = input.type === 'password';
+  input.type = isHidden ? 'text' : 'password';
+  if (btnEl) {
+    btnEl.textContent = isHidden ? 'Hide' : 'Show';
+  }
+}
+
+function showForcePasswordAlert(msg, type = 'error') {
+  const el = document.getElementById('force-pwd-alert');
+  if (!el) return;
+  el.textContent = msg;
+  el.className = `alert-banner ${type}`;
+  el.style.display = 'block';
+}
+
+function showMandatoryPasswordChangeScreen(email) {
+  const cleanEmail = normalizeEmail(email);
+  state.pendingPasswordChangeEmail = cleanEmail;
+  state.activeEmail = cleanEmail;
+  const authEl = document.getElementById('auth-view');
+  const appEl = document.getElementById('app-view');
+  if (authEl) authEl.style.display = 'none';
+  if (appEl) appEl.style.display = 'none';
+
+  let container = document.getElementById('force-password-view');
+  if (!container && typeof document !== 'undefined' && document.body && document.createElement) {
+    container = document.createElement('div');
+    container.id = 'force-password-view';
+    container.className = 'auth-wrapper';
+    document.body.appendChild(container);
+  }
+  if (!container) return;
+
+  container.style.display = 'flex';
+  container.innerHTML = `
+    <div class="auth-wave-header">
+      <div class="auth-logo-box">&#128274;</div>
+      <div class="auth-brand-title">Change Your Password</div>
+      <div style="color:#E0F2FE; font-size:13px; margin-top:4px; z-index:2;">First-Login Security Setup</div>
+    </div>
+    <div class="auth-card" id="mandatory-password-change-card" style="max-width:480px;">
+      <div style="background:#EFF6FF; border:1px solid #BFDBFE; border-radius:12px; padding:12px 14px; margin-bottom:14px;">
+        <div style="font-size:13px; font-weight:800; color:var(--primary-blue);">Signed in as ${escapeHtml(cleanEmail)}</div>
+        <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">
+          You logged in using an Administrator-assigned default password. Create a new personal password to access the CRM Dashboard.
+        </div>
+      </div>
+      <div id="force-pwd-alert" class="alert-banner" style="display:none;"></div>
+      <form id="force-password-form" autocomplete="off" onsubmit="submitMandatoryPasswordChange(event)">
+        <div class="field-group">
+          <label class="field-label" for="force-new-password">New Password *</label>
+          <div class="input-box">
+            <span class="input-icon">&#128274;</span>
+            <input type="password" id="force-new-password" autocomplete="new-password" placeholder="Enter new password (min 6 chars)" required />
+            <button type="button" class="btn-outlined" style="padding:4px 10px; font-size:11px; min-height:32px;" onclick="toggleInputPasswordVisibility('force-new-password', this)">Show</button>
+          </div>
+        </div>
+        <div class="field-group" style="margin-top:10px;">
+          <label class="field-label" for="force-confirm-password">Confirm Password *</label>
+          <div class="input-box">
+            <span class="input-icon">&#128274;</span>
+            <input type="password" id="force-confirm-password" autocomplete="new-password" placeholder="Re-enter new password" required />
+            <button type="button" class="btn-outlined" style="padding:4px 10px; font-size:11px; min-height:32px;" onclick="toggleInputPasswordVisibility('force-confirm-password', this)">Show</button>
+          </div>
+        </div>
+        <button type="submit" id="force-change-pwd-btn" class="primary-submit-btn" style="margin-top:16px; background:var(--kpi-green-icon);">
+          Update Password &amp; Open Dashboard
+        </button>
+        <button type="button" class="btn-outlined" style="width:100%; justify-content:center; margin-top:10px; min-height:44px;" onclick="signOutAccount()">
+          Sign Out
+        </button>
+      </form>
+    </div>
+  `;
+}
+
+async function submitMandatoryPasswordChange(e) {
+  if (e) e.preventDefault();
+  const email = normalizeEmail(state.pendingPasswordChangeEmail || state.activeEmail || '');
+  const newPwd = (document.getElementById('force-new-password')?.value || '');
+  const confirmPwd = (document.getElementById('force-confirm-password')?.value || '');
+
+  if (!isValidEmail(email)) {
+    return showForcePasswordAlert('Invalid account session. Please sign in again.');
+  }
+  if (newPwd.length < 6) {
+    return showForcePasswordAlert('New password must be at least 6 characters.');
+  }
+  if (newPwd !== confirmPwd) {
+    return showForcePasswordAlert('New Password and Confirm Password do not match.');
+  }
+
+  const accounts = getAccounts();
+  const entry = accounts[email];
+  if (!entry) {
+    return showForcePasswordAlert('Account not found. Please contact your Administrator.');
+  }
+  const sameAsDefaultHash = await hashWebPassword(entry.salt || '', newPwd);
+  if (entry.hash && sameAsDefaultHash === entry.hash) {
+    return showForcePasswordAlert('New password must be different from your default password.');
+  }
+
+  const newSalt = generateWebSalt();
+  const newHash = await hashWebPassword(newSalt, newPwd);
+  accounts[email] = {
+    ...entry,
+    salt: newSalt,
+    hash: newHash,
+    mustChangePassword: false
+  };
+  saveAccounts(accounts);
+
+  // Sync the pending badge in the owner's saved teamUsers list
+  if (entry.isTeamUser && entry.ownerEmail) {
+    try {
+      const ownerKey = normalizeEmail(entry.ownerEmail);
+      const rawOwnerData = localStorage.getItem(STORAGE_KEYS.DATA_PREFIX + ownerKey);
+      if (rawOwnerData) {
+        const parsedOwner = JSON.parse(rawOwnerData);
+        if (Array.isArray(parsedOwner.teamUsers)) {
+          parsedOwner.teamUsers = parsedOwner.teamUsers.map(u =>
+            normalizeEmail(u.email) === email ? { ...u, mustChangePassword: false } : u
+          );
+          localStorage.setItem(STORAGE_KEYS.DATA_PREFIX + ownerKey, JSON.stringify(parsedOwner));
+        }
+      }
+    } catch (_) {}
+  }
+
+  state.pendingPasswordChangeEmail = '';
+  const forceView = document.getElementById('force-password-view');
+  if (forceView) {
+    forceView.style.display = 'none';
+    forceView.innerHTML = '';
+  }
+  completeAccountLogin(email, 'email');
+  showStatusBanner('Password updated securely! Welcome to the CRM Dashboard.');
 }
 
 function selectSavedGoogleAccount(idx) {
@@ -1253,11 +1417,34 @@ function completeGoogleAccountLogin(email, displayName) {
 
 function completeAccountLogin(email, provider = 'email') {
   const cleanEmail = normalizeEmail(email);
+  const accounts = getAccounts();
+  const acctEntry = accounts[cleanEmail] || null;
+  if (provider !== 'google' && acctEntry && String(acctEntry.status || 'Active').toLowerCase() === 'inactive') {
+    signOutAccount();
+    showAuthAlert('Your account is inactive. Please contact your Administrator.');
+    return;
+  }
+  if (provider !== 'google' && acctEntry && acctEntry.mustChangePassword === true) {
+    localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({
+      email: cleanEmail,
+      provider: 'email',
+      pendingPasswordChange: true
+    }));
+    showMandatoryPasswordChangeScreen(cleanEmail);
+    return;
+  }
+
+  const workspaceKey = (acctEntry && acctEntry.isTeamUser && acctEntry.ownerEmail)
+    ? normalizeEmail(acctEntry.ownerEmail)
+    : cleanEmail;
+
   state.activeEmail = cleanEmail;
   state.activeMobile = cleanEmail;
+  state.workspaceKey = workspaceKey;
   state.authProvider = provider || 'email';
+  state.pendingPasswordChangeEmail = '';
   localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({ email: cleanEmail, provider: state.authProvider }));
-  loadUserData(cleanEmail);
+  loadUserData(workspaceKey);
   state.subscriptionError = '';
   state.subscriptionSuccess = '';
   const urlParams = (typeof window !== 'undefined' && window.location)
@@ -1279,6 +1466,8 @@ function completeAccountLogin(email, provider = 'email') {
   } else if (state.selectedSection === 'SUBSCRIPTION') {
     state.selectedSection = 'DASHBOARD';
   }
+  const forceView = document.getElementById('force-password-view');
+  if (forceView) forceView.style.display = 'none';
   document.getElementById('auth-view').style.display = 'none';
   document.getElementById('app-view').style.display = 'flex';
   renderApp();
@@ -1293,10 +1482,17 @@ function signOutAccount() {
   localStorage.removeItem(STORAGE_KEYS.SESSION);
   state.activeEmail = '';
   state.activeMobile = '';
+  state.workspaceKey = '';
+  state.pendingPasswordChangeEmail = '';
   state.authProvider = 'email';
   state.subscription = null;
   state.subscriptionError = '';
   state.subscriptionSuccess = '';
+  const forceView = document.getElementById('force-password-view');
+  if (forceView) {
+    forceView.style.display = 'none';
+    forceView.innerHTML = '';
+  }
   document.getElementById('app-view').style.display = 'none';
   document.getElementById('auth-view').style.display = 'flex';
   const pwdEl = document.getElementById('auth-password');
@@ -1367,7 +1563,8 @@ async function submitPasswordReset(e) {
   }
   const salt = generateWebSalt();
   const hash = await hashWebPassword(salt, newPwd);
-  accounts[email] = { salt, hash, provider: 'email' };
+  const existing = accounts[email] || {};
+  accounts[email] = { ...existing, salt, hash, provider: 'email', mustChangePassword: false };
   saveAccounts(accounts);
   closeModal();
   switchAuthTab('login');
@@ -1417,7 +1614,7 @@ function loadUserData(accountKey) {
 }
 
 function saveUserData() {
-  const key = state.activeEmail || state.activeMobile;
+  const key = state.workspaceKey || state.activeEmail || state.activeMobile;
   if (!key) return;
   const payload = {
     bookings: state.bookings,
@@ -1625,7 +1822,7 @@ function submitCompanyRegistrationAndPay(e) {
   state.settings = {
     ...(state.settings || { defaultGstPercent: 5 }),
     agencyName: companyName,
-    agencyGstin: gstin || (state.settings && state.settings.agencyGstin) || ''
+    agencyGstin: gstin
   };
   state.subscription = {
     planId: plan.id,
@@ -1731,7 +1928,7 @@ function renderApp() {
   if (topHeadingEl) {
     topHeadingEl.style.display = isDashboard ? 'block' : 'none';
     topHeadingEl.innerHTML = companyName
-      ? `Dashboard View <span id="dashboard-view-company-name" style="display:block; font-size:14px; font-weight:800; color:#0A66EE; margin-top:2px;">${escapeHtml(companyName)}</span>`
+      ? `<span>Dashboard View</span> <span id="dashboard-view-company-name" class="dashboard-view-company-pill" style="display:block; font-size:14px; font-weight:800; color:#0A66EE; margin-top:2px;">${escapeHtml(companyName)}</span>`
       : 'Dashboard View';
   }
   document.getElementById('module-top-car-icon').style.display = isDashboard ? 'none' : 'block';
@@ -1792,9 +1989,9 @@ function renderSidebar() {
   const companyName = getResolvedCompanyName();
   const companyBrandHtml = companyName
     ? `
-      <div id="sidebar-company-badge" style="margin:0 0 10px 0; padding:10px 12px; border-radius:12px; background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.24);">
-        <div style="color:#FFFFFF; font-size:13.5px; font-weight:800; line-height:1.3; word-break:break-word;">${escapeHtml(companyName)}</div>
-        <div style="color:#BAE6FD; font-size:10px; font-weight:700; margin-top:2px;">Dashboard Overview</div>
+      <div id="sidebar-company-badge" class="sidebar-company-badge" style="margin:0 0 10px 0; padding:10px 12px; border-radius:12px; background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.24);">
+        <div class="sidebar-company-badge-title" style="color:#FFFFFF; font-size:13.5px; font-weight:800; line-height:1.3; word-break:break-word;">${escapeHtml(companyName)}</div>
+        <div class="sidebar-company-badge-sub" style="color:#BAE6FD; font-size:10px; font-weight:700; margin-top:2px;">Dashboard Overview</div>
       </div>
     `
     : '';
@@ -1953,22 +2150,8 @@ function renderDashboardSection() {
     `;
   }).join('');
 
-  const companyName = getResolvedCompanyName();
-  const companyBannerHtml = `
-    <div id="dashboard-overview-company-card" onclick="selectSection('SYSTEM_SETTINGS')" style="cursor:pointer; margin-bottom:14px; border-radius:16px; background:linear-gradient(90deg, #0A3288 0%, #0066E8 55%, #0EA5E9 100%); padding:14px 18px; display:flex; align-items:center; justify-content:space-between; gap:12px; box-shadow:0 6px 18px rgba(0,88,223,0.18);">
-      <div style="display:flex; align-items:center; gap:12px; min-width:0;">
-        <div style="width:42px; height:42px; border-radius:12px; background:rgba(255,255,255,0.2); display:flex; align-items:center; justify-content:center; font-size:20px; color:#FFFFFF; flex-shrink:0;">&#128663;</div>
-        <div style="min-width:0;">
-          <div style="font-size:10.5px; letter-spacing:0.8px; color:#BAE6FD; font-weight:800;">DASHBOARD OVERVIEW</div>
-          <div id="dashboard-overview-company-name" style="font-size:19px; color:#FFFFFF; font-weight:800; line-height:1.25; word-break:break-word;">${escapeHtml(companyName || 'Set Company Name in Settings')}</div>
-        </div>
-      </div>
-      <span style="padding:5px 12px; border-radius:999px; background:rgba(255,255,255,0.2); border:1px solid rgba(255,255,255,0.35); color:#FFFFFF; font-size:11.5px; font-weight:800; white-space:nowrap;">${companyName ? 'Active' : 'Configure'}</span>
-    </div>
-  `;
   const reportHtml = renderRevenuePerformanceReportHtml(valid, state.vehicles || [], state.payments || [], today);
   return `
-    ${companyBannerHtml}
     <div class="kpi-grid">${kpiCardsHtml}</div>
     ${reportHtml}
   `;
@@ -5486,43 +5669,85 @@ function updateTeamUserRoleDesc(roleVal) {
   if (el) el.textContent = getTeamRoleSummary(roleVal);
 }
 
-function saveTeamUserAccount(e) {
+async function saveTeamUserAccount(e) {
   e.preventDefault();
   const fullName = capitalizeFirstAlphabet((document.getElementById('team-user-name')?.value || '').trim());
-  const email = (document.getElementById('team-user-email')?.value || '').trim().toLowerCase();
+  const email = normalizeEmail(document.getElementById('team-user-email')?.value || '');
   const phone = (document.getElementById('team-user-phone')?.value || '').trim();
+  const defaultPassword = (document.getElementById('team-user-password')?.value || '');
   const role = (document.getElementById('team-user-role')?.value || 'Booking Operator').trim();
   const status = (document.getElementById('team-user-status')?.value || 'Active').trim();
   const editingId = state.editingTeamUserId;
+  const ownerEmail = normalizeEmail(state.workspaceKey || state.activeEmail || '');
 
   if (!fullName) {
     state.teamUserFormError = 'Please enter the user\'s full name.';
     renderApp();
     return;
   }
-  if (!email || !email.includes('@')) {
+  if (!isValidEmail(email)) {
     state.teamUserFormError = 'Please enter a valid email address.';
     renderApp();
     return;
   }
-  if (email === String(state.activeEmail || '').trim().toLowerCase()) {
+  if (email === ownerEmail || email === normalizeEmail(state.activeEmail || '')) {
     state.teamUserFormError = 'This email is already assigned to the primary Administrator.';
     renderApp();
     return;
   }
   const duplicate = (state.teamUsers || []).some(
-    u => String(u.email || '').trim().toLowerCase() === email && u.id !== editingId
+    u => normalizeEmail(u.email) === email && u.id !== editingId
   );
   if (duplicate) {
     state.teamUserFormError = 'A user account with this email already exists.';
     renderApp();
     return;
   }
+  if (!editingId && defaultPassword.length < 6) {
+    state.teamUserFormError = 'Please assign a default password of at least 6 characters.';
+    renderApp();
+    return;
+  }
+  if (editingId && defaultPassword.length > 0 && defaultPassword.length < 6) {
+    state.teamUserFormError = 'Reset default password must be at least 6 characters.';
+    renderApp();
+    return;
+  }
+
+  const accounts = getAccounts();
+  const existingUserObj = editingId ? (state.teamUsers || []).find(u => u.id === editingId) : null;
+  let mustChangeFlag = existingUserObj ? Boolean(existingUserObj.mustChangePassword) : true;
+
+  if (defaultPassword.length >= 6) {
+    const salt = generateWebSalt();
+    const hash = await hashWebPassword(salt, defaultPassword);
+    accounts[email] = {
+      salt,
+      hash,
+      provider: 'email',
+      mustChangePassword: true,
+      isTeamUser: true,
+      ownerEmail,
+      role,
+      status
+    };
+    mustChangeFlag = true;
+    saveAccounts(accounts);
+  } else if (accounts[email]) {
+    accounts[email] = {
+      ...accounts[email],
+      role,
+      status,
+      ownerEmail: accounts[email].ownerEmail || ownerEmail,
+      isTeamUser: true
+    };
+    saveAccounts(accounts);
+  }
 
   const list = Array.isArray(state.teamUsers) ? state.teamUsers.slice() : [];
   if (editingId) {
     state.teamUsers = list.map(u =>
-      u.id === editingId ? { ...u, fullName, email, phone, role, status } : u
+      u.id === editingId ? { ...u, fullName, email, phone, role, status, mustChangePassword: mustChangeFlag } : u
     );
   } else {
     state.teamUsers = [
@@ -5533,6 +5758,7 @@ function saveTeamUserAccount(e) {
         phone,
         role,
         status,
+        mustChangePassword: true,
         createdAt: Date.now()
       },
       ...list
@@ -5543,18 +5769,46 @@ function saveTeamUserAccount(e) {
   state.teamUserFormError = '';
   saveUserData();
   renderApp();
+  showStatusBanner(
+    editingId
+      ? `Updated account for ${fullName}.`
+      : `Created user ${fullName}. They will be prompted to set a new password on first login.`
+  );
 }
 
 function toggleTeamUserStatus(userId) {
-  state.teamUsers = (state.teamUsers || []).map(u =>
-    u.id === userId ? { ...u, status: u.status === 'Active' ? 'Inactive' : 'Active' } : u
-  );
+  let targetEmail = '';
+  let nextStatus = 'Active';
+  state.teamUsers = (state.teamUsers || []).map(u => {
+    if (u.id === userId) {
+      nextStatus = u.status === 'Active' ? 'Inactive' : 'Active';
+      targetEmail = normalizeEmail(u.email);
+      return { ...u, status: nextStatus };
+    }
+    return u;
+  });
+  if (targetEmail) {
+    const accounts = getAccounts();
+    if (accounts[targetEmail]) {
+      accounts[targetEmail] = { ...accounts[targetEmail], status: nextStatus };
+      saveAccounts(accounts);
+    }
+  }
   saveUserData();
   renderApp();
 }
 
 function deleteTeamUserAccount(userId) {
+  const removed = (state.teamUsers || []).find(u => u.id === userId);
   state.teamUsers = (state.teamUsers || []).filter(u => u.id !== userId);
+  if (removed && removed.email) {
+    const cleanEmail = normalizeEmail(removed.email);
+    const accounts = getAccounts();
+    if (accounts[cleanEmail] && accounts[cleanEmail].isTeamUser) {
+      delete accounts[cleanEmail];
+      saveAccounts(accounts);
+    }
+  }
   if (state.editingTeamUserId === userId) {
     state.isTeamUserFormOpen = false;
     state.editingTeamUserId = null;
@@ -5565,6 +5819,7 @@ function deleteTeamUserAccount(userId) {
 
 function renderUserRolesCardHtml() {
   const users = Array.isArray(state.teamUsers) ? state.teamUsers : [];
+  const accounts = getAccounts();
   const editingObj = state.editingTeamUserId
     ? (users.find(u => u.id === state.editingTeamUserId) || null)
     : null;
@@ -5601,6 +5856,13 @@ function renderUserRolesCardHtml() {
             </div>
           </div>
           <div class="field-group">
+            <label class="field-label" for="team-user-password">${editingObj ? 'Reset Default Password (Optional)' : 'Default Password * (min 6 chars)'}</label>
+            <div class="input-box">
+              <input type="password" id="team-user-password" autocomplete="new-password" placeholder="${editingObj ? 'Leave blank to keep current password' : 'Assign initial login password'}" ${editingObj ? '' : 'required'} />
+              <button type="button" class="btn-outlined" style="padding:4px 8px; font-size:11px; min-height:30px;" onclick="toggleInputPasswordVisibility('team-user-password', this)">Show</button>
+            </div>
+          </div>
+          <div class="field-group">
             <label class="field-label" for="team-user-role">Access Role</label>
             <div class="input-box">
               <select id="team-user-role" onchange="updateTeamUserRoleDesc(this.value)">
@@ -5618,7 +5880,10 @@ function renderUserRolesCardHtml() {
             </div>
           </div>
         </div>
-        <div id="team-user-role-desc" style="font-size:11.5px; color:var(--text-secondary); margin-top:8px;">
+        <div style="font-size:11.5px; color:var(--primary-blue); margin-top:8px;">
+          The user will be required to change their default password immediately after their first login.
+        </div>
+        <div id="team-user-role-desc" style="font-size:11.5px; color:var(--text-secondary); margin-top:4px;">
           ${escapeHtml(getTeamRoleSummary(formRole))}
         </div>
         ${state.teamUserFormError ? `<div class="sub-gate-alert" style="margin-top:8px;">${escapeHtml(state.teamUserFormError)}</div>` : ''}
@@ -5632,6 +5897,8 @@ function renderUserRolesCardHtml() {
 
   const teamRowsHtml = users.map(u => {
     const isAct = String(u.status || 'Active') === 'Active';
+    const acct = accounts[normalizeEmail(u.email)] || null;
+    const isPwdPending = acct ? Boolean(acct.mustChangePassword) : Boolean(u.mustChangePassword);
     return `
       <div style="margin-top:10px; padding:12px 14px; border-radius:12px; border:1px solid var(--card-border); background:#FFFFFF;">
         <div class="card-header-line">
@@ -5641,6 +5908,7 @@ function renderUserRolesCardHtml() {
               <div class="card-main-heading" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <span>${escapeHtml(u.fullName)}</span>
                 <span class="status-badge" style="background:#F5F3FF; color:#7C3AED; font-size:11px;">${escapeHtml(u.role)}</span>
+                ${isPwdPending ? '<span class="status-badge amber" style="font-size:10.5px;">Password Change Pending (1st Login)</span>' : ''}
               </div>
               <div class="card-route-sub" style="color:var(--primary-blue);">${escapeHtml(u.email)}${u.phone ? ' &bull; ' + escapeHtml(u.phone) : ''}</div>
               <div style="font-size:11.5px; color:var(--text-secondary);">${escapeHtml(getTeamRoleSummary(u.role))}</div>
@@ -6019,21 +6287,21 @@ function renderSettingsSection() {
   const header = renderModuleHeader('System Settings & User Roles', 'Edit System Settings', 'openSettingsForm()');
   const currentRate = Number(state.settings.defaultGstPercent) || 0;
   const displayCompanyName = getResolvedCompanyName();
+  const displayGstin = getConfiguredAgencyGstin();
   const inlineForm = state.isFormOpen ? `
     <div class="inline-webpage-form-card">
       <div class="modal-wave-header">
         <div>
-          <div class="modal-badge-pill">AGENCY &amp; GST TARIFF CONFIGURATION</div>
+          <div class="modal-badge-pill">COMPANY REGISTRATION DETAILS &amp; GST CONFIGURATION</div>
           <div class="modal-title">System Settings &amp; GST Select Tab</div>
         </div>
         <div style="display:flex; gap:8px;">
-          <button type="button" class="module-primary-action-btn" onclick="downloadFormEntry('settings')">&#11015; Download Settings Form</button>
           <button type="button" class="back-white-btn" onclick="closeInlineForm()" title="Close Form">&#10005;</button>
         </div>
       </div>
       <div class="form-entry-tabs-row">
         <button type="button" class="form-entry-tab-pill active" onclick="focusStepSection('settings-step-1', this)">
-          <span class="form-entry-tab-num">1</span><span>Agency Details</span>
+          <span class="form-entry-tab-num">1</span><span>Company Registration Details</span>
         </button>
         <button type="button" class="form-entry-tab-pill" onclick="focusStepSection('settings-step-2', this)">
           <span class="form-entry-tab-num">2</span><span>Default GST Select Tab</span>
@@ -6043,7 +6311,7 @@ function renderSettingsSection() {
         <div class="modal-body-scroll">
           <div class="steps-side-by-side-grid">
             <div class="step-card" id="settings-step-1">
-              <div class="step-banner"><span class="step-number-circle">1</span><span>Agency Profile</span></div>
+              <div class="step-banner"><span class="step-number-circle">1</span><span>Company Registration Details</span></div>
               <div class="step-card-body">
                 <div class="field-group">
                   <label class="field-label">Travel Agency / Company Name</label>
@@ -6052,9 +6320,9 @@ function renderSettingsSection() {
                   </div>
                 </div>
                 <div class="field-group">
-                  <label class="field-label">Company GSTIN</label>
+                  <label class="field-label">Company GSTIN (Optional)</label>
                   <div class="input-box">
-                    <input type="text" id="set-agency-gstin" value="${escapeHtml(state.settings.agencyGstin || '')}" placeholder="Enter GSTIN" />
+                    <input type="text" id="set-agency-gstin" value="${escapeHtml(displayGstin)}" placeholder="Leave blank if not GST registered" maxlength="15" />
                   </div>
                 </div>
               </div>
@@ -6077,7 +6345,6 @@ function renderSettingsSection() {
         </div>
         <div class="modal-footer-bar">
           <button type="submit" class="btn-save-green">&#128190; Save Configuration</button>
-          <button type="button" class="btn-download-blue" onclick="downloadFormEntry('settings')">&#11015; Download Settings PDF</button>
           <button type="button" class="btn-outlined danger" style="justify-content:center; height:42px;" onclick="signOutAccount()">Sign Out (${escapeHtml(state.activeEmail)})</button>
         </div>
       </form>
@@ -6091,14 +6358,13 @@ function renderSettingsSection() {
           <div class="blue-icon-tile">&#9881;</div>
           <div>
             <div class="card-main-heading">${escapeHtml(displayCompanyName || 'Company Name Not Set')}</div>
-            <div class="card-route-sub">GSTIN: ${escapeHtml(state.settings.agencyGstin || 'Not Configured')} • Default GST Slab: ${currentRate}%</div>
+            <div class="card-route-sub">${displayGstin ? 'GSTIN: ' + escapeHtml(displayGstin) + ' • ' : ''}Default GST Slab: ${currentRate}%</div>
           </div>
         </div>
         <span class="status-badge green">Active Account: ${escapeHtml(state.activeEmail)}</span>
       </div>
       <div class="card-actions-row">
         <button class="btn-blue-filled" onclick="openSettingsForm()">&#9998; Edit System Settings</button>
-        <button class="btn-outlined" onclick="downloadFormEntry('settings')">&#11015; Download Settings PDF</button>
         <button class="btn-outlined danger" onclick="signOutAccount()">Sign Out (${escapeHtml(state.activeEmail)})</button>
       </div>
     </div>
@@ -6108,9 +6374,18 @@ function renderSettingsSection() {
 
 function saveSystemSettings(e) {
   e.preventDefault();
-  state.settings.agencyName = document.getElementById('set-agency-name').value.trim();
-  state.settings.agencyGstin = document.getElementById('set-agency-gstin').value.trim();
-  state.settings.defaultGstPercent = Number(document.getElementById('set-gst-slab').value) || 0;
+  const cleanAgency = (document.getElementById('set-agency-name')?.value || '').trim();
+  const cleanGstin = (document.getElementById('set-agency-gstin')?.value || '').trim().toUpperCase();
+  state.settings.agencyName = cleanAgency;
+  state.settings.agencyGstin = cleanGstin;
+  state.settings.defaultGstPercent = Number(document.getElementById('set-gst-slab')?.value) || 0;
+  if (state.companyRegistration) {
+    state.companyRegistration = {
+      ...state.companyRegistration,
+      companyName: cleanAgency || state.companyRegistration.companyName,
+      gstin: cleanGstin
+    };
+  }
   state.activeFormGstRate = state.settings.defaultGstPercent;
   state.isFormOpen = false;
   saveUserData();
@@ -6171,7 +6446,7 @@ function collectBookingDraftFromDom(prefix = 'bk') {
 
 function buildGenericAndroidSheetHtml(badgeText, docTitle, docSub, rowsArray, footerRightLabel = '') {
   const displayAgency = (state.settings.agencyName || '').trim() || 'APEX CABS';
-  const displayGstin = (state.settings.agencyGstin || '').trim() || '37ABCDE1234F1Z5';
+  const displayGstin = getConfiguredAgencyGstin();
   const rowsHtml = rowsArray.map((r, i) => `
     <tr>
       <td style="text-align:center; width:48px; color:#475569;">${i + 1}</td>
@@ -6186,8 +6461,8 @@ function buildGenericAndroidSheetHtml(badgeText, docTitle, docSub, rowsArray, fo
         <div class="ati-header-left">
           <div class="ati-logo-box">${getTaxiInvoiceLogoSvg()}</div>
           <div>
-            <div class="ati-agency-name">${displayAgency.toUpperCase()}</div>
-            <div class="ati-agency-sub">GSTIN: ${displayGstin}</div>
+            <div class="ati-agency-name">${escapeHtml(displayAgency.toUpperCase())}</div>
+            ${displayGstin ? `<div class="ati-agency-sub">GSTIN: ${escapeHtml(displayGstin)}</div>` : ''}
             <div class="ati-agency-sub">${docSub}</div>
           </div>
         </div>
@@ -6317,13 +6592,13 @@ function downloadFormEntry(formType, prefix = '') {
 
   if (formType === 'settings') {
     const aName = document.getElementById('set-agency-name')?.value.trim() || state.settings.agencyName || 'APEX CABS';
-    const aGstin = document.getElementById('set-agency-gstin')?.value.trim() || state.settings.agencyGstin || '37ABCDE1234F1Z5';
+    const aGstin = (document.getElementById('set-agency-gstin')?.value.trim() || getConfiguredAgencyGstin()).toUpperCase();
     const aSlab = document.getElementById('set-gst-slab')?.value || state.settings.defaultGstPercent || 0;
     const rows = [
-      { label: 'Travel Agency / Company Name', value: aName },
-      { label: 'Company GSTIN', value: aGstin },
+      { label: 'Travel Agency / Company Name', value: escapeHtml(aName) },
+      ...(aGstin ? [{ label: 'Company GSTIN', value: escapeHtml(aGstin) }] : []),
       { label: 'Default Passenger Transport GST Slab', value: `${aSlab}% GST` },
-      { label: 'Registered Admin Account', value: `${state.activeEmail}` }
+      { label: 'Registered Admin Account', value: `${escapeHtml(state.activeEmail)}` }
     ];
     const sheetHtml = buildGenericAndroidSheetHtml('SYSTEM CONFIGURATION', aName, 'Agency & GST Tariff Configuration', rows);
     triggerStandaloneDocDownload(`Agency_Settings_${aName.replace(/[^a-zA-Z0-9]/g, '_')}.html`, `Agency Settings - ${aName}`, sheetHtml);
@@ -6440,7 +6715,7 @@ function downloadGstStatementDoc() {
   const sgst = totalGst - cgst;
   const defaultSlab = Number(state.settings.defaultGstPercent) || 5;
   const displayAgency = (state.settings.agencyName || '').trim() || 'APEX CABS';
-  const displayGstin = (state.settings.agencyGstin || '').trim() || '37ABCDE1234F1Z5';
+  const displayGstin = getConfiguredAgencyGstin();
 
   const recentRows = activeBookings.slice(0, 15).map((b, idx) => `
     <tr>
@@ -6459,7 +6734,7 @@ function downloadGstStatementDoc() {
           <div class="ati-logo-box">${getTaxiInvoiceLogoSvg()}</div>
           <div>
             <div class="ati-agency-name">GST Tax Details Statement</div>
-            <div class="ati-agency-sub">${displayAgency} &nbsp;•&nbsp; GSTIN: ${displayGstin}</div>
+            <div class="ati-agency-sub">${escapeHtml(displayAgency)}${displayGstin ? ' &nbsp;•&nbsp; GSTIN: ' + escapeHtml(displayGstin) : ''}</div>
             <div class="ati-agency-sub">SAC Code: 996411 (Passenger Transport Services)</div>
           </div>
         </div>
@@ -6520,7 +6795,7 @@ function downloadCustomerDataDoc(custId = null) {
   const selectedCustomer = custId ? state.customers.find(c => c.id === custId) : null;
   const targetCustomers = selectedCustomer ? [selectedCustomer] : state.customers;
   const displayAgency = (state.settings.agencyName || '').trim() || 'APEX CABS';
-  const displayGstin = (state.settings.agencyGstin || '').trim() || '37ABCDE1234F1Z5';
+  const displayGstin = getConfiguredAgencyGstin();
 
   const rowsHtml = targetCustomers.map((c, idx) => `
     <tr>
@@ -6541,7 +6816,7 @@ function downloadCustomerDataDoc(custId = null) {
           <div class="ati-logo-box">${getTaxiInvoiceLogoSvg()}</div>
           <div>
             <div class="ati-agency-name">${docTitle}</div>
-            <div class="ati-agency-sub">${displayAgency} &nbsp;•&nbsp; GSTIN: ${displayGstin}</div>
+            <div class="ati-agency-sub">${escapeHtml(displayAgency)}${displayGstin ? ' &nbsp;•&nbsp; GSTIN: ' + escapeHtml(displayGstin) : ''}</div>
             <div class="ati-agency-sub">Total Saved Customers: ${targetCustomers.length} &nbsp;•&nbsp; Total Trips: ${targetCustomers.reduce((s, c) => s + (Number(c.totalBookings) || 1), 0)}</div>
           </div>
         </div>
@@ -6591,7 +6866,7 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
   const netProfit = totalRevenue - totalExpenses - totalGst;
 
   const displayAgency = (state.settings.agencyName || '').trim() || 'APEX CABS';
-  const displayGstin = (state.settings.agencyGstin || '').trim() || '37ABCDE1234F1Z5';
+  const displayGstin = getConfiguredAgencyGstin();
   const headerTitle = reportType === 'REVENUE'
     ? 'Revenue History Report'
     : reportType === 'EXPENSES'
@@ -6624,7 +6899,7 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
           <div class="ati-logo-box">${getTaxiInvoiceLogoSvg()}</div>
           <div>
             <div class="ati-agency-name">${headerTitle}</div>
-            <div class="ati-agency-sub">${displayAgency} &nbsp;|&nbsp; GSTIN: ${displayGstin}</div>
+            <div class="ati-agency-sub">${escapeHtml(displayAgency)}${displayGstin ? ' &nbsp;|&nbsp; GSTIN: ' + escapeHtml(displayGstin) : ''}</div>
             <div class="ati-agency-sub">Saved Trips: ${validBookings.length} &nbsp;|&nbsp; Saved Vehicles: ${state.vehicles.length}${periodSuffix}</div>
           </div>
         </div>
@@ -7365,6 +7640,11 @@ window.addEventListener('DOMContentLoaded', () => {
     try {
       const parsed = JSON.parse(rawSession);
       if (parsed && parsed.email && (parsed.provider === 'google' || accounts[parsed.email])) {
+        const entry = accounts[normalizeEmail(parsed.email)];
+        if (parsed.provider !== 'google' && entry && entry.mustChangePassword === true) {
+          showMandatoryPasswordChangeScreen(parsed.email);
+          return;
+        }
         completeAccountLogin(parsed.email, parsed.provider || 'email');
         checkDueLeadAlarmsWeb();
         return;

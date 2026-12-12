@@ -67,6 +67,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.AuthScreen
 import com.example.auth.EmailAuthStore
+import com.example.auth.MandatoryPasswordChangeScreen
 import com.example.auth.SubscriptionStore
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.signOut
@@ -135,6 +136,11 @@ fun AppNavigation() {
   }
   var isEmailLoggedIn by remember { mutableStateOf(EmailAuthStore.isLoggedIn(context)) }
   var activeEmail by remember { mutableStateOf(EmailAuthStore.getLastEmail(context)) }
+  var mustChangePassword by remember(activeEmail, isEmailLoggedIn) {
+    mutableStateOf(
+      isEmailLoggedIn && activeEmail.isNotBlank() && EmailAuthStore.requiresPasswordChange(context, activeEmail)
+    )
+  }
   var autoSignInChecked by remember { mutableStateOf(false) }
 
   DisposableEffect(Unit) {
@@ -180,17 +186,43 @@ fun AppNavigation() {
       )
     }
   } else if (isEmailLoggedIn && activeEmail.isNotBlank()) {
-    val emailUserId = EmailAuthStore.userIdForEmail(activeEmail)
-    key(emailUserId) {
-      FleetCrmCommandCenterScreen(
-        currentUserId = emailUserId,
+    if (mustChangePassword) {
+      MandatoryPasswordChangeScreen(
         userEmail = activeEmail,
-        useCloudFirestore = false,
-        onSignedOut = {
-          isEmailLoggedIn = false
-          firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+        onPasswordChanged = {
+          mustChangePassword = false
+          val ownerId = EmailAuthStore.getOwnerUserIdForAccount(context, activeEmail)
+          if (!ownerId.isNullOrBlank()) {
+            val existingUsers = com.example.auth.UserAccountsStore.getTeamUsers(context, ownerId)
+            val synced = existingUsers.map { u ->
+              if (u.email.equals(activeEmail, ignoreCase = true)) u.copy(mustChangePassword = false) else u
+            }
+            com.example.auth.UserAccountsStore.saveTeamUsers(context, ownerId, synced)
+          }
+        },
+        onSignOut = {
+          signOut(context = context, scope = scope) {
+            isEmailLoggedIn = false
+            mustChangePassword = false
+            firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+          }
         }
       )
+    } else {
+      val workspaceUserId = EmailAuthStore.getOwnerUserIdForAccount(context, activeEmail)
+        ?: EmailAuthStore.userIdForEmail(activeEmail)
+      key(workspaceUserId, activeEmail) {
+        FleetCrmCommandCenterScreen(
+          currentUserId = workspaceUserId,
+          userEmail = activeEmail,
+          useCloudFirestore = false,
+          onSignedOut = {
+            isEmailLoggedIn = false
+            mustChangePassword = false
+            firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+          }
+        )
+      }
     }
   } else {
     AuthScreen(
@@ -198,6 +230,8 @@ fun AppNavigation() {
         firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
         activeEmail = EmailAuthStore.getLastEmail(context)
         isEmailLoggedIn = EmailAuthStore.isLoggedIn(context)
+        mustChangePassword = isEmailLoggedIn && activeEmail.isNotBlank() &&
+          EmailAuthStore.requiresPasswordChange(context, activeEmail)
       }
     )
   }
@@ -653,8 +687,18 @@ fun FleetCrmCommandCenterScreen(
               onDeleteVehicle = { viewModel.deleteVehicle(it) },
               onSettleCustomer = { viewModel.settleCustomerBalance(it) },
               onSaveSettings = { a, g, s ->
-                viewModel.updateSystemSettings(a, g, s)
-                com.example.auth.UserAccountsStore.saveAgencySettings(context, currentUserId, a, g, s)
+                val cleanAgency = a.trim()
+                val cleanGstin = g.trim()
+                viewModel.updateSystemSettings(cleanAgency, cleanGstin, s)
+                com.example.auth.UserAccountsStore.saveAgencySettings(context, currentUserId, cleanAgency, cleanGstin, s)
+                companyRegistration?.let { reg ->
+                  val updatedReg = reg.copy(
+                    companyName = cleanAgency.ifBlank { reg.companyName },
+                    gstin = cleanGstin
+                  )
+                  SubscriptionStore.saveCompanyRegistration(context, currentUserId, updatedReg)
+                  companyRegistration = updatedReg
+                }
               },
               onLoadDemoData = { viewModel.loadLiveDemoData() },
               onSignOut = {
@@ -755,18 +799,19 @@ fun FleetCrmCommandCenterScreen(
                 }
               },
               onRegisterCompanyAndPay = { registration, planId ->
-                SubscriptionStore.saveCompanyRegistration(context, currentUserId, registration)
-                companyRegistration = registration
-                val nextGstin = registration.gstin.ifBlank { agencyGstin }
+                val cleanReg = registration.copy(gstin = registration.gstin.trim())
+                SubscriptionStore.saveCompanyRegistration(context, currentUserId, cleanReg)
+                companyRegistration = cleanReg
+                val nextGstin = cleanReg.gstin
                 viewModel.updateSystemSettings(
-                  agency = registration.companyName,
+                  agency = cleanReg.companyName,
                   gstin = nextGstin,
                   gstSlab = defaultGstPercent
                 )
                 com.example.auth.UserAccountsStore.saveAgencySettings(
                   context = context,
                   userId = currentUserId,
-                  agencyName = registration.companyName,
+                  agencyName = cleanReg.companyName,
                   agencyGstin = nextGstin,
                   defaultGstPercent = defaultGstPercent
                 )
@@ -792,7 +837,25 @@ fun FleetCrmCommandCenterScreen(
                 reminderRefreshTick++
               },
               teamUsers = teamUsers,
-              onSaveTeamUser = { savedUser ->
+              onSaveTeamUser = { savedUser, defaultPassword ->
+                val isActive = savedUser.status.equals("Active", ignoreCase = true)
+                if (defaultPassword.isNotBlank()) {
+                  EmailAuthStore.provisionTeamUserAccount(
+                    context = context,
+                    rawEmail = savedUser.email,
+                    defaultPassword = defaultPassword,
+                    ownerUserId = currentUserId,
+                    role = savedUser.role,
+                    isActive = isActive
+                  )
+                } else {
+                  EmailAuthStore.updateTeamUserAccountMetadata(
+                    context = context,
+                    rawEmail = savedUser.email,
+                    role = savedUser.role,
+                    isActive = isActive
+                  )
+                }
                 val updated = if (teamUsers.any { it.id == savedUser.id }) {
                   teamUsers.map { if (it.id == savedUser.id) savedUser else it }
                 } else {
@@ -803,6 +866,11 @@ fun FleetCrmCommandCenterScreen(
               },
               onToggleTeamUserStatus = { targetUser ->
                 val nextStatus = if (targetUser.status.equals("Active", ignoreCase = true)) "Inactive" else "Active"
+                EmailAuthStore.updateTeamUserAccountMetadata(
+                  context = context,
+                  rawEmail = targetUser.email,
+                  isActive = nextStatus.equals("Active", ignoreCase = true)
+                )
                 val updated = teamUsers.map {
                   if (it.id == targetUser.id) it.copy(status = nextStatus) else it
                 }
@@ -810,6 +878,10 @@ fun FleetCrmCommandCenterScreen(
                 com.example.auth.UserAccountsStore.saveTeamUsers(context, currentUserId, updated)
               },
               onDeleteTeamUser = { targetId ->
+                val removed = teamUsers.firstOrNull { it.id == targetId }
+                if (removed != null) {
+                  EmailAuthStore.removeTeamUserAccount(context, removed.email)
+                }
                 val updated = teamUsers.filterNot { it.id == targetId }
                 teamUsers = updated
                 com.example.auth.UserAccountsStore.saveTeamUsers(context, currentUserId, updated)
