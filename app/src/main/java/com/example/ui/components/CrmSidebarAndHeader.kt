@@ -83,6 +83,7 @@ fun CrmDarkSidebar(
   modifier: Modifier = Modifier,
   compact: Boolean = false,
   isAccessLocked: Boolean = false,
+  companyName: String = "",
 ) {
   val navItems = listOf(
     SidebarNavItem(CrmSection.DASHBOARD, Icons.Default.Explore, Color(0xFF38BDF8)),
@@ -100,7 +101,6 @@ fun CrmDarkSidebar(
     SidebarNavItem(CrmSection.TRIP_EXPENSES, Icons.Default.SwapVert, Color(0xFFFB7185)),
     SidebarNavItem(CrmSection.PAYMENTS, Icons.Default.Payments, Color(0xFF34D399)),
     SidebarNavItem(CrmSection.CUSTOMERS_ACCOUNTS, Icons.Default.Groups, Color(0xFF38BDF8)),
-    SidebarNavItem(CrmSection.USER_ROLES, Icons.Default.ManageAccounts, Color(0xFFC4B5FD)),
     SidebarNavItem(CrmSection.REPORTS_EXPORT, Icons.Default.BarChart, Color(0xFF4ADE80)),
     SidebarNavItem(CrmSection.SUBSCRIPTION, Icons.Default.Star, Color(0xFFF59E0B)),
     SidebarNavItem(CrmSection.SYSTEM_SETTINGS, Icons.Default.Settings, Color(0xFFE2E8F0)),
@@ -205,6 +205,35 @@ fun CrmDarkSidebar(
         .padding(horizontal = if (compact) 6.dp else 12.dp, vertical = if (compact) 10.dp else 16.dp),
       verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
+      if (companyName.isNotBlank()) {
+        Surface(
+          color = Color.White.copy(alpha = 0.14f),
+          shape = RoundedCornerShape(12.dp),
+          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .testTag("sidebar_company_name_badge")
+        ) {
+          Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
+            Text(
+              text = companyName,
+              color = Color.White,
+              fontSize = if (compact) 11.5.sp else 14.sp,
+              fontWeight = FontWeight.ExtraBold,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis
+            )
+            Text(
+              text = "Dashboard Overview",
+              color = Color(0xFFBAE6FD),
+              fontSize = 10.sp,
+              fontWeight = FontWeight.Bold
+            )
+          }
+        }
+      }
+
       navItems.forEachIndexed { index, item ->
         val isSelected = selectedSection == item.section
         Row(
@@ -305,6 +334,7 @@ fun CommandCenterHeader(
   isCompactScreen: Boolean,
   isBusy: Boolean,
   selectedSection: CrmSection = CrmSection.DASHBOARD,
+  companyName: String = "",
   onOpenDrawer: () -> Unit,
   onLoadDemoData: () -> Unit = {},
   onNewBooking: () -> Unit = {},
@@ -366,6 +396,17 @@ fun CommandCenterHeader(
               color = TextPrimaryDark,
               fontWeight = FontWeight.ExtraBold
             )
+            if (companyName.isNotBlank()) {
+              Text(
+                text = companyName,
+                fontSize = 14.sp,
+                color = SidebarActiveBlue,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("dashboard_view_company_name")
+              )
+            }
           }
         }
       }

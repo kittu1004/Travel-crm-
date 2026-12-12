@@ -256,9 +256,23 @@ fun FleetCrmCommandCenterScreen(
   var companyRegistration by remember(currentUserId) {
     mutableStateOf(SubscriptionStore.getCompanyRegistration(context, currentUserId))
   }
+  var teamUsers by remember(currentUserId) {
+    mutableStateOf(com.example.auth.UserAccountsStore.getTeamUsers(context, currentUserId))
+  }
   var subscriptionGateError by remember(currentUserId) { mutableStateOf<String?>(null) }
   val hasSubscriptionAccess = subscriptionStatus?.isActive() == true
   val effectiveSection = if (hasSubscriptionAccess) selectedSection else CrmSection.SUBSCRIPTION
+  val resolvedCompanyName = agencyName.ifBlank { companyRegistration?.companyName.orEmpty() }.trim()
+
+  LaunchedEffect(currentUserId) {
+    val saved = com.example.auth.UserAccountsStore.getSavedAgencySettings(context, currentUserId)
+    val reg = SubscriptionStore.getCompanyRegistration(context, currentUserId)
+    val initialName = saved.agencyName.ifBlank { reg?.companyName.orEmpty() }
+    val initialGstin = saved.agencyGstin.ifBlank { reg?.gstin.orEmpty() }
+    if (initialName.isNotBlank() || initialGstin.isNotBlank() || saved.defaultGstPercent > 0) {
+      viewModel.updateSystemSettings(initialName, initialGstin, saved.defaultGstPercent)
+    }
+  }
 
   var reminderRefreshTick by remember { mutableIntStateOf(0) }
   var dueReminders by remember { mutableStateOf<List<BookingReminderItem>>(emptyList()) }
@@ -517,6 +531,7 @@ fun FleetCrmCommandCenterScreen(
             isCompactScreen = true,
             isBusy = isActionBusy,
             selectedSection = effectiveSection,
+            companyName = resolvedCompanyName,
             onOpenDrawer = { isSidebarOpen = true },
             onLoadDemoData = { viewModel.loadLiveDemoData() },
             onNewBooking = {
@@ -545,6 +560,7 @@ fun FleetCrmCommandCenterScreen(
               customers = customers,
               leads = leads,
               payments = payments,
+              companyName = resolvedCompanyName,
               todayDate = viewModel.todayDateString(),
               selectedCategory = selectedInflowCategory,
               columnsPerRow = kpiColumns,
@@ -620,7 +636,10 @@ fun FleetCrmCommandCenterScreen(
               onCycleVehicleStatus = { viewModel.cycleVehicleStatus(it) },
               onDeleteVehicle = { viewModel.deleteVehicle(it) },
               onSettleCustomer = { viewModel.settleCustomerBalance(it) },
-              onSaveSettings = { a, g, s -> viewModel.updateSystemSettings(a, g, s) },
+              onSaveSettings = { a, g, s ->
+                viewModel.updateSystemSettings(a, g, s)
+                com.example.auth.UserAccountsStore.saveAgencySettings(context, currentUserId, a, g, s)
+              },
               onLoadDemoData = { viewModel.loadLiveDemoData() },
               onSignOut = {
                 signOut(context = context, scope = scope) {
@@ -722,10 +741,18 @@ fun FleetCrmCommandCenterScreen(
               onRegisterCompanyAndPay = { registration, planId ->
                 SubscriptionStore.saveCompanyRegistration(context, currentUserId, registration)
                 companyRegistration = registration
+                val nextGstin = registration.gstin.ifBlank { agencyGstin }
                 viewModel.updateSystemSettings(
                   agency = registration.companyName,
-                  gstin = registration.gstin.ifBlank { agencyGstin },
+                  gstin = nextGstin,
                   gstSlab = defaultGstPercent
+                )
+                com.example.auth.UserAccountsStore.saveAgencySettings(
+                  context = context,
+                  userId = currentUserId,
+                  agencyName = registration.companyName,
+                  agencyGstin = nextGstin,
+                  defaultGstPercent = defaultGstPercent
                 )
                 val newStatus = SubscriptionStore.activatePlan(context, currentUserId, planId)
                 if (newStatus != null) {
@@ -744,6 +771,29 @@ fun FleetCrmCommandCenterScreen(
                 BookingReminderManager.enableReminderAgain(context, bookingId)
                 dueReminders = BookingReminderManager.checkDueRemindersInForeground(context)
                 reminderRefreshTick++
+              },
+              teamUsers = teamUsers,
+              onSaveTeamUser = { savedUser ->
+                val updated = if (teamUsers.any { it.id == savedUser.id }) {
+                  teamUsers.map { if (it.id == savedUser.id) savedUser else it }
+                } else {
+                  listOf(savedUser) + teamUsers
+                }
+                teamUsers = updated
+                com.example.auth.UserAccountsStore.saveTeamUsers(context, currentUserId, updated)
+              },
+              onToggleTeamUserStatus = { targetUser ->
+                val nextStatus = if (targetUser.status.equals("Active", ignoreCase = true)) "Inactive" else "Active"
+                val updated = teamUsers.map {
+                  if (it.id == targetUser.id) it.copy(status = nextStatus) else it
+                }
+                teamUsers = updated
+                com.example.auth.UserAccountsStore.saveTeamUsers(context, currentUserId, updated)
+              },
+              onDeleteTeamUser = { targetId ->
+                val updated = teamUsers.filterNot { it.id == targetId }
+                teamUsers = updated
+                com.example.auth.UserAccountsStore.saveTeamUsers(context, currentUserId, updated)
               }
             )
           }
@@ -802,6 +852,7 @@ fun FleetCrmCommandCenterScreen(
               handleSelectSection(section)
             },
             isAccessLocked = !hasSubscriptionAccess,
+            companyName = resolvedCompanyName,
             modifier = Modifier.fillMaxWidth()
           )
         }

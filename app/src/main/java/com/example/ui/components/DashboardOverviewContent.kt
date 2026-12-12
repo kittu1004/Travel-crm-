@@ -113,6 +113,7 @@ fun DashboardOverviewContent(
   customers: List<Customer>,
   leads: List<com.example.data.Lead> = emptyList(),
   payments: List<com.example.data.PaymentRecord> = emptyList(),
+  companyName: String = "",
   todayDate: String,
   selectedCategory: InflowCategory,
   columnsPerRow: Int,
@@ -257,6 +258,84 @@ fun DashboardOverviewContent(
     modifier = Modifier.fillMaxWidth(),
     verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
+    // Dashboard Overview Company Identity Banner
+    Surface(
+      color = CardSurface,
+      shape = RoundedCornerShape(16.dp),
+      border = BorderStroke(1.dp, CardBorder),
+      shadowElevation = 2.dp,
+      modifier = Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(16.dp))
+        .clickable { onNavigateToSection(CrmSection.SYSTEM_SETTINGS) }
+        .testTag("dashboard_overview_company_card")
+    ) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .background(
+            Brush.horizontalGradient(
+              colors = listOf(Color(0xFF0A3288), Color(0xFF0066E8), Color(0xFF0EA5E9))
+            )
+          )
+          .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          modifier = Modifier.weight(1f)
+        ) {
+          Box(
+            modifier = Modifier
+              .size(42.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .background(Color.White.copy(alpha = 0.2f)),
+            contentAlignment = Alignment.Center
+          ) {
+            Icon(
+              imageVector = Icons.Default.DirectionsCar,
+              contentDescription = null,
+              tint = Color.White,
+              modifier = Modifier.size(22.dp)
+            )
+          }
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "DASHBOARD OVERVIEW",
+              fontSize = 10.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = Color(0xFFBAE6FD),
+              letterSpacing = 0.8.sp
+            )
+            Text(
+              text = companyName.ifBlank { "Set Company Name in Settings" },
+              fontSize = 18.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = Color.White,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.testTag("dashboard_overview_company_name")
+            )
+          }
+        }
+        Surface(
+          color = Color.White.copy(alpha = 0.2f),
+          shape = RoundedCornerShape(50),
+          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f))
+        ) {
+          Text(
+            text = if (companyName.isBlank()) "Configure" else "Active",
+            color = Color.White,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+          )
+        }
+      }
+    }
+
     // Render KPI grid in rows of columnsPerRow (4 on wide screens, 2 on compact phones)
     kpiCards.chunked(columnsPerRow).forEach { rowSpecs ->
       Row(
