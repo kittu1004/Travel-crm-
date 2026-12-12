@@ -1,35 +1,39 @@
 package com.example.ui.components
 
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.BusinessCenter
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.CurrencyRupee
-import androidx.compose.material.icons.filled.DirectionsBus
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.ReceiptLong
-import androidx.compose.material.icons.filled.Route
-import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.TrendingUp
-import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -48,12 +52,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.Booking
@@ -63,65 +74,63 @@ import com.example.data.formatToDdMmYyyy
 import com.example.ui.formatInr
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
-private val ReportInk = Color(0xFF0F172A)
-private val ReportCharcoal = Color(0xFF1E293B)
-private val ReportSlate = Color(0xFF475569)
-private val ReportBorder = Color(0xFFDCE5EC)
-private val ReportTrackBg = Color(0xFFE5EDF2)
+// Infographic palette aligned with the Travel Revenue & Performance Report layout
+private val ReportNavy = Color(0xFF0D253F)
+private val ReportInk = Color(0xFF162C42)
+private val ReportMuted = Color(0xFF475569)
+private val ReportBorder = Color(0xFFD5E5DE)
+private val ReportDivider = Color(0xFFD7E4DF)
+private val ReportGridLine = Color(0xFFD4E2DC)
+private val ReportAxisLine = Color(0xFF1E3246)
+private val ReportBgTop = Color(0xFFFBFEFD)
+private val ReportBgBottom = Color(0xFFEAF7F1)
+private val ReportMintDecor = Color(0xFFCDEBD9)
 
-// Section 1: Daily (Mint / Teal)
-private val DailyAccent = Color(0xFF349890)
-private val DailyPillBg = Color(0xFFE3F4F1)
-private val DailyCardBg = Color(0xFFF2F8F8)
-private val DailyCardBorder = Color(0xFFDFECEB)
-private val DailyProfitBg = Color(0xFFEEF6F6)
-private val DailyBarLight = Color(0xFF76BDB7)
-private val DailyBarPeak = Color(0xFF389891)
+// Revenue trend emerald gradient
+private val TrendBarTop = Color(0xFF48CC89)
+private val TrendBarBottom = Color(0xFF15945B)
+private val TrendLegendGreen = Color(0xFF20A56B)
 
-// Section 2: Monthly (Steel / Ice Blue)
-private val MonthlyAccent = Color(0xFF4480B8)
-private val MonthlyPillBg = Color(0xFFE4EFFA)
-private val MonthlyCardBg = Color(0xFFF2F6FB)
-private val MonthlyCardBorder = Color(0xFFDFEAF5)
-private val MonthlyProfitBg = Color(0xFFEEF4FA)
-private val MonthlyBarBase = Color(0xFFA9C7E8)
-private val MonthlyBarPeak = Color(0xFF67BFA6)
-private val MonthlyBarLatest = Color(0xFF6D9FD4)
-private val MonthlyLineNavy = Color(0xFF285685)
+// Operating expenses 5-slice 3D pie palette
+private val SliceFuelRed = Color(0xFFEC4242)
+private val SliceFuelRedDark = Color(0xFFB52626)
+private val SliceDriverBlue = Color(0xFF1B5FB8)
+private val SliceDriverBlueDark = Color(0xFF113E7C)
+private val SliceMarketingSky = Color(0xFF52C0EB)
+private val SliceMarketingSkyDark = Color(0xFF2B8CB5)
+private val SlicePermitsGreen = Color(0xFF23AE68)
+private val SlicePermitsGreenDark = Color(0xFF147744)
+private val SliceOfficeAmber = Color(0xFFF6B229)
+private val SliceOfficeAmberDark = Color(0xFFC28311)
 
-// Section 3: Yearly (Mint / Emerald + Coral Expense Icon)
-private val YearlyAccent = Color(0xFF1D9A6C)
-private val YearlyPillBg = Color(0xFFE2F5EC)
-private val YearlyCardBg = Color(0xFFF1F8F5)
-private val YearlyCardBorder = Color(0xFFDDF0E7)
-private val YearlyProfitBg = Color(0xFFEEF7F3)
-private val YearlyExpenseCoral = Color(0xFFDF6B52)
+// Key Travel Indicator card accents
+private val DailyGreenBadge = Color(0xFF21A46A)
+private val MonthlyBlueBadge = Color(0xFF2462B8)
+private val YearlyAmberBadge = Color(0xFFE59A24)
 
-// Cool-blue / mint chart slices
-private val ChartNavy = Color(0xFF28527A)
-private val ChartSteel = Color(0xFF4981B2)
-private val ChartSky = Color(0xFF83B1D3)
-private val ChartMint = Color(0xFFA2CEBE)
-private val ChartCoolGray = Color(0xFFB3C3CE)
-private val ChartPaleBlue = Color(0xFFBBD2E4)
+// Booking Growth Rate graduated green bars
+private val GrowthDailyBar = Color(0xFFA8D7C3)
+private val GrowthMonthlyBar = Color(0xFF2AA074)
+private val GrowthYearlyBar = Color(0xFF087B4E)
 
-private data class ParsedDate(val day: Int, val month: Int, val year: Int, val dayOfWeekMon0: Int)
+private data class ParsedDate(val day: Int, val month: Int, val year: Int)
 
 private data class ExpenseSlice(
   val label: String,
   val amount: Long,
   val percent: Int,
-  val color: Color,
-)
-
-private data class SegmentMetric(
-  val label: String,
-  val amount: Long,
-  val percent: Int,
-  val color: Color,
+  val topColor: Color,
+  val sideColor: Color,
+  val icon: ImageVector,
 )
 
 private data class PeriodMetrics(
@@ -136,17 +145,10 @@ private data class PeriodMetrics(
 private data class RevenuePerformanceSnapshot(
   val fiscalYear: Int,
   val daily: PeriodMetrics,
-  val dailyLocalCount: Int,
-  val dailyOutstationCount: Int,
-  val weeklyDayRevenues: List<Pair<String, Long>>, // Mon..Sun
-  val dailyExpenseSlices: List<ExpenseSlice>,
   val monthly: PeriodMetrics,
-  val monthlyAvgPerDay: Int,
-  val monthlyTrendRevenues: List<Pair<String, Long>>, // Jan..Dec
-  val monthlyExpenseSlices: List<ExpenseSlice>,
   val yearly: PeriodMetrics,
-  val yearlySegments: List<SegmentMetric>,
-  val yoyTrendPoints: List<Pair<String, Long>>,
+  val expenseSlices: List<ExpenseSlice>,
+  val totalExpenses: Long,
 )
 
 private fun parseDdMmYyyy(raw: String): ParsedDate? {
@@ -157,21 +159,7 @@ private fun parseDdMmYyyy(raw: String): ParsedDate? {
   val m = parts[1].toIntOrNull() ?: return null
   val y = parts[2].toIntOrNull() ?: return null
   if (m !in 1..12 || d !in 1..31 || y < 2000) return null
-  val cal = Calendar.getInstance().apply {
-    set(Calendar.YEAR, y)
-    set(Calendar.MONTH, m - 1)
-    set(Calendar.DAY_OF_MONTH, d)
-  }
-  val dow = when (cal.get(Calendar.DAY_OF_WEEK)) {
-    Calendar.MONDAY -> 0
-    Calendar.TUESDAY -> 1
-    Calendar.WEDNESDAY -> 2
-    Calendar.THURSDAY -> 3
-    Calendar.FRIDAY -> 4
-    Calendar.SATURDAY -> 5
-    else -> 6
-  }
-  return ParsedDate(d, m, y, dow)
+  return ParsedDate(d, m, y)
 }
 
 internal fun formatCompactInr(amount: Long, shortSuffix: Boolean = false): String {
@@ -190,14 +178,38 @@ internal fun formatCompactInr(amount: Long, shortSuffix: Boolean = false): Strin
   }
 }
 
-private fun formatBarInr(amount: Long): String {
+private fun formatAxisInr(amount: Long): String {
   val absVal = abs(amount)
   return when {
-    absVal >= 10_000_000L -> "₹${String.format(Locale.US, "%.2f", absVal / 10_000_000.0)}Cr"
-    absVal >= 100_000L -> "₹${String.format(Locale.US, "%.1f", absVal / 100_000.0)}L"
-    absVal >= 1_000L -> "₹${String.format(Locale.US, "%.1f", absVal / 1_000.0)}K"
+    absVal == 0L -> "₹0"
+    absVal >= 10_000_000L -> "₹${String.format(Locale.US, "%.2f", absVal / 10_000_000.0)} Cr"
+    absVal >= 100_000L -> "₹${String.format(Locale.US, if (absVal >= 1_000_000L) "%.1f" else "%.2f", absVal / 100_000.0)} L"
+    absVal >= 1_000L -> "₹${String.format(Locale.US, "%.0f", absVal / 1_000.0)} K"
     else -> "₹$absVal"
   }
+}
+
+private fun formatIndianNumber(value: Int): String {
+  val sign = if (value < 0) "-" else ""
+  val digits = abs(value).toString()
+  if (digits.length <= 3) return "$sign$digits"
+  val lastThree = digits.takeLast(3)
+  val rest = digits.dropLast(3)
+  val grouped = buildString {
+    var i = rest.length
+    while (i > 0) {
+      val start = max(0, i - 2)
+      if (isNotEmpty()) insert(0, ',')
+      insert(0, rest.substring(start, i))
+      i = start
+    }
+  }
+  return "$sign$grouped,$lastThree"
+}
+
+private fun formatOneDecimal(value: Double): String {
+  val clean = if (value.isNaN() || value.isInfinite()) 0.0 else value
+  return String.format(Locale.US, "%.1f", clean)
 }
 
 private fun computeMargin(netProfit: Long, revenue: Long): Double {
@@ -205,57 +217,91 @@ private fun computeMargin(netProfit: Long, revenue: Long): Double {
   return (netProfit.toDouble() / revenue.toDouble()) * 100.0
 }
 
-private fun computeGrowth(current: Long, previous: Long): Double {
-  if (previous <= 0L) return if (current > 0L) 100.0 else 0.0
+private fun computeBookingGrowth(current: Int, previous: Int): Double {
+  if (previous <= 0) return if (current > 0) 100.0 else 0.0
   return ((current - previous).toDouble() / previous.toDouble()) * 100.0
 }
 
-private fun buildExpenseSlices(
+private fun buildFiveCategoryExpenseSlices(
   bookings: List<Booking>,
   payments: List<PaymentRecord>,
   maintenanceCost: Long,
-  includeMarketingLabel: Boolean,
-): List<ExpenseSlice> {
-  val tollsAndPermits = bookings.sumOf { it.tollCharges + it.parkingCharges }
-  val tripOp = bookings.sumOf { it.expenseAmount }
-  val salaries = payments
-    .filter { it.paymentCategory.contains("Salar", ignoreCase = true) || it.paymentCategory.contains("Driver", ignoreCase = true) }
-    .sumOf { it.amount }
-  val maintFromPayments = payments
-    .filter { it.paymentCategory.contains("Maint", ignoreCase = true) || it.paymentCategory.contains("EMI", ignoreCase = true) }
-    .sumOf { it.amount }
-  val otherPayments = payments
-    .filter {
-      !it.paymentCategory.contains("Salar", ignoreCase = true) &&
-        !it.paymentCategory.contains("Driver", ignoreCase = true) &&
-        !it.paymentCategory.contains("Maint", ignoreCase = true) &&
-        !it.paymentCategory.contains("EMI", ignoreCase = true)
+): Pair<List<ExpenseSlice>, Long> {
+  val tripOp = bookings.sumOf { it.expenseAmount.coerceAtLeast(0L) }
+  val bookingTollsAndParking = bookings.sumOf { (it.tollCharges + it.parkingCharges).coerceAtLeast(0L) }
+
+  var fuelAndMaintPayments = 0L
+  var driverPayments = 0L
+  var marketingPayments = 0L
+  var permitsPayments = 0L
+  var officeMiscPayments = 0L
+
+  payments.forEach { p ->
+    val amt = p.amount.coerceAtLeast(0L)
+    val cat = p.paymentCategory.lowercase(Locale.ROOT)
+    when {
+      cat.contains("fuel") || cat.contains("diesel") || cat.contains("petrol") ||
+        cat.contains("maint") || cat.contains("repair") || cat.contains("service") ||
+        cat.contains("tyre") || cat.contains("emi") || cat.contains("fleet") -> {
+        fuelAndMaintPayments += amt
+      }
+      cat.contains("driver") || cat.contains("salar") || cat.contains("staff") ||
+        cat.contains("wage") || cat.contains("batta") || cat.contains("allowance") -> {
+        driverPayments += amt
+      }
+      cat.contains("market") || cat.contains("commiss") || cat.contains("agent") ||
+        cat.contains("promo") || cat.contains("ad") || cat.contains("broker") ||
+        cat.contains("referral") -> {
+        marketingPayments += amt
+      }
+      cat.contains("permit") || cat.contains("insur") || cat.contains("toll") ||
+        cat.contains("tax") || cat.contains("rto") || cat.contains("fastag") ||
+        cat.contains("park") -> {
+        permitsPayments += amt
+      }
+      else -> officeMiscPayments += amt
     }
-    .sumOf { it.amount }
+  }
 
-  val fuelAmt = if (tripOp > 0L) (tripOp * 60L) / 100L else 0L
-  val driverAmt = salaries + if (tripOp > 0L) (tripOp * 40L) / 100L else 0L
-  val thirdAmt = if (includeMarketingLabel) maintenanceCost + maintFromPayments else tollsAndPermits
-  val fourthAmt = if (includeMarketingLabel) tollsAndPermits + otherPayments else otherPayments + maintenanceCost + maintFromPayments
+  val fuelAndFleetAmt = ((tripOp * 60L) / 100L) + maintenanceCost.coerceAtLeast(0L) + fuelAndMaintPayments
+  val driverStaffAmt = ((tripOp * 40L) / 100L) + driverPayments
+  val marketingAmt = marketingPayments
+  val permitsTollsAmt = bookingTollsAndParking + permitsPayments
+  val officeMiscAmt = officeMiscPayments
 
-  val total = (fuelAmt + driverAmt + thirdAmt + fourthAmt).coerceAtLeast(0L)
-  fun pct(v: Long): Int = if (total > 0L) ((v * 100.0) / total).roundToInt() else 0
+  val rawItems = listOf(
+    Triple("Fuel & Fleet Maintenance", fuelAndFleetAmt, Triple(SliceFuelRed, SliceFuelRedDark, Icons.Default.DirectionsCar)),
+    Triple("Driver Wages & Staff", driverStaffAmt, Triple(SliceDriverBlue, SliceDriverBlueDark, Icons.Default.Badge)),
+    Triple("Marketing & Commissions", marketingAmt, Triple(SliceMarketingSky, SliceMarketingSkyDark, Icons.Default.Campaign)),
+    Triple("Permits, Insurance & Tolls", permitsTollsAmt, Triple(SlicePermitsGreen, SlicePermitsGreenDark, Icons.Default.Description)),
+    Triple("Office & Misc", officeMiscAmt, Triple(SliceOfficeAmber, SliceOfficeAmberDark, Icons.Default.BusinessCenter)),
+  )
 
-  return if (includeMarketingLabel) {
-    listOf(
-      ExpenseSlice("Fuel", fuelAmt, pct(fuelAmt), ChartNavy),
-      ExpenseSlice("Driver Wages", driverAmt, pct(driverAmt), ChartSteel),
-      ExpenseSlice("Fleet & Maint", thirdAmt, pct(thirdAmt), ChartSky),
-      ExpenseSlice("Tolls/Permits", fourthAmt, pct(fourthAmt), ChartMint)
-    )
-  } else {
-    listOf(
-      ExpenseSlice("Fuel", fuelAmt, pct(fuelAmt), ChartNavy),
-      ExpenseSlice("Driver Wages", driverAmt, pct(driverAmt), ChartSteel),
-      ExpenseSlice("Tolls & Permits", thirdAmt, pct(thirdAmt), ChartSky),
-      ExpenseSlice("Misc", fourthAmt, pct(fourthAmt), ChartCoolGray)
+  val total = rawItems.sumOf { it.second }.coerceAtLeast(0L)
+  val rawPcts = rawItems.map { (_, amt, _) ->
+    if (total > 0L) ((amt * 100.0) / total).roundToInt() else 0
+  }.toMutableList()
+
+  // Ensure non-zero percentages sum cleanly to 100%
+  if (total > 0L) {
+    val diff = 100 - rawPcts.sum()
+    if (diff != 0) {
+      val maxIdx = rawItems.indices.maxByOrNull { rawItems[it].second } ?: 0
+      rawPcts[maxIdx] = (rawPcts[maxIdx] + diff).coerceAtLeast(0)
+    }
+  }
+
+  val slices = rawItems.mapIndexed { idx, (label, amt, style) ->
+    ExpenseSlice(
+      label = label,
+      amount = amt,
+      percent = rawPcts[idx],
+      topColor = style.first,
+      sideColor = style.second,
+      icon = style.third,
     )
   }
+  return slices to total
 }
 
 private fun computeRevenuePerformanceReport(
@@ -264,97 +310,19 @@ private fun computeRevenuePerformanceReport(
   payments: List<PaymentRecord>,
   todayDate: String,
 ): RevenuePerformanceSnapshot {
-  val validBookings = bookings.filter { it.tripStatus != "Cancelled" }
+  val validBookings = bookings.filter { !it.tripStatus.equals("Cancelled", ignoreCase = true) }
   val nowCal = Calendar.getInstance()
   val todayParsed = parseDdMmYyyy(todayDate) ?: ParsedDate(
     day = nowCal.get(Calendar.DAY_OF_MONTH),
     month = nowCal.get(Calendar.MONTH) + 1,
     year = nowCal.get(Calendar.YEAR),
-    dayOfWeekMon0 = 0
   )
 
   val bookingsWithDates = validBookings.map { it to parseDdMmYyyy(it.tripDate) }
   val paymentsWithDates = payments.map { it to parseDdMmYyyy(it.paymentDate) }
-  val totalMaint = vehicles.sumOf { it.maintenanceCost }
+  val totalMaint = vehicles.sumOf { it.maintenanceCost.coerceAtLeast(0L) }
 
-  // Daily (today)
-  val dailyBookings = bookingsWithDates
-    .filter { (_, d) -> d != null && d.day == todayParsed.day && d.month == todayParsed.month && d.year == todayParsed.year }
-    .map { it.first }
-  val dailyPayments = paymentsWithDates
-    .filter { (_, d) -> d != null && d.day == todayParsed.day && d.month == todayParsed.month && d.year == todayParsed.year }
-    .map { it.first }
-  val dailyRev = dailyBookings.sumOf { it.totalAmount }
-  val dailyExp = dailyBookings.sumOf { it.expenseAmount + it.tollCharges + it.parkingCharges } + dailyPayments.sumOf { it.amount }
-  val dailyNet = dailyRev - dailyExp
-
-  // Previous day for growth comparison
-  val prevDayCal = Calendar.getInstance().apply {
-    set(todayParsed.year, todayParsed.month - 1, todayParsed.day)
-    add(Calendar.DAY_OF_MONTH, -1)
-  }
-  val prevDayRev = bookingsWithDates.filter { (_, d) ->
-    d != null && d.day == prevDayCal.get(Calendar.DAY_OF_MONTH) &&
-      d.month == prevDayCal.get(Calendar.MONTH) + 1 &&
-      d.year == prevDayCal.get(Calendar.YEAR)
-  }.sumOf { it.first.totalAmount }
-
-  val dailyOutstation = dailyBookings.count {
-    it.tripPackage.contains("Outstation", ignoreCase = true) ||
-      it.tripPackage.contains("Round", ignoreCase = true) ||
-      it.distanceKm >= 80L
-  }
-  val dailyLocal = (dailyBookings.size - dailyOutstation).coerceAtLeast(0)
-
-  // Mon-Sun revenue trend
-  val dayLabels = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-  val daySums = LongArray(7)
-  bookingsWithDates.forEach { (b, d) ->
-    if (d != null && d.year == todayParsed.year && d.month == todayParsed.month) {
-      daySums[d.dayOfWeekMon0] += b.totalAmount
-    }
-  }
-  if (daySums.all { it == 0L }) {
-    bookingsWithDates.forEach { (b, d) ->
-      if (d != null) daySums[d.dayOfWeekMon0] += b.totalAmount
-    }
-  }
-  val weeklyTrend = dayLabels.mapIndexed { idx, label -> label to daySums[idx] }
-
-  // Monthly (current month)
-  val monthlyBookings = bookingsWithDates
-    .filter { (_, d) -> d != null && d.month == todayParsed.month && d.year == todayParsed.year }
-    .map { it.first }
-  val monthlyPayments = paymentsWithDates
-    .filter { (_, d) -> d != null && d.month == todayParsed.month && d.year == todayParsed.year }
-    .map { it.first }
-  val monthlyRev = monthlyBookings.sumOf { it.totalAmount }
-  val monthlyMaint = vehicles.filter {
-    val sd = parseDdMmYyyy(it.serviceDate)
-    sd != null && sd.month == todayParsed.month && sd.year == todayParsed.year
-  }.sumOf { it.maintenanceCost }
-  val monthlyExp = monthlyBookings.sumOf { it.expenseAmount + it.tollCharges + it.parkingCharges } +
-    monthlyPayments.sumOf { it.amount } + monthlyMaint
-  val monthlyNet = monthlyRev - monthlyExp
-
-  val prevMonthCal = Calendar.getInstance().apply {
-    set(todayParsed.year, todayParsed.month - 1, 1)
-    add(Calendar.MONTH, -1)
-  }
-  val prevMonthRev = bookingsWithDates.filter { (_, d) ->
-    d != null && d.month == prevMonthCal.get(Calendar.MONTH) + 1 && d.year == prevMonthCal.get(Calendar.YEAR)
-  }.sumOf { it.first.totalAmount }
-
-  val monthLabels = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-  val monthSums = LongArray(12)
-  bookingsWithDates.forEach { (b, d) ->
-    if (d != null && d.year == todayParsed.year) {
-      monthSums[d.month - 1] += b.totalAmount
-    }
-  }
-  val monthlyTrend = monthLabels.mapIndexed { idx, label -> label to monthSums[idx] }
-
-  // Yearly (current year, or all valid bookings if year dates are empty)
+  // Yearly total (current fiscal year, plus any bookings without a parseable date)
   val yearlyBookings = bookingsWithDates
     .filter { (_, d) -> d == null || d.year == todayParsed.year }
     .map { it.first }
@@ -365,85 +333,143 @@ private fun computeRevenuePerformanceReport(
   val yearlyExp = yearlyBookings.sumOf { it.expenseAmount + it.tollCharges + it.parkingCharges } +
     yearlyPayments.sumOf { it.amount } + totalMaint
   val yearlyNet = yearlyRev - yearlyExp
-  val prevYearRev = bookingsWithDates.filter { (_, d) -> d != null && d.year == todayParsed.year - 1 }
-    .sumOf { it.first.totalAmount }
 
-  // Yearly Travel Segment Revenue
-  var outstationRev = 0L
-  var airportRev = 0L
-  var localRev = 0L
-  var corporateRev = 0L
-  yearlyBookings.forEach { b ->
-    val pkg = b.tripPackage.lowercase(Locale.ROOT)
-    val route = "${b.pickupLocation} ${b.dropLocation}".lowercase(Locale.ROOT)
-    when {
-      pkg.contains("outstation") || pkg.contains("round") || b.distanceKm >= 80L -> outstationRev += b.totalAmount
-      route.contains("airport") || pkg.contains("drop") -> airportRev += b.totalAmount
-      b.companyName.isNotBlank() || b.vehicleCategory.contains("Tourist", ignoreCase = true) -> corporateRev += b.totalAmount
-      else -> localRev += b.totalAmount
+  val prevYearBookingsCount = bookingsWithDates.count { (_, d) -> d != null && d.year == todayParsed.year - 1 }
+  val yearlyGrowth = computeBookingGrowth(yearlyBookings.size, prevYearBookingsCount)
+
+  // Monthly metrics (current month, or average per active month if current month is empty)
+  val currentMonthBookings = bookingsWithDates
+    .filter { (_, d) -> d != null && d.month == todayParsed.month && d.year == todayParsed.year }
+    .map { it.first }
+  val currentMonthPayments = paymentsWithDates
+    .filter { (_, d) -> d != null && d.month == todayParsed.month && d.year == todayParsed.year }
+    .map { it.first }
+  val currentMonthMaint = vehicles.filter {
+    val sd = parseDdMmYyyy(it.serviceDate)
+    sd != null && sd.month == todayParsed.month && sd.year == todayParsed.year
+  }.sumOf { it.maintenanceCost.coerceAtLeast(0L) }
+
+  val distinctActiveMonths = bookingsWithDates
+    .mapNotNull { (_, d) -> if (d != null && d.year == todayParsed.year) d.month else null }
+    .toSet()
+    .size
+    .coerceAtLeast(1)
+
+  val monthlyCount: Int
+  val monthlyRev: Long
+  val monthlyExp: Long
+  if (currentMonthBookings.isNotEmpty() || currentMonthPayments.isNotEmpty()) {
+    monthlyCount = currentMonthBookings.size
+    monthlyRev = currentMonthBookings.sumOf { it.totalAmount }
+    monthlyExp = currentMonthBookings.sumOf { it.expenseAmount + it.tollCharges + it.parkingCharges } +
+      currentMonthPayments.sumOf { it.amount } + currentMonthMaint
+  } else {
+    monthlyCount = (yearlyBookings.size.toDouble() / distinctActiveMonths).roundToInt()
+    monthlyRev = yearlyRev / distinctActiveMonths
+    monthlyExp = yearlyExp / distinctActiveMonths
+  }
+  val monthlyNet = monthlyRev - monthlyExp
+
+  val prevMonthCal = Calendar.getInstance().apply {
+    set(todayParsed.year, todayParsed.month - 1, 1)
+    add(Calendar.MONTH, -1)
+  }
+  val prevMonthCount = bookingsWithDates.count { (_, d) ->
+    d != null && d.month == prevMonthCal.get(Calendar.MONTH) + 1 && d.year == prevMonthCal.get(Calendar.YEAR)
+  }
+  val monthlyGrowth = computeBookingGrowth(currentMonthBookings.size, prevMonthCount)
+
+  // Daily average metrics (today if available, otherwise daily average across active booking days)
+  val todayBookings = bookingsWithDates
+    .filter { (_, d) -> d != null && d.day == todayParsed.day && d.month == todayParsed.month && d.year == todayParsed.year }
+    .map { it.first }
+  val todayPayments = paymentsWithDates
+    .filter { (_, d) -> d != null && d.day == todayParsed.day && d.month == todayParsed.month && d.year == todayParsed.year }
+    .map { it.first }
+
+  val distinctActiveDaysInMonth = bookingsWithDates
+    .mapNotNull { (_, d) -> if (d != null && d.year == todayParsed.year && d.month == todayParsed.month) d.day else null }
+    .toSet()
+    .size
+  val distinctActiveDaysInYear = bookingsWithDates
+    .mapNotNull { (_, d) -> if (d != null && d.year == todayParsed.year) "${d.month}-${d.day}" else null }
+    .toSet()
+    .size
+
+  val dailyCount: Int
+  val dailyRev: Long
+  val dailyExp: Long
+  when {
+    todayBookings.isNotEmpty() || todayPayments.isNotEmpty() -> {
+      dailyCount = todayBookings.size
+      dailyRev = todayBookings.sumOf { it.totalAmount }
+      dailyExp = todayBookings.sumOf { it.expenseAmount + it.tollCharges + it.parkingCharges } +
+        todayPayments.sumOf { it.amount }
+    }
+    distinctActiveDaysInMonth > 0 -> {
+      dailyCount = (currentMonthBookings.size.toDouble() / distinctActiveDaysInMonth).roundToInt()
+      dailyRev = monthlyRev / distinctActiveDaysInMonth
+      dailyExp = monthlyExp / distinctActiveDaysInMonth
+    }
+    distinctActiveDaysInYear > 0 -> {
+      dailyCount = (yearlyBookings.size.toDouble() / distinctActiveDaysInYear).roundToInt()
+      dailyRev = yearlyRev / distinctActiveDaysInYear
+      dailyExp = yearlyExp / distinctActiveDaysInYear
+    }
+    else -> {
+      dailyCount = 0
+      dailyRev = 0L
+      dailyExp = 0L
     }
   }
-  val segTotal = (outstationRev + airportRev + localRev + corporateRev).coerceAtLeast(0L)
-  fun segPct(v: Long): Int = if (segTotal > 0L) ((v * 100.0) / segTotal).roundToInt() else 0
-  val yearlySegments = listOf(
-    SegmentMetric("Intercity\nOutstation", outstationRev, segPct(outstationRev), ChartNavy),
-    SegmentMetric("Airport\nTransfers", airportRev, segPct(airportRev), ChartSteel),
-    SegmentMetric("Local\nRentals", localRev, segPct(localRev), ChartSky),
-    SegmentMetric("Corporate/\nTours", corporateRev, segPct(corporateRev), ChartPaleBlue)
-  )
+  val dailyNet = dailyRev - dailyExp
 
-  // Quarterly / YoY growth trend points (Q1..Q4 + Current YTD)
-  val qSums = LongArray(4)
-  bookingsWithDates.forEach { (b, d) ->
-    if (d != null && d.year == todayParsed.year) {
-      qSums[(d.month - 1) / 3] += b.totalAmount
-    }
+  val prevDayCal = Calendar.getInstance().apply {
+    set(todayParsed.year, todayParsed.month - 1, todayParsed.day)
+    add(Calendar.DAY_OF_MONTH, -1)
   }
-  val yoyTrendPoints = listOf(
-    "Prev Yr" to prevYearRev,
-    "Q1" to qSums[0],
-    "Q2" to qSums[1],
-    "Q3" to qSums[2],
-    "Q4" to qSums[3]
-  )
+  val prevDayCount = bookingsWithDates.count { (_, d) ->
+    d != null &&
+      d.day == prevDayCal.get(Calendar.DAY_OF_MONTH) &&
+      d.month == prevDayCal.get(Calendar.MONTH) + 1 &&
+      d.year == prevDayCal.get(Calendar.YEAR)
+  }
+  val dailyGrowth = computeBookingGrowth(todayBookings.size, prevDayCount)
 
-  val daysElapsed = todayParsed.day.coerceAtLeast(1)
+  val (expenseSlices, totalExpenses) = buildFiveCategoryExpenseSlices(
+    bookings = yearlyBookings,
+    payments = yearlyPayments,
+    maintenanceCost = totalMaint,
+  )
 
   return RevenuePerformanceSnapshot(
     fiscalYear = todayParsed.year,
     daily = PeriodMetrics(
-      bookingsCount = dailyBookings.size,
+      bookingsCount = dailyCount,
       revenue = dailyRev,
       expenses = dailyExp,
       netProfit = dailyNet,
       marginPercent = computeMargin(dailyNet, dailyRev),
-      growthPercent = computeGrowth(dailyRev, prevDayRev)
+      growthPercent = dailyGrowth,
     ),
-    dailyLocalCount = dailyLocal,
-    dailyOutstationCount = dailyOutstation,
-    weeklyDayRevenues = weeklyTrend,
-    dailyExpenseSlices = buildExpenseSlices(dailyBookings, dailyPayments, 0L, includeMarketingLabel = false),
     monthly = PeriodMetrics(
-      bookingsCount = monthlyBookings.size,
+      bookingsCount = monthlyCount,
       revenue = monthlyRev,
       expenses = monthlyExp,
       netProfit = monthlyNet,
       marginPercent = computeMargin(monthlyNet, monthlyRev),
-      growthPercent = computeGrowth(monthlyRev, prevMonthRev)
+      growthPercent = monthlyGrowth,
     ),
-    monthlyAvgPerDay = (monthlyBookings.size.toDouble() / daysElapsed).roundToInt(),
-    monthlyTrendRevenues = monthlyTrend,
-    monthlyExpenseSlices = buildExpenseSlices(monthlyBookings, monthlyPayments, monthlyMaint, includeMarketingLabel = true),
     yearly = PeriodMetrics(
       bookingsCount = yearlyBookings.size,
       revenue = yearlyRev,
       expenses = yearlyExp,
       netProfit = yearlyNet,
       marginPercent = computeMargin(yearlyNet, yearlyRev),
-      growthPercent = computeGrowth(yearlyRev, prevYearRev)
+      growthPercent = yearlyGrowth,
     ),
-    yearlySegments = yearlySegments,
-    yoyTrendPoints = yoyTrendPoints
+    expenseSlices = expenseSlices,
+    totalExpenses = totalExpenses,
   )
 }
 
@@ -459,516 +485,654 @@ fun RevenuePerformanceReportSection(
     computeRevenuePerformanceReport(bookings, vehicles, payments, todayDate)
   }
 
-  BoxWithConstraints(
-    modifier = modifier
-      .fillMaxWidth()
-      .testTag("revenue_performance_report_section")
-  ) {
-    val isWide = maxWidth >= 620.dp
-
-    Column(
-      modifier = Modifier.fillMaxWidth(),
-      verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-      // Top Infographic Report Header (Crisp Light Theme matching reference image)
-      Surface(
-        color = Color.White,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, ReportBorder),
-        shadowElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth()
-      ) {
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = "DAILY, MONTHLY & YEARLY TRAVEL\nREVENUE & PERFORMANCE REPORT",
-              color = ReportInk,
-              fontSize = if (isWide) 18.sp else 15.sp,
-              lineHeight = if (isWide) 22.sp else 19.sp,
-              fontWeight = FontWeight.ExtraBold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-              text = "Travel Agency & Fleet Operations • Performance Analytics • FY ${report.fiscalYear}",
-              color = ReportSlate,
-              fontSize = 11.5.sp,
-              fontWeight = FontWeight.Medium
-            )
-          }
-          Spacer(modifier = Modifier.width(10.dp))
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(
-              modifier = Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(Color(0xFFEEF5FC))
-                .border(1.dp, Color(0xFFD6E6F5), RoundedCornerShape(11.dp)),
-              contentAlignment = Alignment.Center
-            ) {
-              Icon(
-                imageVector = Icons.Default.DirectionsBus,
-                contentDescription = "Fleet operations",
-                tint = ChartNavy,
-                modifier = Modifier.size(22.dp)
-              )
-            }
-            Box(
-              modifier = Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(Color(0xFFE7F7F0))
-                .border(1.dp, Color(0xFFBBE7D4), RoundedCornerShape(11.dp)),
-              contentAlignment = Alignment.Center
-            ) {
-              Icon(
-                imageVector = Icons.Default.TrendingUp,
-                contentDescription = "Revenue growth",
-                tint = YearlyAccent,
-                modifier = Modifier.size(22.dp)
-              )
-            }
-          }
-        }
-      }
-
-      // 1) DAILY BOOKINGS, REVENUE & EXPENSES (Mint-Teal Band)
-      ReportBandCard(
-        bannerTitle = "1) DAILY BOOKINGS, REVENUE & EXPENSES",
-        bannerIcon = Icons.Default.CalendarMonth,
-        pillBgColor = DailyPillBg,
-        accentColor = DailyAccent,
-        testTag = "daily_performance_band"
-      ) {
-        ResponsiveMetricTripleRow(
-          isWide = isWide,
-          first = {
-            ReportMetricMiniCard(
-              icon = Icons.Default.DirectionsBus,
-              iconTint = DailyAccent,
-              cardBg = DailyCardBg,
-              cardBorder = DailyCardBorder,
-              label = "Daily Bookings",
-              value = "${report.daily.bookingsCount} Trips",
-              subtitle = "Growth: ${formatSignedPercent(report.daily.growthPercent)} • Local: ${report.dailyLocalCount}, Outstation: ${report.dailyOutstationCount}",
-              modifier = it
-            )
-          },
-          second = {
-            ReportMetricMiniCard(
-              icon = Icons.Default.CurrencyRupee,
-              iconTint = DailyAccent,
-              cardBg = DailyCardBg,
-              cardBorder = DailyCardBorder,
-              label = "Daily Revenue",
-              value = formatCompactInr(report.daily.revenue),
-              subtitle = "Gross fare earnings",
-              modifier = it
-            )
-          },
-          third = {
-            ReportMetricMiniCard(
-              icon = Icons.Default.ReceiptLong,
-              iconTint = DailyAccent,
-              cardBg = DailyCardBg,
-              cardBorder = DailyCardBorder,
-              label = "Daily Expenses",
-              value = formatCompactInr(report.daily.expenses),
-              subtitle = "Fuel, driver allowance, tolls",
-              modifier = it
-            )
-          }
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        ResponsiveAnalyticsTripleRow(
-          isWide = isWide,
-          first = {
-            NetProfitHighlightCard(
-              title = "Daily Net Profit:",
-              amount = formatCompactInr(report.daily.netProfit),
-              marginText = "(${String.format(Locale.US, "%.1f", report.daily.marginPercent)}% Margin)",
-              cardBg = DailyProfitBg,
-              cardBorder = DailyCardBorder,
-              modifier = it
-            )
-          },
-          second = {
-            DailyRevenueTrendChartCard(
-              data = report.weeklyDayRevenues,
-              modifier = it
-            )
-          },
-          third = {
-            DailyExpenseBarsCard(
-              slices = report.dailyExpenseSlices,
-              modifier = it
-            )
-          }
-        )
-      }
-
-      // 2) MONTHLY BOOKINGS, REVENUE & EXPENSES (Ice-Blue Band)
-      ReportBandCard(
-        bannerTitle = "2) MONTHLY BOOKINGS, REVENUE & EXPENSES",
-        bannerIcon = Icons.Default.CalendarMonth,
-        pillBgColor = MonthlyPillBg,
-        accentColor = MonthlyAccent,
-        testTag = "monthly_performance_band"
-      ) {
-        ResponsiveMetricTripleRow(
-          isWide = isWide,
-          first = {
-            ReportMetricMiniCard(
-              icon = Icons.Default.Route,
-              iconTint = MonthlyAccent,
-              cardBg = MonthlyCardBg,
-              cardBorder = MonthlyCardBorder,
-              label = "Monthly Bookings",
-              value = "${report.monthly.bookingsCount} Trips",
-              subtitle = "${formatSignedPercent(report.monthly.growthPercent)} MoM • Avg ${report.monthlyAvgPerDay} / day",
-              modifier = it
-            )
-          },
-          second = {
-            ReportMetricMiniCard(
-              icon = Icons.Default.ShowChart,
-              iconTint = MonthlyAccent,
-              cardBg = MonthlyCardBg,
-              cardBorder = MonthlyCardBorder,
-              label = "Monthly Revenue",
-              value = formatCompactInr(report.monthly.revenue),
-              subtitle = "Avg. monthly gross",
-              modifier = it
-            )
-          },
-          third = {
-            ReportMetricMiniCard(
-              icon = Icons.Default.AccountBalanceWallet,
-              iconTint = MonthlyAccent,
-              cardBg = MonthlyCardBg,
-              cardBorder = MonthlyCardBorder,
-              label = "Monthly Expenses",
-              value = formatCompactInr(report.monthly.expenses),
-              subtitle = "Fleet maintenance, salaries, office",
-              modifier = it
-            )
-          }
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        ResponsiveAnalyticsTripleRow(
-          isWide = isWide,
-          first = {
-            NetProfitHighlightCard(
-              title = "Monthly Net Profit:",
-              amount = formatCompactInr(report.monthly.netProfit),
-              marginText = "(${String.format(Locale.US, "%.1f", report.monthly.marginPercent)}% Margin)",
-              cardBg = MonthlyProfitBg,
-              cardBorder = MonthlyCardBorder,
-              modifier = it
-            )
-          },
-          second = {
-            MonthlyRevenueTrendChartCard(
-              data = report.monthlyTrendRevenues,
-              modifier = it
-            )
-          },
-          third = {
-            MonthlyExpensePieCard(
-              slices = report.monthlyExpenseSlices,
-              modifier = it
-            )
-          }
-        )
-      }
-
-      // 3) YEARLY BOOKINGS, REVENUE & EXPENSES + SUMMARY TABLE (Mint-Emerald Band)
-      ReportBandCard(
-        bannerTitle = "3) YEARLY BOOKINGS, REVENUE & EXPENSES",
-        bannerIcon = Icons.Default.TrendingUp,
-        pillBgColor = YearlyPillBg,
-        accentColor = YearlyAccent,
-        testTag = "yearly_performance_band"
-      ) {
-        ResponsiveMetricTripleRow(
-          isWide = isWide,
-          first = {
-            ReportMetricMiniCard(
-              icon = Icons.Default.Verified,
-              iconTint = YearlyAccent,
-              cardBg = YearlyCardBg,
-              cardBorder = YearlyCardBorder,
-              label = "Yearly Bookings",
-              value = "${report.yearly.bookingsCount} Trips",
-              subtitle = "${formatSignedPercent(report.yearly.growthPercent)} YoY • Outstation & Local",
-              modifier = it
-            )
-          },
-          second = {
-            ReportMetricMiniCard(
-              icon = Icons.Default.EmojiEvents,
-              iconTint = YearlyAccent,
-              cardBg = YearlyCardBg,
-              cardBorder = YearlyCardBorder,
-              label = "Yearly Revenue",
-              value = formatCompactInr(report.yearly.revenue),
-              subtitle = "Total gross travel earnings",
-              modifier = it
-            )
-          },
-          third = {
-            ReportMetricMiniCard(
-              icon = Icons.Default.AccountBalanceWallet,
-              iconTint = YearlyExpenseCoral,
-              cardBg = YearlyCardBg,
-              cardBorder = YearlyCardBorder,
-              label = "Yearly Expenses",
-              value = formatCompactInr(report.yearly.expenses),
-              subtitle = "Total operating expenses",
-              modifier = it
-            )
-          }
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        ResponsiveAnalyticsTripleRow(
-          isWide = isWide,
-          first = {
-            NetProfitHighlightCard(
-              title = "Yearly Net Profit:",
-              amount = formatCompactInr(report.yearly.netProfit),
-              marginText = "(${String.format(Locale.US, "%.1f", report.yearly.marginPercent)}% Net Margin)",
-              cardBg = YearlyProfitBg,
-              cardBorder = YearlyCardBorder,
-              modifier = it
-            )
-          },
-          second = {
-            YearlySegmentRevenueChartCard(
-              segments = report.yearlySegments,
-              modifier = it
-            )
-          },
-          third = {
-            AnnualYoYGrowthLineCard(
-              growthPercent = report.yearly.growthPercent,
-              points = report.yoyTrendPoints,
-              modifier = it
-            )
-          }
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        PeriodSummaryComparisonTable(report = report)
-      }
-    }
-  }
-}
-
-private fun formatSignedPercent(value: Double): String {
-  val sign = if (value > 0.0) "+" else ""
-  return "$sign${String.format(Locale.US, "%.1f", value)}%"
-}
-
-@Composable
-private fun ReportBandCard(
-  bannerTitle: String,
-  bannerIcon: ImageVector,
-  pillBgColor: Color,
-  accentColor: Color,
-  testTag: String,
-  content: @Composable () -> Unit,
-) {
-  Card(
-    shape = RoundedCornerShape(16.dp),
-    colors = CardDefaults.cardColors(containerColor = Color.White),
-    border = BorderStroke(1.dp, ReportBorder),
-    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-    modifier = Modifier
-      .fillMaxWidth()
-      .testTag(testTag)
-  ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-      // Soft tinted header pill + horizontal accent bar matching the uploaded design
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .background(pillBgColor.copy(alpha = 0.45f)),
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Surface(
-          color = pillBgColor,
-          shape = RoundedCornerShape(bottomEnd = 14.dp)
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-          ) {
-            Icon(
-              imageVector = bannerIcon,
-              contentDescription = null,
-              tint = accentColor,
-              modifier = Modifier.size(17.dp)
-            )
-            Text(
-              text = bannerTitle,
-              color = ReportInk,
-              fontSize = 13.sp,
-              fontWeight = FontWeight.ExtraBold,
-              letterSpacing = 0.2.sp
-            )
-          }
-        }
-        Box(
-          modifier = Modifier
-            .weight(1f)
-            .padding(end = 12.dp)
-            .height(3.5.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .background(accentColor)
-        )
-      }
-
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(14.dp)
-      ) {
-        content()
-      }
-    }
-  }
-}
-
-@Composable
-private fun ResponsiveMetricTripleRow(
-  isWide: Boolean,
-  first: @Composable (Modifier) -> Unit,
-  second: @Composable (Modifier) -> Unit,
-  third: @Composable (Modifier) -> Unit,
-) {
-  if (isWide) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-      first(Modifier.weight(1f))
-      second(Modifier.weight(1f))
-      third(Modifier.weight(1f))
-    }
-  } else {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      first(Modifier.fillMaxWidth())
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-      ) {
-        second(Modifier.weight(1f))
-        third(Modifier.weight(1f))
-      }
-    }
-  }
-}
-
-@Composable
-private fun ResponsiveAnalyticsTripleRow(
-  isWide: Boolean,
-  first: @Composable (Modifier) -> Unit,
-  second: @Composable (Modifier) -> Unit,
-  third: @Composable (Modifier) -> Unit,
-) {
-  if (isWide) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-      first(Modifier.weight(1f))
-      second(Modifier.weight(1.15f))
-      third(Modifier.weight(1f))
-    }
-  } else {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      first(Modifier.fillMaxWidth())
-      second(Modifier.fillMaxWidth())
-      third(Modifier.fillMaxWidth())
-    }
-  }
-}
-
-@Composable
-private fun ReportMetricMiniCard(
-  icon: ImageVector,
-  iconTint: Color,
-  cardBg: Color,
-  cardBorder: Color,
-  label: String,
-  value: String,
-  subtitle: String,
-  modifier: Modifier = Modifier,
-) {
   Surface(
-    color = cardBg,
-    shape = RoundedCornerShape(12.dp),
-    border = BorderStroke(1.dp, cardBorder),
     modifier = modifier
+      .fillMaxWidth()
+      .testTag("revenue_performance_report_section"),
+    shape = RoundedCornerShape(22.dp),
+    shadowElevation = 2.dp,
+    border = BorderStroke(1.dp, ReportBorder),
+    color = ReportBgTop,
   ) {
-    Row(
+    Box(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(12.dp),
+        .background(
+          Brush.verticalGradient(
+            colors = listOf(ReportBgTop, Color(0xFFF6FCF9), ReportBgBottom),
+          ),
+        ),
+    ) {
+      // Soft decorative pastel curves & bottom-right 4-point sparkle matching the infographic
+      Canvas(modifier = Modifier.matchParentSize()) {
+        // Bottom-left soft mint arc
+        drawCircle(
+          color = ReportMintDecor.copy(alpha = 0.42f),
+          radius = size.minDimension * 0.24f,
+          center = Offset(size.width * 0.06f, size.height * 0.96f),
+        )
+        // Subtle sweeping band near bottom-left
+        val bandPath = Path().apply {
+          moveTo(0f, size.height * 0.78f)
+          quadraticTo(size.width * 0.14f, size.height * 0.85f, size.width * 0.24f, size.height)
+          lineTo(0f, size.height)
+          close()
+        }
+        drawPath(bandPath, color = ReportMintDecor.copy(alpha = 0.28f))
+
+        // Bottom-right pale 4-point star
+        val starCenter = Offset(size.width - 28.dp.toPx(), size.height - 26.dp.toPx())
+        val outerR = 14.dp.toPx()
+        val innerR = 3.5.dp.toPx()
+        val starPath = Path().apply {
+          for (i in 0 until 8) {
+            val r = if (i % 2 == 0) outerR else innerR
+            val angle = (i * 45.0) * PI / 180.0
+            val x = starCenter.x + (r * cos(angle)).toFloat()
+            val y = starCenter.y + (r * sin(angle)).toFloat()
+            if (i == 0) moveTo(x, y) else lineTo(x, y)
+          }
+          close()
+        }
+        drawPath(starPath, color = Color.White.copy(alpha = 0.85f))
+      }
+
+      BoxWithConstraints(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 18.dp),
+      ) {
+        val isWide = maxWidth >= 640.dp
+        val isThreeColCards = maxWidth >= 700.dp
+
+        Column(
+          modifier = Modifier.fillMaxWidth(),
+          verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+          // 1. Centered Main Title Header
+          Text(
+            text = "TRAVEL REVENUE & PERFORMANCE REPORT - ${report.fiscalYear}",
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("revenue_report_title"),
+            color = ReportNavy,
+            fontSize = if (isWide) 20.sp else 16.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.5.sp,
+            textAlign = TextAlign.Center,
+            lineHeight = if (isWide) 26.sp else 22.sp,
+          )
+
+          // 2. Top Row: Travel Revenue Trend (Left) + Operating Expenses Breakdown (Right)
+          if (isWide) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+              horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+              TravelRevenueTrendSection(
+                report = report,
+                modifier = Modifier.weight(1f),
+              )
+              Box(
+                modifier = Modifier
+                  .width(1.dp)
+                  .fillMaxHeight()
+                  .background(ReportDivider),
+              )
+              OperatingExpensesBreakdownSection(
+                slices = report.expenseSlices,
+                totalExpenses = report.totalExpenses,
+                modifier = Modifier.weight(1.08f),
+              )
+            }
+          } else {
+            Column(
+              modifier = Modifier.fillMaxWidth(),
+              verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+              TravelRevenueTrendSection(
+                report = report,
+                modifier = Modifier.fillMaxWidth(),
+              )
+              HorizontalDivider(color = ReportDivider, thickness = 1.dp)
+              OperatingExpensesBreakdownSection(
+                slices = report.expenseSlices,
+                totalExpenses = report.totalExpenses,
+                modifier = Modifier.fillMaxWidth(),
+              )
+            }
+          }
+
+          // 3. Middle Section: Key Travel Indicators (3 Elevated Cards)
+          KeyTravelIndicatorsSection(
+            report = report,
+            threeColumns = isThreeColCards,
+          )
+
+          // 4. Bottom Section: Booking Growth Rate (%) + Total Annual Bookings Summary Pill
+          BookingGrowthRateSection(
+            report = report,
+            isWide = isWide,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun TravelRevenueTrendSection(
+  report: RevenuePerformanceSnapshot,
+  modifier: Modifier = Modifier,
+) {
+  val bars = remember(report) {
+    listOf(
+      "Daily Avg" to report.daily.revenue.coerceAtLeast(0L),
+      "Monthly Avg" to report.monthly.revenue.coerceAtLeast(0L),
+      "Yearly Total" to report.yearly.revenue.coerceAtLeast(0L),
+    )
+  }
+  val maxVal = bars.maxOfOrNull { it.second } ?: 0L
+  val niceMax = remember(maxVal) { computeNiceAxisMax(maxVal) }
+  val yTicks = remember(niceMax) {
+    listOf(niceMax, (niceMax * 2L) / 3L, niceMax / 3L, 0L)
+  }
+
+  Column(
+    modifier = modifier.testTag("revenue_trend_chart"),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Text(
+      text = "Travel Revenue Trend\n(Daily / Monthly / Yearly)",
+      color = ReportNavy,
+      fontSize = 15.sp,
+      fontWeight = FontWeight.ExtraBold,
+      lineHeight = 20.sp,
+    )
+
+    // Centered green square legend
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.Center,
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
       Box(
         modifier = Modifier
-          .size(38.dp)
-          .clip(RoundedCornerShape(10.dp))
-          .background(iconTint.copy(alpha = 0.14f)),
-        contentAlignment = Alignment.Center
+          .size(11.dp)
+          .clip(RoundedCornerShape(2.dp))
+          .background(TrendLegendGreen),
+      )
+      Spacer(modifier = Modifier.width(6.dp))
+      Text(
+        text = "Travel Revenue",
+        color = ReportInk,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+      )
+    }
+
+    // Bar Chart area
+    val chartHeight = 178.dp
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(top = 4.dp),
+      verticalAlignment = Alignment.Bottom,
+    ) {
+      // Y-Axis Labels
+      Column(
+        modifier = Modifier
+          .width(58.dp)
+          .height(chartHeight),
+        verticalArrangement = Arrangement.SpaceBetween,
+        horizontalAlignment = Alignment.End,
       ) {
-        Icon(
-          imageVector = icon,
-          contentDescription = null,
-          tint = iconTint,
-          modifier = Modifier.size(21.dp)
-        )
+        yTicks.forEach { tick ->
+          Text(
+            text = formatAxisInr(tick),
+            color = ReportInk,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(end = 6.dp),
+          )
+        }
       }
-      Column(modifier = Modifier.weight(1f)) {
+
+      // Plot Canvas + Value Labels
+      Box(
+        modifier = Modifier
+          .weight(1f)
+          .height(chartHeight),
+      ) {
+        val density = LocalDensity.current
+        Canvas(modifier = Modifier.fillMaxSize()) {
+          val topPad = 20.dp.toPx()
+          val bottomY = size.height - 2.dp.toPx()
+          val plotHeight = (bottomY - topPad).coerceAtLeast(1f)
+
+          // Horizontal gridlines (3 upper lines)
+          for (i in 0..2) {
+            val y = topPad + (plotHeight * i / 3f)
+            drawLine(
+              color = ReportGridLine,
+              start = Offset(0f, y),
+              end = Offset(size.width, y),
+              strokeWidth = 1.dp.toPx(),
+            )
+          }
+
+          // Vertical left axis line & bottom X-axis line
+          drawLine(
+            color = ReportAxisLine,
+            start = Offset(0f, 4.dp.toPx()),
+            end = Offset(0f, bottomY),
+            strokeWidth = 1.4.dp.toPx(),
+          )
+          drawLine(
+            color = ReportAxisLine,
+            start = Offset(0f, bottomY),
+            end = Offset(size.width, bottomY),
+            strokeWidth = 1.4.dp.toPx(),
+          )
+
+          // Draw 3 gradient bars
+          val slotWidth = size.width / 3f
+          val barWidth = (slotWidth * 0.54f).coerceAtMost(64.dp.toPx())
+
+          val labelPaint = Paint().apply {
+            isAntiAlias = true
+            color = android.graphics.Color.rgb(13, 37, 63)
+            textAlign = Paint.Align.CENTER
+            textSize = with(density) { 10.5.sp.toPx() }
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+          }
+
+          val nonZeroMin = bars.map { it.second }.filter { it > 0L }.minOrNull() ?: 0L
+          val useCompressedScale = maxVal > 0L && nonZeroMin > 0L && (maxVal.toDouble() / nonZeroMin.toDouble()) > 8.0
+
+          bars.forEachIndexed { idx, (_, value) ->
+            val fraction = when {
+              value <= 0L || niceMax <= 0L -> 0f
+              useCompressedScale -> {
+                // Smooth monotonic curve so Daily / Monthly / Yearly stay clearly legible like the report
+                val ratio = (value.toDouble() / niceMax.toDouble()).coerceIn(0.0, 1.0)
+                (ratio.pow(0.42)).toFloat().coerceIn(0.07f, 0.96f)
+              }
+              else -> (value.toFloat() / niceMax.toFloat()).coerceIn(0.06f, 0.96f)
+            }
+
+            val barH = if (value > 0L) (plotHeight * fraction).coerceAtLeast(6.dp.toPx()) else 0f
+            val centerX = slotWidth * idx + slotWidth / 2f
+            val left = centerX - barWidth / 2f
+            val top = bottomY - barH
+
+            if (barH > 0f) {
+              drawRoundRect(
+                brush = Brush.verticalGradient(
+                  colors = listOf(TrendBarTop, TrendBarBottom),
+                  startY = top,
+                  endY = bottomY,
+                ),
+                topLeft = Offset(left, top),
+                size = Size(barWidth, barH),
+                cornerRadius = CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx()),
+              )
+            }
+
+            val valueText = formatCompactInr(value, shortSuffix = true)
+            drawIntoCanvas { canvas ->
+              canvas.nativeCanvas.drawText(
+                valueText,
+                centerX,
+                (top - 6.dp.toPx()).coerceAtLeast(12.dp.toPx()),
+                labelPaint,
+              )
+            }
+          }
+        }
+      }
+    }
+
+    // X-axis bar names
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(start = 58.dp),
+    ) {
+      bars.forEach { (label, _) ->
         Text(
           text = label,
-          color = Color(0xFF334155),
-          fontSize = 11.5.sp,
-          fontWeight = FontWeight.SemiBold,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis
-        )
-        Text(
-          text = value,
+          modifier = Modifier.weight(1f),
           color = ReportInk,
-          fontSize = 18.sp,
-          fontWeight = FontWeight.ExtraBold,
+          fontSize = 11.sp,
+          fontWeight = FontWeight.Medium,
+          textAlign = TextAlign.Center,
           maxLines = 1,
-          overflow = TextOverflow.Ellipsis
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+
+    Text(
+      text = "Performance Period (${report.fiscalYear})",
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(start = 42.dp),
+      color = ReportMuted,
+      fontSize = 11.5.sp,
+      fontWeight = FontWeight.Medium,
+      textAlign = TextAlign.Center,
+    )
+  }
+}
+
+private fun computeNiceAxisMax(maxVal: Long): Long {
+  if (maxVal <= 0L) return 300_000L
+  val magnitude = 10.0.pow(kotlin.math.floor(kotlin.math.log10(maxVal.toDouble()))).toLong().coerceAtLeast(1L)
+  val scaled = ceil(maxVal.toDouble() / magnitude.toDouble()).toLong()
+  val niceScaled = when {
+    scaled <= 3L -> 3L
+    scaled <= 6L -> 6L
+    scaled <= 9L -> 9L
+    else -> 12L
+  }
+  return niceScaled * magnitude
+}
+
+@Composable
+private fun OperatingExpensesBreakdownSection(
+  slices: List<ExpenseSlice>,
+  totalExpenses: Long,
+  modifier: Modifier = Modifier,
+) {
+  Column(
+    modifier = modifier.testTag("operating_expenses_pie_chart"),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    // Header + Travel Fleet Growth Mini-Illustration
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.Top,
+    ) {
+      Text(
+        text = "Travel Operating\nExpenses Breakdown",
+        color = ReportNavy,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.ExtraBold,
+        lineHeight = 20.sp,
+        modifier = Modifier.weight(1f),
+      )
+      Spacer(modifier = Modifier.width(8.dp))
+      FleetGrowthMiniIllustration(
+        modifier = Modifier.size(width = 104.dp, height = 56.dp),
+      )
+    }
+
+    // 3D-Styled 5-Slice Pie Chart
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(vertical = 2.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      ThreeDimensionalExpensePie(
+        slices = slices,
+        totalExpenses = totalExpenses,
+        modifier = Modifier.size(width = 178.dp, height = 166.dp),
+      )
+    }
+
+    // Clean Icon-Tagged Legend Grid (all 5 categories with exact % and amount, zero overlaps)
+    Column(
+      modifier = Modifier.fillMaxWidth(),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      slices.chunked(2).forEach { pair ->
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          pair.forEach { slice ->
+            ExpenseLegendChip(
+              slice = slice,
+              modifier = Modifier.weight(1f),
+            )
+          }
+          if (pair.size == 1) {
+            Spacer(modifier = Modifier.weight(1f))
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ThreeDimensionalExpensePie(
+  slices: List<ExpenseSlice>,
+  totalExpenses: Long,
+  modifier: Modifier = Modifier,
+) {
+  val density = LocalDensity.current
+  Canvas(modifier = modifier) {
+    val diameter = minOf(size.width, size.height - 16.dp.toPx())
+    val left = (size.width - diameter) / 2f
+    val top = 4.dp.toPx()
+    val depthPx = 10.dp.toPx()
+    val pieSize = Size(diameter, diameter * 0.92f)
+
+    if (totalExpenses <= 0L) {
+      // 3D empty-state base
+      drawOval(
+        color = Color(0xFFCBDCE5),
+        topLeft = Offset(left, top + depthPx),
+        size = pieSize,
+      )
+      drawOval(
+        color = Color(0xFFE7F2EE),
+        topLeft = Offset(left, top),
+        size = pieSize,
+      )
+      drawOval(
+        color = ReportBorder,
+        topLeft = Offset(left, top),
+        size = pieSize,
+        style = Stroke(width = 1.5.dp.toPx()),
+      )
+      val emptyPaint = Paint().apply {
+        isAntiAlias = true
+        color = android.graphics.Color.rgb(71, 85, 105)
+        textAlign = Paint.Align.CENTER
+        textSize = with(density) { 11.sp.toPx() }
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+      }
+      drawIntoCanvas { canvas ->
+        canvas.nativeCanvas.drawText(
+          "No Expenses",
+          left + pieSize.width / 2f,
+          top + pieSize.height / 2f - 2.dp.toPx(),
+          emptyPaint,
+        )
+        canvas.nativeCanvas.drawText(
+          "Recorded Yet",
+          left + pieSize.width / 2f,
+          top + pieSize.height / 2f + 13.dp.toPx(),
+          emptyPaint,
+        )
+      }
+      return@Canvas
+    }
+
+    val activeSlices = slices.filter { it.amount > 0L }
+    val sweeps = activeSlices.map { (it.amount.toFloat() / totalExpenses.toFloat()) * 360f }
+
+    // 1. Soft drop shadow beneath 3D pie
+    drawOval(
+      color = Color(0x220D253F),
+      topLeft = Offset(left + 2.dp.toPx(), top + depthPx + 4.dp.toPx()),
+      size = pieSize,
+    )
+
+    // 2. Extruded 3D cylindrical rim (layered vertical steps for smooth side wall)
+    val steps = 8
+    for (step in steps downTo 1) {
+      val yOffset = top + (depthPx * step / steps)
+      var startAngle = -90f
+      activeSlices.forEachIndexed { idx, slice ->
+        val sweep = sweeps[idx]
+        drawArc(
+          color = slice.sideColor,
+          startAngle = startAngle,
+          sweepAngle = sweep,
+          useCenter = true,
+          topLeft = Offset(left, yOffset),
+          size = pieSize,
+        )
+        startAngle += sweep
+      }
+    }
+
+    // 3. Top face slices
+    var startAngle = -90f
+    val center = Offset(left + pieSize.width / 2f, top + pieSize.height / 2f)
+    val rx = pieSize.width / 2f
+    val ry = pieSize.height / 2f
+
+    activeSlices.forEachIndexed { idx, slice ->
+      val sweep = sweeps[idx]
+      drawArc(
+        color = slice.topColor,
+        startAngle = startAngle,
+        sweepAngle = sweep,
+        useCenter = true,
+        topLeft = Offset(left, top),
+        size = pieSize,
+      )
+      startAngle += sweep
+    }
+
+    // 4. Subtle glossy highlight across upper hemisphere
+    drawOval(
+      brush = Brush.verticalGradient(
+        colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
+        startY = top,
+        endY = top + pieSize.height * 0.55f,
+      ),
+      topLeft = Offset(left, top),
+      size = pieSize,
+    )
+
+    // 5. Crisp dark slice outlines & outer border matching infographic look
+    drawOval(
+      color = Color(0xFF17314A),
+      topLeft = Offset(left, top),
+      size = pieSize,
+      style = Stroke(width = 1.2.dp.toPx()),
+    )
+    if (activeSlices.size > 1) {
+      var borderAngle = -90f
+      sweeps.forEach { sweep ->
+        val rad = borderAngle * PI / 180.0
+        drawLine(
+          color = Color(0xFF17314A),
+          start = center,
+          end = Offset(
+            center.x + (rx * cos(rad)).toFloat(),
+            center.y + (ry * sin(rad)).toFloat(),
+          ),
+          strokeWidth = 1.1.dp.toPx(),
+        )
+        borderAngle += sweep
+      }
+    }
+
+    // 6. Bold white percentage labels inside slices
+    val pctPaint = Paint().apply {
+      isAntiAlias = true
+      color = android.graphics.Color.WHITE
+      textAlign = Paint.Align.CENTER
+      textSize = with(density) { 12.sp.toPx() }
+      typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+      setShadowLayer(2f, 0f, 1f, android.graphics.Color.argb(120, 0, 0, 0))
+    }
+
+    var labelAngle = -90f
+    activeSlices.forEachIndexed { idx, slice ->
+      val sweep = sweeps[idx]
+      if (sweep >= 24f && slice.percent > 0) {
+        val midRad = (labelAngle + sweep / 2f) * PI / 180.0
+        val distFactor = if (sweep >= 95f) 0.54f else 0.62f
+        val tx = center.x + (rx * distFactor * cos(midRad)).toFloat()
+        val ty = center.y + (ry * distFactor * sin(midRad)).toFloat() + 4.dp.toPx()
+        drawIntoCanvas { canvas ->
+          canvas.nativeCanvas.drawText("${slice.percent}%", tx, ty, pctPaint)
+        }
+      }
+      labelAngle += sweep
+    }
+  }
+}
+
+@Composable
+private fun ExpenseLegendChip(
+  slice: ExpenseSlice,
+  modifier: Modifier = Modifier,
+) {
+  Row(
+    modifier = modifier
+      .clip(RoundedCornerShape(10.dp))
+      .background(Color.White.copy(alpha = 0.85f))
+      .border(1.dp, ReportBorder.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+      .padding(horizontal = 8.dp, vertical = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    Box(
+      modifier = Modifier
+        .size(22.dp)
+        .clip(CircleShape)
+        .background(slice.topColor.copy(alpha = 0.16f)),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        imageVector = slice.icon,
+        contentDescription = slice.label,
+        tint = slice.topColor,
+        modifier = Modifier.size(13.dp),
+      )
+    }
+    Column(modifier = Modifier.weight(1f)) {
+      Text(
+        text = slice.label,
+        color = ReportNavy,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        lineHeight = 12.sp,
+      )
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "${slice.percent}%",
+          color = slice.topColor,
+          fontSize = 10.5.sp,
+          fontWeight = FontWeight.ExtraBold,
         )
         Text(
-          text = subtitle,
-          color = ReportSlate,
-          fontSize = 10.5.sp,
-          maxLines = 2,
-          lineHeight = 13.sp,
-          overflow = TextOverflow.Ellipsis
+          text = "• ${formatCompactInr(slice.amount, shortSuffix = true)}",
+          color = ReportMuted,
+          fontSize = 9.5.sp,
+          fontWeight = FontWeight.Medium,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
       }
     }
@@ -976,612 +1140,610 @@ private fun ReportMetricMiniCard(
 }
 
 @Composable
-private fun NetProfitHighlightCard(
+private fun FleetGrowthMiniIllustration(modifier: Modifier = Modifier) {
+  val density = LocalDensity.current
+  Canvas(modifier = modifier) {
+    val w = size.width
+    val h = size.height
+
+    // Rising translucent mint bars in background
+    val barColors = listOf(Color(0xFFA7DEC5), Color(0xFF66C69B), Color(0xFF2FA877))
+    val barHeights = listOf(h * 0.34f, h * 0.52f, h * 0.72f)
+    val barW = w * 0.11f
+    val startX = w * 0.42f
+    barHeights.forEachIndexed { i, bh ->
+      drawRoundRect(
+        color = barColors[i].copy(alpha = 0.72f),
+        topLeft = Offset(startX + i * (barW + 4.dp.toPx()), h * 0.85f - bh),
+        size = Size(barW, bh),
+        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+      )
+    }
+
+    // Upward green trend arrow
+    val arrowPath = Path().apply {
+      moveTo(w * 0.24f, h * 0.72f)
+      lineTo(w * 0.54f, h * 0.44f)
+      lineTo(w * 0.68f, h * 0.52f)
+      lineTo(w * 0.90f, h * 0.14f)
+    }
+    drawPath(
+      path = arrowPath,
+      color = Color(0xFF1A9D65),
+      style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+    )
+    // Arrow head
+    val tip = Offset(w * 0.92f, h * 0.12f)
+    val headPath = Path().apply {
+      moveTo(tip.x, tip.y)
+      lineTo(tip.x - 8.dp.toPx(), tip.y + 1.5.dp.toPx())
+      lineTo(tip.x - 2.dp.toPx(), tip.y + 8.dp.toPx())
+      close()
+    }
+    drawPath(headPath, color = Color(0xFF1A9D65))
+
+    // Golden Rupee coin badge
+    val coinCenter = Offset(w * 0.60f, h * 0.22f)
+    val coinR = 8.5.dp.toPx()
+    drawCircle(color = Color(0xFFF3B229), radius = coinR, center = coinCenter)
+    drawCircle(
+      color = Color(0xFFD18D0F),
+      radius = coinR,
+      center = coinCenter,
+      style = Stroke(width = 1.dp.toPx()),
+    )
+    val rupeePaint = Paint().apply {
+      isAntiAlias = true
+      color = android.graphics.Color.WHITE
+      textAlign = Paint.Align.CENTER
+      textSize = with(density) { 9.5.sp.toPx() }
+      typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    drawIntoCanvas { canvas ->
+      canvas.nativeCanvas.drawText("₹", coinCenter.x, coinCenter.y + 3.5.dp.toPx(), rupeePaint)
+    }
+
+    // Yellow cab silhouette (left-front)
+    val cabBaseY = h * 0.88f
+    drawRoundRect(
+      color = Color(0xFFF6C637),
+      topLeft = Offset(w * 0.04f, cabBaseY - 12.dp.toPx()),
+      size = Size(w * 0.36f, 10.dp.toPx()),
+      cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+    )
+    drawRoundRect(
+      color = Color(0xFFE0B028),
+      topLeft = Offset(w * 0.11f, cabBaseY - 18.dp.toPx()),
+      size = Size(w * 0.20f, 8.dp.toPx()),
+      cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+    )
+    drawCircle(color = ReportNavy, radius = 3.2.dp.toPx(), center = Offset(w * 0.13f, cabBaseY - 2.dp.toPx()))
+    drawCircle(color = ReportNavy, radius = 3.2.dp.toPx(), center = Offset(w * 0.31f, cabBaseY - 2.dp.toPx()))
+
+    // Silver-blue tourist bus silhouette (right-front)
+    drawRoundRect(
+      color = Color(0xFFCFDDE8),
+      topLeft = Offset(w * 0.46f, cabBaseY - 18.dp.toPx()),
+      size = Size(w * 0.48f, 16.dp.toPx()),
+      cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+    )
+    drawRoundRect(
+      color = Color(0xFF476985),
+      topLeft = Offset(w * 0.50f, cabBaseY - 15.dp.toPx()),
+      size = Size(w * 0.40f, 6.dp.toPx()),
+      cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()),
+    )
+    drawCircle(color = ReportNavy, radius = 3.2.dp.toPx(), center = Offset(w * 0.57f, cabBaseY - 2.dp.toPx()))
+    drawCircle(color = ReportNavy, radius = 3.2.dp.toPx(), center = Offset(w * 0.84f, cabBaseY - 2.dp.toPx()))
+  }
+}
+
+@Composable
+private fun KeyTravelIndicatorsSection(
+  report: RevenuePerformanceSnapshot,
+  threeColumns: Boolean,
+) {
+  Column(
+    modifier = Modifier.fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Text(
+      text = "Key Travel Indicators",
+      color = ReportNavy,
+      fontSize = 15.5.sp,
+      fontWeight = FontWeight.ExtraBold,
+    )
+
+    if (threeColumns) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        TravelIndicatorCard(
+          title = "DAILY AVG\nBOOKINGS & REVENUE",
+          revenueLabel = "Daily Revenue",
+          metrics = report.daily,
+          badgeColor = DailyGreenBadge,
+          badgeIcon = Icons.Default.ArrowUpward,
+          trailingIcon = Icons.Default.DirectionsCar,
+          testTag = "indicator_card_daily",
+          modifier = Modifier.weight(1f),
+        )
+        TravelIndicatorCard(
+          title = "MONTHLY AVG\nBOOKINGS & REVENUE",
+          revenueLabel = "Monthly Revenue",
+          metrics = report.monthly,
+          badgeColor = MonthlyBlueBadge,
+          badgeIcon = Icons.Default.BarChart,
+          trailingIcon = Icons.Default.ConfirmationNumber,
+          testTag = "indicator_card_monthly",
+          modifier = Modifier.weight(1f),
+        )
+        TravelIndicatorCard(
+          title = "YEARLY TOTAL\nBOOKINGS & REVENUE",
+          revenueLabel = "Yearly Revenue",
+          metrics = report.yearly,
+          badgeColor = YearlyAmberBadge,
+          badgeIcon = Icons.Default.CalendarMonth,
+          trailingIcon = Icons.Default.WorkspacePremium,
+          testTag = "indicator_card_yearly",
+          modifier = Modifier.weight(1f),
+        )
+      }
+    } else {
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        TravelIndicatorCard(
+          title = "DAILY AVG\nBOOKINGS & REVENUE",
+          revenueLabel = "Daily Revenue",
+          metrics = report.daily,
+          badgeColor = DailyGreenBadge,
+          badgeIcon = Icons.Default.ArrowUpward,
+          trailingIcon = Icons.Default.DirectionsCar,
+          testTag = "indicator_card_daily",
+          modifier = Modifier.fillMaxWidth(),
+        )
+        TravelIndicatorCard(
+          title = "MONTHLY AVG\nBOOKINGS & REVENUE",
+          revenueLabel = "Monthly Revenue",
+          metrics = report.monthly,
+          badgeColor = MonthlyBlueBadge,
+          badgeIcon = Icons.Default.BarChart,
+          trailingIcon = Icons.Default.ConfirmationNumber,
+          testTag = "indicator_card_monthly",
+          modifier = Modifier.fillMaxWidth(),
+        )
+        TravelIndicatorCard(
+          title = "YEARLY TOTAL\nBOOKINGS & REVENUE",
+          revenueLabel = "Yearly Revenue",
+          metrics = report.yearly,
+          badgeColor = YearlyAmberBadge,
+          badgeIcon = Icons.Default.CalendarMonth,
+          trailingIcon = Icons.Default.WorkspacePremium,
+          testTag = "indicator_card_yearly",
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun TravelIndicatorCard(
   title: String,
-  amount: String,
-  marginText: String,
-  cardBg: Color,
-  cardBorder: Color,
+  revenueLabel: String,
+  metrics: PeriodMetrics,
+  badgeColor: Color,
+  badgeIcon: ImageVector,
+  trailingIcon: ImageVector,
+  testTag: String,
   modifier: Modifier = Modifier,
 ) {
-  Surface(
-    color = cardBg,
-    shape = RoundedCornerShape(12.dp),
-    border = BorderStroke(1.dp, cardBorder),
-    modifier = modifier
+  Card(
+    modifier = modifier.testTag(testTag),
+    shape = RoundedCornerShape(16.dp),
+    colors = CardDefaults.cardColors(containerColor = Color.White),
+    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    border = BorderStroke(1.dp, Color(0xFFE1ECE7)),
   ) {
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 14.dp, vertical = 16.dp),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.Center
+        .padding(horizontal = 14.dp, vertical = 12.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Text(
-        text = title,
-        color = ReportCharcoal,
-        fontSize = 12.5.sp,
-        fontWeight = FontWeight.Bold,
-        textAlign = TextAlign.Center
-      )
-      Spacer(modifier = Modifier.height(6.dp))
-      Text(
-        text = amount,
-        color = ReportInk,
-        fontSize = 24.sp,
-        fontWeight = FontWeight.ExtraBold,
-        textAlign = TextAlign.Center,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-      )
-      Spacer(modifier = Modifier.height(4.dp))
-      Text(
-        text = marginText,
-        color = ReportSlate,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
-        textAlign = TextAlign.Center
-      )
-    }
-  }
-}
-
-@Composable
-private fun DailyRevenueTrendChartCard(
-  data: List<Pair<String, Long>>,
-  modifier: Modifier = Modifier,
-) {
-  val maxVal = (data.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L)
-  Surface(
-    color = Color.White,
-    shape = RoundedCornerShape(12.dp),
-    border = BorderStroke(1.dp, ReportBorder),
-    modifier = modifier
-  ) {
-    Column(modifier = Modifier.padding(12.dp)) {
-      Text(
-        text = "Daily Revenue Trend (Mon - Sun)",
-        color = ReportInk,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.ExtraBold
-      )
-      Spacer(modifier = Modifier.height(10.dp))
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(92.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.Bottom
-      ) {
-        data.forEachIndexed { idx, (day, amount) ->
-          val frac = if (amount > 0L) (amount.toFloat() / maxVal.toFloat()).coerceIn(0.16f, 1f) else 0.08f
-          val barColor = if (idx == 4 || idx == 5) DailyBarPeak else DailyBarLight
-          Column(
-            modifier = Modifier.weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Bottom
-          ) {
-            Text(
-              text = if (amount > 0L) formatBarInr(amount) else "0",
-              color = ReportCharcoal,
-              fontSize = 8.5.sp,
-              fontWeight = FontWeight.Bold,
-              maxLines = 1
-            )
-            Spacer(modifier = Modifier.height(3.dp))
-            Box(
-              modifier = Modifier
-                .fillMaxWidth(0.76f)
-                .height((56f * frac).dp)
-                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                .background(if (amount > 0L) barColor else ReportTrackBg)
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-              text = day,
-              color = ReportSlate,
-              fontSize = 9.5.sp,
-              fontWeight = FontWeight.Medium
-            )
-          }
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun DailyExpenseBarsCard(
-  slices: List<ExpenseSlice>,
-  modifier: Modifier = Modifier,
-) {
-  Surface(
-    color = Color.White,
-    shape = RoundedCornerShape(12.dp),
-    border = BorderStroke(1.dp, ReportBorder),
-    modifier = modifier
-  ) {
-    Column(
-      modifier = Modifier.padding(12.dp),
-      verticalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-      Text(
-        text = "Daily Expenses:",
-        color = ReportInk,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.ExtraBold
-      )
-      slices.forEach { slice ->
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-          Text(
-            text = slice.label,
-            color = Color(0xFF334155),
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.width(76.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-          )
-          Box(
-            modifier = Modifier
-              .weight(1f)
-              .height(10.dp)
-              .clip(RoundedCornerShape(999.dp))
-              .background(ReportTrackBg)
-          ) {
-            val fillFrac = (slice.percent / 100f).coerceIn(0f, 1f)
-            if (fillFrac > 0f) {
-              Box(
-                modifier = Modifier
-                  .fillMaxWidth(fillFrac.coerceAtLeast(0.08f))
-                  .height(10.dp)
-                  .clip(RoundedCornerShape(999.dp))
-                  .background(slice.color)
-              )
-            }
-          }
-          Text(
-            text = "${slice.percent}%",
-            color = ReportInk,
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.width(32.dp),
-            textAlign = TextAlign.End
-          )
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun MonthlyRevenueTrendChartCard(
-  data: List<Pair<String, Long>>,
-  modifier: Modifier = Modifier,
-) {
-  val maxVal = (data.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L)
-  val peakIdx = data.indices.maxByOrNull { data[it].second } ?: -1
-  val peak = if (peakIdx in data.indices) data[peakIdx] else null
-
-  Surface(
-    color = Color.White,
-    shape = RoundedCornerShape(12.dp),
-    border = BorderStroke(1.dp, ReportBorder),
-    modifier = modifier
-  ) {
-    Column(modifier = Modifier.padding(12.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Text(
-          text = "Monthly Revenue & Booking Trend",
-          color = ReportInk,
-          fontSize = 12.sp,
-          fontWeight = FontWeight.ExtraBold
-        )
-        if (peak != null && peak.second > 0L) {
-          Text(
-            text = "Peak: ${formatBarInr(peak.second)}",
-            color = MonthlyLineNavy,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.ExtraBold
-          )
-        }
-      }
-      Spacer(modifier = Modifier.height(8.dp))
-      Canvas(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(74.dp)
-      ) {
-        val count = data.size.coerceAtLeast(1)
-        val slotW = size.width / count
-        val barW = slotW * 0.58f
-        val topPad = 10f
-        val chartH = (size.height - topPad - 4f).coerceAtLeast(10f)
-        val points = mutableListOf<Offset>()
-
-        data.forEachIndexed { idx, (_, amount) ->
-          val frac = if (amount > 0L) (amount.toFloat() / maxVal.toFloat()).coerceIn(0.12f, 1f) else 0.06f
-          val bh = chartH * frac
-          val left = idx * slotW + (slotW - barW) / 2f
-          val top = size.height - bh
-          val barFill = when {
-            amount <= 0L -> ReportTrackBg
-            idx == peakIdx -> MonthlyBarPeak
-            idx == data.lastIndex -> MonthlyBarLatest
-            else -> MonthlyBarBase
-          }
-          drawRoundRect(
-            color = barFill,
-            topLeft = Offset(left, top),
-            size = Size(barW, bh),
-            cornerRadius = CornerRadius(4f, 4f)
-          )
-          points.add(Offset(left + barW / 2f, top.coerceAtLeast(topPad)))
-        }
-
-        if (points.size >= 2) {
-          val linePath = Path().apply {
-            moveTo(points.first().x, points.first().y)
-            for (i in 1 until points.size) {
-              lineTo(points[i].x, points[i].y)
-            }
-          }
-          drawPath(
-            path = linePath,
-            color = MonthlyLineNavy,
-            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
-          )
-          points.forEach { pt ->
-            drawCircle(color = MonthlyLineNavy, radius = 2.8.dp.toPx(), center = pt)
-          }
-        }
-      }
-      Spacer(modifier = Modifier.height(4.dp))
-      Row(modifier = Modifier.fillMaxWidth()) {
-        data.forEach { (month, _) ->
-          Text(
-            text = month.take(3),
-            color = ReportSlate,
-            fontSize = 8.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.weight(1f),
-            maxLines = 1
-          )
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun MonthlyExpensePieCard(
-  slices: List<ExpenseSlice>,
-  modifier: Modifier = Modifier,
-) {
-  val totalAmt = slices.sumOf { it.amount }
-  Surface(
-    color = Color.White,
-    shape = RoundedCornerShape(12.dp),
-    border = BorderStroke(1.dp, ReportBorder),
-    modifier = modifier
-  ) {
-    Column(modifier = Modifier.padding(12.dp)) {
-      Text(
-        text = "Monthly Expense Share",
-        color = ReportInk,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.ExtraBold
-      )
-      Spacer(modifier = Modifier.height(10.dp))
+      // Top row: Left colored icon badge + Uppercase title + Right tinted icon
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Canvas(modifier = Modifier.size(76.dp)) {
-          if (totalAmt <= 0L) {
-            drawCircle(color = ReportTrackBg)
-          } else {
-            var startAngle = -90f
-            slices.forEach { slice ->
-              if (slice.amount > 0L) {
-                val sweep = (slice.amount.toFloat() / totalAmt.toFloat()) * 360f
-                drawArc(
-                  color = slice.color,
-                  startAngle = startAngle,
-                  sweepAngle = sweep,
-                  useCenter = true
+        Box(
+          modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(badgeColor),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = badgeIcon,
+            contentDescription = title.replace("\n", " "),
+            tint = Color.White,
+            modifier = Modifier.size(19.dp),
+          )
+        }
+
+        Text(
+          text = title,
+          modifier = Modifier.weight(1f),
+          color = ReportNavy,
+          fontSize = 11.sp,
+          fontWeight = FontWeight.ExtraBold,
+          lineHeight = 14.sp,
+          letterSpacing = 0.2.sp,
+        )
+
+        Box(
+          modifier = Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(badgeColor.copy(alpha = 0.12f)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = trailingIcon,
+            contentDescription = null,
+            tint = badgeColor,
+            modifier = Modifier.size(18.dp),
+          )
+        }
+      }
+
+      // Hero Metric: "{Trips} Trips | {Compact Revenue}"
+      Text(
+        text = "${formatIndianNumber(metrics.bookingsCount)} Trips | ${formatCompactInr(metrics.revenue, shortSuffix = true)}",
+        color = ReportNavy,
+        fontSize = 17.sp,
+        fontWeight = FontWeight.ExtraBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+
+      // 3 Bulleted Detail Lines
+      Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        IndicatorBulletLine(
+          label = revenueLabel,
+          value = formatCompactInr(metrics.revenue),
+        )
+        IndicatorBulletLine(
+          label = "Expenses",
+          value = formatCompactInr(metrics.expenses),
+        )
+        IndicatorBulletLine(
+          label = "Net Profit",
+          value = "${formatCompactInr(metrics.netProfit)} (${formatOneDecimal(metrics.marginPercent)}% Margin)",
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun IndicatorBulletLine(
+  label: String,
+  value: String,
+) {
+  Text(
+    text = buildAnnotatedString {
+      withStyle(SpanStyle(color = ReportNavy, fontWeight = FontWeight.Bold)) {
+        append("• ")
+      }
+      withStyle(SpanStyle(color = ReportMuted, fontWeight = FontWeight.Medium)) {
+        append("$label: ")
+      }
+      withStyle(SpanStyle(color = ReportInk, fontWeight = FontWeight.SemiBold)) {
+        append(value)
+      }
+    },
+    fontSize = 12.sp,
+    lineHeight = 16.sp,
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis,
+  )
+}
+
+@Composable
+private fun BookingGrowthRateSection(
+  report: RevenuePerformanceSnapshot,
+  isWide: Boolean,
+) {
+  Column(
+    modifier = Modifier
+      .fillMaxWidth()
+      .testTag("booking_growth_rate_chart"),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Text(
+      text = "Booking Growth Rate (%)",
+      color = ReportNavy,
+      fontSize = 15.5.sp,
+      fontWeight = FontWeight.ExtraBold,
+    )
+
+    if (isWide) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        BookingGrowthBarChart(
+          report = report,
+          modifier = Modifier.weight(1.45f),
+        )
+        TotalAnnualBookingsCard(
+          yearlyBookings = report.yearly.bookingsCount,
+          yoyGrowth = report.yearly.growthPercent,
+          modifier = Modifier.weight(1f),
+        )
+      }
+    } else {
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        BookingGrowthBarChart(
+          report = report,
+          modifier = Modifier.fillMaxWidth(),
+        )
+        TotalAnnualBookingsCard(
+          yearlyBookings = report.yearly.bookingsCount,
+          yoyGrowth = report.yearly.growthPercent,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun BookingGrowthBarChart(
+  report: RevenuePerformanceSnapshot,
+  modifier: Modifier = Modifier,
+) {
+  val items = remember(report) {
+    listOf(
+      Triple("Daily", report.daily.growthPercent, Pair(report.daily.bookingsCount, GrowthDailyBar)),
+      Triple("Monthly", report.monthly.growthPercent, Pair(report.monthly.bookingsCount, GrowthMonthlyBar)),
+      Triple("Yearly", report.yearly.growthPercent, Pair(report.yearly.bookingsCount, GrowthYearlyBar)),
+    )
+  }
+
+  val maxPositiveGrowth = items.maxOfOrNull { it.second.coerceAtLeast(0.0) } ?: 0.0
+  val axisMaxPct = remember(maxPositiveGrowth) {
+    when {
+      maxPositiveGrowth <= 30.0 -> 30
+      maxPositiveGrowth <= 60.0 -> 60
+      maxPositiveGrowth <= 90.0 -> 90
+      else -> (ceil(maxPositiveGrowth / 30.0).toInt() * 30).coerceAtLeast(30)
+    }
+  }
+  val yTicks = remember(axisMaxPct) {
+    listOf(axisMaxPct, (axisMaxPct * 2) / 3, axisMaxPct / 3, 0)
+  }
+
+  Column(modifier = modifier) {
+    val chartHeight = 148.dp
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.Bottom,
+    ) {
+      // Y-Axis percentage ticks
+      Column(
+        modifier = Modifier
+          .width(42.dp)
+          .height(chartHeight),
+        verticalArrangement = Arrangement.SpaceBetween,
+        horizontalAlignment = Alignment.End,
+      ) {
+        yTicks.forEach { pct ->
+          Text(
+            text = "$pct%",
+            color = ReportInk,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(end = 6.dp),
+          )
+        }
+      }
+
+      // Bars Canvas
+      Box(
+        modifier = Modifier
+          .weight(1f)
+          .height(chartHeight),
+      ) {
+        val density = LocalDensity.current
+        Canvas(modifier = Modifier.fillMaxSize()) {
+          val topPad = 20.dp.toPx()
+          val bottomY = size.height - 2.dp.toPx()
+          val plotHeight = (bottomY - topPad).coerceAtLeast(1f)
+
+          for (i in 0..2) {
+            val y = topPad + (plotHeight * i / 3f)
+            drawLine(
+              color = ReportGridLine,
+              start = Offset(0f, y),
+              end = Offset(size.width, y),
+              strokeWidth = 1.dp.toPx(),
+            )
+          }
+
+          drawLine(
+            color = ReportAxisLine,
+            start = Offset(0f, 4.dp.toPx()),
+            end = Offset(0f, bottomY),
+            strokeWidth = 1.4.dp.toPx(),
+          )
+          drawLine(
+            color = ReportAxisLine,
+            start = Offset(0f, bottomY),
+            end = Offset(size.width, bottomY),
+            strokeWidth = 1.4.dp.toPx(),
+          )
+
+          val slotWidth = size.width / 3f
+          val barWidth = (slotWidth * 0.66f).coerceAtMost(86.dp.toPx())
+
+          val pctPaint = Paint().apply {
+            isAntiAlias = true
+            color = android.graphics.Color.rgb(13, 37, 63)
+            textAlign = Paint.Align.CENTER
+            textSize = with(density) { 11.5.sp.toPx() }
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+          }
+          val tripPaintDark = Paint().apply {
+            isAntiAlias = true
+            color = android.graphics.Color.rgb(13, 37, 63)
+            textAlign = Paint.Align.CENTER
+            textSize = with(density) { 9.5.sp.toPx() }
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+          }
+          val tripPaintLight = Paint().apply {
+            isAntiAlias = true
+            color = android.graphics.Color.WHITE
+            textAlign = Paint.Align.CENTER
+            textSize = with(density) { 9.5.sp.toPx() }
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+          }
+
+          items.forEachIndexed { idx, (_, growthPct, tripAndColor) ->
+            val (tripsCount, barColor) = tripAndColor
+            val clamped = growthPct.coerceIn(0.0, axisMaxPct.toDouble())
+            val rawBarH = (plotHeight * (clamped / axisMaxPct.toDouble())).toFloat()
+            val barH = when {
+              clamped > 0.0 -> rawBarH.coerceAtLeast(18.dp.toPx())
+              tripsCount > 0 -> 16.dp.toPx()
+              else -> 4.dp.toPx()
+            }
+
+            val centerX = slotWidth * idx + slotWidth / 2f
+            val left = centerX - barWidth / 2f
+            val top = bottomY - barH
+
+            drawRoundRect(
+              color = barColor,
+              topLeft = Offset(left, top),
+              size = Size(barWidth, barH),
+              cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+            )
+
+            val pctLabel = "${formatOneDecimal(growthPct)}%"
+            val tripsLabel = "${formatIndianNumber(tripsCount)} Trips"
+
+            drawIntoCanvas { canvas ->
+              // Percentage label directly above bar
+              canvas.nativeCanvas.drawText(
+                pctLabel,
+                centerX,
+                (top - 6.dp.toPx()).coerceAtLeast(12.dp.toPx()),
+                pctPaint,
+              )
+
+              // Trip count centered near bottom of bar (matches reference image)
+              if (barH >= 16.dp.toPx()) {
+                val useDarkText = idx == 0
+                canvas.nativeCanvas.drawText(
+                  tripsLabel,
+                  centerX,
+                  bottomY - 5.dp.toPx(),
+                  if (useDarkText) tripPaintDark else tripPaintLight,
                 )
-                drawArc(
-                  color = Color.White,
-                  startAngle = startAngle,
-                  sweepAngle = sweep,
-                  useCenter = true,
-                  style = Stroke(width = 1.5.dp.toPx())
-                )
-                startAngle += sweep
               }
             }
           }
         }
-        Column(
+      }
+    }
+
+    // X-Axis Labels ("Daily", "Monthly", "Yearly")
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(start = 42.dp, top = 5.dp),
+    ) {
+      items.forEach { (label, _, _) ->
+        Text(
+          text = label,
           modifier = Modifier.weight(1f),
-          verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-          slices.forEach { slice ->
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-              Box(
-                modifier = Modifier
-                  .size(8.dp)
-                  .clip(CircleShape)
-                  .background(slice.color)
-              )
-              Text(
-                text = "${slice.label} ${slice.percent}%",
-                color = ReportCharcoal,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-              )
-            }
-          }
-        }
+          color = ReportInk,
+          fontSize = 11.5.sp,
+          fontWeight = FontWeight.Medium,
+          textAlign = TextAlign.Center,
+        )
       }
     }
   }
 }
 
 @Composable
-private fun YearlySegmentRevenueChartCard(
-  segments: List<SegmentMetric>,
+private fun TotalAnnualBookingsCard(
+  yearlyBookings: Int,
+  yoyGrowth: Double,
   modifier: Modifier = Modifier,
 ) {
-  val maxAmt = (segments.maxOfOrNull { it.amount } ?: 0L).coerceAtLeast(1L)
-  Surface(
-    color = Color.White,
-    shape = RoundedCornerShape(12.dp),
-    border = BorderStroke(1.dp, ReportBorder),
-    modifier = modifier
-  ) {
-    Column(modifier = Modifier.padding(12.dp)) {
-      Text(
-        text = "Yearly Travel Segment Revenue",
-        color = ReportInk,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.ExtraBold
-      )
-      Spacer(modifier = Modifier.height(10.dp))
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(104.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Bottom
-      ) {
-        segments.forEachIndexed { idx, seg ->
-          val frac = if (seg.amount > 0L) (seg.amount.toFloat() / maxAmt.toFloat()).coerceIn(0.24f, 1f) else 0.14f
-          val useDarkPct = seg.amount <= 0L || idx == 3
-          Column(
-            modifier = Modifier.weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Bottom
-          ) {
-            Text(
-              text = formatBarInr(seg.amount),
-              color = ReportInk,
-              fontSize = 9.sp,
-              fontWeight = FontWeight.ExtraBold,
-              maxLines = 1
-            )
-            Spacer(modifier = Modifier.height(3.dp))
-            Box(
-              modifier = Modifier
-                .fillMaxWidth(0.84f)
-                .height((56f * frac).dp)
-                .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
-                .background(if (seg.amount > 0L) seg.color else ReportTrackBg),
-              contentAlignment = Alignment.Center
-            ) {
-              Text(
-                text = "${seg.percent}%",
-                color = if (useDarkPct) ReportCharcoal else Color.White,
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.ExtraBold
-              )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-              text = seg.label,
-              color = ReportSlate,
-              fontSize = 8.5.sp,
-              lineHeight = 10.sp,
-              textAlign = TextAlign.Center,
-              maxLines = 2
-            )
-          }
-        }
-      }
-    }
+  val sign = if (yoyGrowth >= 0.0) "+" else ""
+  val formattedGrowth = if (yoyGrowth % 1.0 == 0.0) {
+    "${yoyGrowth.roundToInt()}%"
+  } else {
+    "${formatOneDecimal(yoyGrowth)}%"
   }
-}
 
-@Composable
-private fun AnnualYoYGrowthLineCard(
-  growthPercent: Double,
-  points: List<Pair<String, Long>>,
-  modifier: Modifier = Modifier,
-) {
-  val maxAmt = (points.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L)
-  Surface(
-    color = Color.White,
-    shape = RoundedCornerShape(12.dp),
-    border = BorderStroke(1.dp, ReportBorder),
-    modifier = modifier
+  Card(
+    modifier = modifier.testTag("total_annual_bookings_card"),
+    shape = RoundedCornerShape(14.dp),
+    colors = CardDefaults.cardColors(containerColor = Color.White),
+    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    border = BorderStroke(1.dp, Color(0xFFDCE7E2)),
   ) {
-    Column(modifier = Modifier.padding(12.dp)) {
-      Text(
-        text = "Annual YoY Revenue Growth: ${formatSignedPercent(growthPercent)}",
-        color = ReportInk,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.ExtraBold
-      )
-      Spacer(modifier = Modifier.height(10.dp))
-      Canvas(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(74.dp)
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 16.dp, vertical = 14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Column(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
       ) {
-        val count = points.size.coerceAtLeast(2)
-        val stepX = (size.width - 28f) / (count - 1).coerceAtLeast(1)
-        val baseY = size.height - 8f
-        val topY = 12f
-        val usableH = (baseY - topY).coerceAtLeast(10f)
-
-        val offsets = points.mapIndexed { idx, (_, value) ->
-          val frac = if (value > 0L) (value.toFloat() / maxAmt.toFloat()).coerceIn(0.08f, 1f) else 0.04f
-          Offset(12f + idx * stepX, baseY - usableH * frac)
-        }
-
-        val fillPath = Path().apply {
-          moveTo(offsets.first().x, baseY)
-          offsets.forEach { lineTo(it.x, it.y) }
-          lineTo(offsets.last().x, baseY)
-          close()
-        }
-        drawPath(
-          path = fillPath,
-          brush = Brush.verticalGradient(
-            colors = listOf(YearlyAccent.copy(alpha = 0.22f), YearlyAccent.copy(alpha = 0.02f))
-          )
+        Text(
+          text = "Total Annual Bookings:",
+          color = ReportNavy,
+          fontSize = 13.sp,
+          fontWeight = FontWeight.ExtraBold,
         )
-
-        val strokePath = Path().apply {
-          moveTo(offsets.first().x, offsets.first().y)
-          for (i in 1 until offsets.size) lineTo(offsets[i].x, offsets[i].y)
-        }
-        drawPath(
-          path = strokePath,
-          color = YearlyAccent,
-          style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+        Text(
+          text = "${formatIndianNumber(yearlyBookings)} Trips • $sign$formattedGrowth YoY Growth",
+          color = ReportInk,
+          fontSize = 13.5.sp,
+          fontWeight = FontWeight.SemiBold,
         )
-
-        offsets.forEach { pt ->
-          drawCircle(color = YearlyAccent, radius = 4.dp.toPx(), center = pt)
-          drawCircle(color = Color.White, radius = 1.5.dp.toPx(), center = pt)
-        }
       }
-      Spacer(modifier = Modifier.height(4.dp))
-      Row(modifier = Modifier.fillMaxWidth()) {
-        points.forEach { (label, _) ->
-          Text(
-            text = label,
-            color = ReportSlate,
-            fontSize = 9.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.weight(1f)
-          )
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun PeriodSummaryComparisonTable(report: RevenuePerformanceSnapshot) {
-  val rows = listOf(
-    listOf(
-      "Daily Average",
-      report.daily.bookingsCount.toString(),
-      formatCompactInr(report.daily.revenue, shortSuffix = true),
-      formatCompactInr(report.daily.expenses, shortSuffix = true),
-      formatCompactInr(report.daily.netProfit, shortSuffix = true),
-      formatSignedPercent(report.daily.growthPercent)
-    ),
-    listOf(
-      "Monthly Average",
-      report.monthly.bookingsCount.toString(),
-      formatCompactInr(report.monthly.revenue, shortSuffix = true),
-      formatCompactInr(report.monthly.expenses, shortSuffix = true),
-      formatCompactInr(report.monthly.netProfit, shortSuffix = true),
-      formatSignedPercent(report.monthly.growthPercent)
-    ),
-    listOf(
-      "Yearly Total",
-      report.yearly.bookingsCount.toString(),
-      formatCompactInr(report.yearly.revenue, shortSuffix = true),
-      formatCompactInr(report.yearly.expenses, shortSuffix = true),
-      formatCompactInr(report.yearly.netProfit, shortSuffix = true),
-      formatSignedPercent(report.yearly.growthPercent)
-    )
-  )
-
-  val headers = listOf("Period / Metric", "Bookings (Trips)", "Revenue (₹)", "Expenses (₹)", "Net Profit (₹)", "Growth Rate")
-  val colWidths = listOf(118.dp, 92.dp, 92.dp, 92.dp, 98.dp, 82.dp)
-  val rowColors = listOf(Color.White, MonthlyCardBg, YearlyProfitBg)
-
-  Box(
-    modifier = Modifier
-      .fillMaxWidth()
-      .clip(RoundedCornerShape(10.dp))
-      .border(1.dp, ReportBorder, RoundedCornerShape(10.dp))
-      .horizontalScroll(rememberScrollState())
-      .testTag("period_summary_comparison_table")
-  ) {
-    Column {
-      Row(
+      Box(
         modifier = Modifier
-          .background(Color(0xFFEDF2F7))
-          .padding(vertical = 10.dp, horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+          .size(34.dp)
+          .clip(CircleShape)
+          .background(GrowthMonthlyBar.copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center,
       ) {
-        headers.forEachIndexed { idx, title ->
-          Text(
-            text = title,
-            color = ReportInk,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.ExtraBold,
-            textAlign = if (idx == 0) TextAlign.Start else TextAlign.Center,
-            modifier = Modifier.width(colWidths[idx])
-          )
-        }
-      }
-      HorizontalDivider(color = ReportBorder)
-      rows.forEachIndexed { rowIdx, cells ->
-        val isYearlyRow = rowIdx == rows.lastIndex
-        Row(
-          modifier = Modifier
-            .background(rowColors.getOrElse(rowIdx) { Color.White })
-            .padding(vertical = 10.dp, horizontal = 10.dp),
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          cells.forEachIndexed { colIdx, text ->
-            Text(
-              text = text,
-              color = ReportInk,
-              fontSize = 11.5.sp,
-              fontWeight = if (isYearlyRow || colIdx == 0 || colIdx == 4) FontWeight.Bold else FontWeight.Medium,
-              textAlign = if (colIdx == 0) TextAlign.Start else TextAlign.Center,
-              modifier = Modifier.width(colWidths[colIdx]),
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis
-            )
-          }
-        }
-        if (rowIdx < rows.lastIndex) {
-          HorizontalDivider(color = ReportBorder)
-        }
+        Icon(
+          imageVector = Icons.Default.TrendingUp,
+          contentDescription = "Annual booking growth",
+          tint = GrowthYearlyBar,
+          modifier = Modifier.size(18.dp),
+        )
       }
     }
   }
