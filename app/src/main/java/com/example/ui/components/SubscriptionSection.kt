@@ -72,6 +72,7 @@ fun SubscriptionModuleContent(
   companyRegistration: CompanyRegistration? = null,
   defaultAgencyName: String = "",
   defaultAgencyGstin: String = "",
+  defaultGstPercent: Int = 5,
   onBackToDashboard: () -> Unit,
   onRedeemTrialCoupon: (String) -> String?,
   onActivatePlan: (String) -> Unit,
@@ -440,12 +441,14 @@ fun SubscriptionModuleContent(
       )
     }
 
-    // Company Registration Form + Register & Pay button
+    // Travel Company Registration Form + Register & Pay button
     CompanyRegistrationFormCard(
       existingRegistration = companyRegistration,
       defaultAgencyName = defaultAgencyName,
       defaultAgencyGstin = defaultAgencyGstin,
       userEmail = userLabel,
+      userId = userLabel,
+      defaultGstPercent = defaultGstPercent,
       selectedPlan = selectedPlan,
       onSelectPlan = { planId -> selectedPlanId = planId },
       onRegisterAndPay = { registration, planId ->

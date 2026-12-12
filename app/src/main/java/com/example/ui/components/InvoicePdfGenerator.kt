@@ -54,6 +54,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -120,14 +122,17 @@ internal fun filterBookingsByDateRange(
   }
 }
 
-fun buildInvoiceNumber(booking: Booking): String {
+fun buildInvoiceNumber(booking: Booking, invoicePrefix: String = "INV"): String {
   val digits = booking.id.filter { it.isDigit() }.takeLast(2)
   val twoDigit = if (digits.length == 2) {
     digits
   } else {
     (((booking.customerName.hashCode() and 0x7FFF) % 89) + 10).toString()
   }
-  return "INV-2026-1001-$twoDigit"
+  val cleanPrefix = invoicePrefix.trim().uppercase(Locale.ROOT)
+    .filter { it.isLetterOrDigit() || it == '-' }
+    .ifBlank { "INV" }
+  return "$cleanPrefix-2026-1001-$twoDigit"
 }
 
 fun formatRsDecimal(amount: Long): String {
@@ -186,9 +191,11 @@ suspend fun generateBookingInvoicePdf(
   agencyName: String,
   agencyGstin: String,
   gstPercent: Int,
+  invoicePrefix: String = "INV",
+  companyLogoPath: String = "",
 ): Result<File> = withContext(Dispatchers.IO) {
   runCatching {
-    val invoiceNo = buildInvoiceNumber(booking)
+    val invoiceNo = buildInvoiceNumber(booking, invoicePrefix)
     val invoicesDir = File(context.cacheDir, "invoices").apply { mkdirs() }
     val safeCustomer = booking.customerName.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(24).ifBlank { "Client" }
     val pdfFile = File(invoicesDir, "${invoiceNo}_${safeCustomer}.pdf")
@@ -271,7 +278,12 @@ suspend fun generateBookingInvoicePdf(
     val logoOuterRect = RectF(48f, 48f, 114f, 114f)
     canvas.drawRoundRect(logoOuterRect, 10f, 10f, whitePaint)
     runCatching {
-      val logoBitmap = BitmapFactory.decodeResource(context.resources, R.drawable.taxi_invoice_logo)
+      val customLogo = if (companyLogoPath.isNotBlank() && File(companyLogoPath).exists()) {
+        BitmapFactory.decodeFile(companyLogoPath)
+      } else {
+        null
+      }
+      val logoBitmap = customLogo ?: BitmapFactory.decodeResource(context.resources, R.drawable.taxi_invoice_logo)
       if (logoBitmap != null) {
         val logoInnerRect = RectF(50f, 50f, 112f, 112f)
         val clipPath = Path().apply {
@@ -858,24 +870,28 @@ fun InvoicePdfGeneratedDialog(
   agencyName: String,
   agencyGstin: String,
   gstPercent: Int,
+  invoicePrefix: String = "INV",
+  companyLogoPath: String = "",
   onEditInvoice: () -> Unit = {},
   onDismiss: () -> Unit,
   onStatusMessage: (String) -> Unit,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  val invoiceNo = remember(booking) { buildInvoiceNumber(booking) }
+  val invoiceNo = remember(booking, invoicePrefix) { buildInvoiceNumber(booking, invoicePrefix) }
   var generatedFile by remember { mutableStateOf<File?>(null) }
   var errorText by remember { mutableStateOf<String?>(null) }
   val hasGst = booking.gstAmount > 0L
 
-  LaunchedEffect(booking) {
+  LaunchedEffect(booking, invoicePrefix, companyLogoPath) {
     val result = generateBookingInvoicePdf(
       context = context,
       booking = booking,
       agencyName = agencyName,
       agencyGstin = agencyGstin,
-      gstPercent = gstPercent
+      gstPercent = gstPercent,
+      invoicePrefix = invoicePrefix,
+      companyLogoPath = companyLogoPath
     )
     result.fold(
       onSuccess = { file -> generatedFile = file },
@@ -960,13 +976,31 @@ fun InvoicePdfGeneratedDialog(
               .background(Color.White)
               .padding(2.dp)
           ) {
-            Image(
-              painter = painterResource(id = R.drawable.taxi_invoice_logo),
-              contentDescription = "Taxi Invoice Logo",
-              modifier = Modifier
-                .size(50.dp)
-                .clip(RoundedCornerShape(8.dp))
-            )
+            val customPreviewBitmap = remember(companyLogoPath) {
+              if (companyLogoPath.isNotBlank() && File(companyLogoPath).exists()) {
+                runCatching { BitmapFactory.decodeFile(companyLogoPath)?.asImageBitmap() }.getOrNull()
+              } else {
+                null
+              }
+            }
+            if (customPreviewBitmap != null) {
+              Image(
+                bitmap = customPreviewBitmap,
+                contentDescription = "Company Logo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                  .size(50.dp)
+                  .clip(RoundedCornerShape(8.dp))
+              )
+            } else {
+              Image(
+                painter = painterResource(id = R.drawable.taxi_invoice_logo),
+                contentDescription = "Taxi Invoice Logo",
+                modifier = Modifier
+                  .size(50.dp)
+                  .clip(RoundedCornerShape(8.dp))
+              )
+            }
           }
           Spacer(modifier = Modifier.width(10.dp))
           Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

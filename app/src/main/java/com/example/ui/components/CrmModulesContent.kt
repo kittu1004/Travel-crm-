@@ -238,6 +238,9 @@ fun CrmModuleDispatcher(
   hasSubscriptionAccess: Boolean = true,
   subscriptionGateError: String? = null,
   companyRegistration: com.example.auth.CompanyRegistration? = null,
+  onSaveCompanyRegistration: (com.example.auth.CompanyRegistration) -> Unit = { reg ->
+    onSaveSettings(reg.companyName, reg.gstin, reg.defaultGstPercent)
+  },
   onRedeemTrialCoupon: (String) -> String? = { null },
   onActivateSubscriptionPlan: (String) -> Unit = {},
   onRegisterCompanyAndPay: (com.example.auth.CompanyRegistration, String) -> Unit = { _, planId -> onActivateSubscriptionPlan(planId) },
@@ -2916,125 +2919,29 @@ fun CrmModuleDispatcher(
     }
 
     CrmSection.SYSTEM_SETTINGS, CrmSection.USER_ROLES -> {
-      var nameInput by remember(agencyName) { mutableStateOf(agencyName) }
-      var gstinInput by remember(agencyGstin) { mutableStateOf(agencyGstin) }
-      var gstSlabInput by remember(defaultGstPercent) { mutableStateOf(defaultGstPercent.toString()) }
-
       CrmModuleSectionHeader(
         title = "System Settings & User Roles",
-        subtitle = "Agency configuration, GST tariff, and user accounts & roles.",
+        subtitle = "Travel company registration, GST tariff, invoice prefix, company logo, and user roles.",
         onBackToDashboard = onBackToDashboard
       )
       Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
       ) {
-        Card(
-          shape = RoundedCornerShape(18.dp),
-          colors = CardDefaults.cardColors(containerColor = CardSurface),
-          border = BorderStroke(1.dp, CardBorder),
-          elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-          modifier = Modifier.fillMaxWidth()
-        ) {
-          Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-              Box(
-                modifier = Modifier
-                  .size(38.dp)
-                  .clip(RoundedCornerShape(10.dp))
-                  .background(SidebarActiveBlue),
-                contentAlignment = Alignment.Center
-              ) {
-                Icon(Icons.Default.Settings, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-              }
-              Text("Company Registration Details & GST Configuration", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = TextPrimaryDark)
-            }
-            HorizontalDivider(color = CardBorder)
-            val fieldColors = OutlinedTextFieldDefaults.colors(
-              focusedBorderColor = SidebarActiveBlue,
-              unfocusedBorderColor = Color(0xFFCBD9F3),
-              focusedContainerColor = Color.White,
-              unfocusedContainerColor = Color(0xFFF6F9FF)
-            )
-            OutlinedTextField(
-              value = nameInput,
-              onValueChange = { nameInput = capitalizeFirstAlphabet(it) },
-              label = { Text("Travel Agency / Company Name") },
-              keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-              shape = RoundedCornerShape(12.dp),
-              colors = fieldColors,
-              singleLine = true,
-              modifier = Modifier
-                .fillMaxWidth()
-                .testTag("settings_company_name_input")
-            )
-            OutlinedTextField(
-              value = gstinInput,
-              onValueChange = { gstinInput = it.uppercase() },
-              label = { Text("Company GSTIN (Optional)") },
-              placeholder = { Text("Leave blank if not GST registered") },
-              keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-              shape = RoundedCornerShape(12.dp),
-              colors = fieldColors,
-              singleLine = true,
-              modifier = Modifier
-                .fillMaxWidth()
-                .testTag("settings_company_gstin_input")
-            )
-            Column(
-              modifier = Modifier.fillMaxWidth(),
-              verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-              listOf("0", "5", "12", "18").forEach { rate ->
-                val selected = gstSlabInput == rate
-                FilterChip(
-                  selected = selected,
-                  onClick = { gstSlabInput = rate },
-                  label = { Text("GST $rate%", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold) },
-                  colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = SidebarActiveBlue,
-                    selectedLabelColor = Color.White,
-                    containerColor = Color(0xFFF0F6FF),
-                    labelColor = SidebarActiveBlue
-                  ),
-                  modifier = Modifier.fillMaxWidth()
-                )
-              }
-            }
-            Column(
-              modifier = Modifier.fillMaxWidth(),
-              verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-              Button(
-                onClick = {
-                  onSaveSettings(nameInput, gstinInput, gstSlabInput.toIntOrNull() ?: 0)
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = SidebarActiveBlue),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .testTag("save_settings_button")
-              ) {
-                Text("Save Configuration", fontWeight = FontWeight.Bold)
-              }
-              OutlinedButton(
-                onClick = onSignOut,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, KpiRedIcon),
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .testTag("sign_out_button")
-              ) {
-                Icon(Icons.Default.Logout, contentDescription = null, tint = KpiRedIcon, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Sign Out", color = KpiRedIcon, fontWeight = FontWeight.Bold)
-              }
-            }
-          }
-        }
+        CompanyRegistrationFormCard(
+          existingRegistration = companyRegistration,
+          defaultAgencyName = agencyName,
+          defaultAgencyGstin = agencyGstin,
+          userEmail = userEmail,
+          userId = userEmail,
+          defaultGstPercent = defaultGstPercent,
+          selectedPlan = com.example.auth.SubscriptionStore.PLANS.first(),
+          onSelectPlan = {},
+          onRegisterAndPay = { reg, _ -> onSaveCompanyRegistration(reg) },
+          showPaymentSection = false,
+          onSaveOnly = onSaveCompanyRegistration,
+          onSignOut = onSignOut
+        )
 
         // User Accounts & Access Roles (moved inside System Settings)
         UserAccountsAndRolesCard(
@@ -3056,6 +2963,7 @@ fun CrmModuleDispatcher(
         companyRegistration = companyRegistration,
         defaultAgencyName = agencyName,
         defaultAgencyGstin = agencyGstin,
+        defaultGstPercent = defaultGstPercent,
         onBackToDashboard = onBackToDashboard,
         onRedeemTrialCoupon = onRedeemTrialCoupon,
         onActivatePlan = onActivateSubscriptionPlan,

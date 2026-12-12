@@ -358,10 +358,7 @@ fun FleetCrmCommandCenterScreen(
       resolvedCompanyName.ifBlank { userEmail.substringBefore("@") }
     } ?: resolvedCompanyName.ifBlank { userEmail.substringBefore("@") }
     val resolvedGstin = companyRegistration?.gstin?.ifBlank { agencyGstin } ?: agencyGstin
-    val resolvedAddress = listOfNotNull(
-      companyRegistration?.companyAddress?.takeIf { it.isNotBlank() },
-      companyRegistration?.cityState?.takeIf { it.isNotBlank() }
-    ).joinToString(", ")
+    val resolvedAddress = companyRegistration?.formattedFullAddress().orEmpty()
 
     MasterAdminSyncClient.syncSnapshot(
       context = context,
@@ -781,6 +778,23 @@ fun FleetCrmCommandCenterScreen(
               hasSubscriptionAccess = hasSubscriptionAccess,
               subscriptionGateError = subscriptionGateError,
               companyRegistration = companyRegistration,
+              onSaveCompanyRegistration = { registration ->
+                val cleanReg = registration.copy(gstin = registration.gstin.trim())
+                SubscriptionStore.saveCompanyRegistration(context, currentUserId, cleanReg)
+                companyRegistration = cleanReg
+                viewModel.updateSystemSettings(
+                  agency = cleanReg.companyName,
+                  gstin = cleanReg.gstin,
+                  gstSlab = cleanReg.defaultGstPercent
+                )
+                com.example.auth.UserAccountsStore.saveAgencySettings(
+                  context = context,
+                  userId = currentUserId,
+                  agencyName = cleanReg.companyName,
+                  agencyGstin = cleanReg.gstin,
+                  defaultGstPercent = cleanReg.defaultGstPercent
+                )
+              },
               onRedeemTrialCoupon = { rawCode ->
                 val (newStatus, err) = SubscriptionStore.redeemTrialCoupon(context, currentUserId, rawCode)
                 if (newStatus != null) {
@@ -806,14 +820,14 @@ fun FleetCrmCommandCenterScreen(
                 viewModel.updateSystemSettings(
                   agency = cleanReg.companyName,
                   gstin = nextGstin,
-                  gstSlab = defaultGstPercent
+                  gstSlab = cleanReg.defaultGstPercent
                 )
                 com.example.auth.UserAccountsStore.saveAgencySettings(
                   context = context,
                   userId = currentUserId,
                   agencyName = cleanReg.companyName,
                   agencyGstin = nextGstin,
-                  defaultGstPercent = defaultGstPercent
+                  defaultGstPercent = cleanReg.defaultGstPercent
                 )
                 val newStatus = SubscriptionStore.activatePlan(context, currentUserId, planId)
                 if (newStatus != null) {
@@ -1290,6 +1304,8 @@ fun FleetCrmCommandCenterScreen(
       agencyName = agencyName,
       agencyGstin = agencyGstin,
       gstPercent = defaultGstPercent,
+      invoicePrefix = companyRegistration?.invoicePrefix?.ifBlank { "INV" } ?: "INV",
+      companyLogoPath = companyRegistration?.companyLogoPath.orEmpty(),
       onEditInvoice = {
         editingBooking = invoiceBooking
         isInvoiceFormMode = true
