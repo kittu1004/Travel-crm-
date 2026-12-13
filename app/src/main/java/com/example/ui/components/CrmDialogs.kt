@@ -885,10 +885,7 @@ fun NewBookingDialog(
   }
 
   // Integrated Trip Expenses Form state (Booking History New Booking screen)
-  // Each expense field strictly maintains its own entered value (never auto-split or copied from another field)
-  val isLegacyUncategorizedExpense = initialBooking != null &&
-    initialBooking.expenseAmount > 0L &&
-    !initialBooking.hasIndividualExpenseBreakdown()
+  // Each expense field strictly maintains its own entered value (empty = 0; never split, duplicated, or added from other fields)
   var fuelExpenseText by remember(initialBooking) {
     mutableStateOf(if ((initialBooking?.fuelExpense ?: 0L) > 0L) initialBooking!!.fuelExpense.toString() else "")
   }
@@ -904,7 +901,6 @@ fun NewBookingDialog(
   var otherExpenseText by remember(initialBooking) {
     mutableStateOf(if ((initialBooking?.otherExpense ?: 0L) > 0L) initialBooking!!.otherExpense.toString() else "")
   }
-  var expensesModified by remember(initialBooking) { mutableStateOf(false) }
   var validationError by remember(initialBooking) { mutableStateOf<String?>(null) }
 
   val liveBase = (baseAmountText.trim().toLongOrNull() ?: 0L).coerceAtLeast(0L)
@@ -918,12 +914,7 @@ fun NewBookingDialog(
   val liveTollExpense = (tollExpenseText.trim().toLongOrNull() ?: 0L).coerceAtLeast(0L)
   val livePermitParkingExpense = (permitParkingExpenseText.trim().toLongOrNull() ?: 0L).coerceAtLeast(0L)
   val liveOtherExpense = (otherExpenseText.trim().toLongOrNull() ?: 0L).coerceAtLeast(0L)
-  val liveBreakdownTotal = liveFuelExpense + liveDriverBataExpense + liveTollExpense + livePermitParkingExpense + liveOtherExpense
-  val liveTotalTripExpenses = if (isLegacyUncategorizedExpense && !expensesModified) {
-    initialBooking!!.expenseAmount
-  } else {
-    liveBreakdownTotal
-  }
+  val liveTotalTripExpenses = liveFuelExpense + liveDriverBataExpense + liveTollExpense + livePermitParkingExpense + liveOtherExpense
   val liveNetTripProfit = liveTotal - liveTotalTripExpenses - liveGst
 
   CrmFormModalShell(
@@ -981,7 +972,6 @@ fun NewBookingDialog(
       tollExpenseText = ""
       permitParkingExpenseText = ""
       otherExpenseText = ""
-      expensesModified = true
       validationError = null
     },
     onDismiss = onDismiss,
@@ -1029,19 +1019,12 @@ fun NewBookingDialog(
       val resolvedExpenseAmount: Long
 
       if (isInvoiceForm) {
-        resolvedFuelExp = initialBooking?.fuelExpense ?: 0L
-        resolvedBataExp = initialBooking?.driverBata ?: 0L
-        resolvedTollExp = initialBooking?.tollExpense ?: 0L
-        resolvedParkingExp = initialBooking?.parkingExpense ?: 0L
-        resolvedOtherExp = initialBooking?.otherExpense ?: 0L
-        resolvedExpenseAmount = initialBooking?.expenseAmount ?: 0L
-      } else if (isLegacyUncategorizedExpense && !expensesModified) {
-        resolvedFuelExp = 0L
-        resolvedBataExp = 0L
-        resolvedTollExp = 0L
-        resolvedParkingExp = 0L
-        resolvedOtherExp = 0L
-        resolvedExpenseAmount = initialBooking!!.expenseAmount
+        resolvedFuelExp = (initialBooking?.fuelExpense ?: 0L).coerceAtLeast(0L)
+        resolvedBataExp = (initialBooking?.driverBata ?: 0L).coerceAtLeast(0L)
+        resolvedTollExp = (initialBooking?.tollExpense ?: 0L).coerceAtLeast(0L)
+        resolvedParkingExp = (initialBooking?.parkingExpense ?: 0L).coerceAtLeast(0L)
+        resolvedOtherExp = (initialBooking?.otherExpense ?: 0L).coerceAtLeast(0L)
+        resolvedExpenseAmount = resolvedFuelExp + resolvedBataExp + resolvedTollExp + resolvedParkingExp + resolvedOtherExp
       } else {
         resolvedFuelExp = parsedFuelExp!!.coerceAtLeast(0L)
         resolvedBataExp = parsedBata!!.coerceAtLeast(0L)
@@ -1515,7 +1498,6 @@ fun NewBookingDialog(
           value = fuelExpenseText,
           onValueChange = {
             fuelExpenseText = it
-            expensesModified = true
             validationError = null
           },
           label = "Fuel Expenses (₹)",
@@ -1531,7 +1513,6 @@ fun NewBookingDialog(
           value = driverBataExpenseText,
           onValueChange = {
             driverBataExpenseText = it
-            expensesModified = true
             validationError = null
           },
           label = "Driver Bata / Allowance (₹)",
@@ -1547,7 +1528,6 @@ fun NewBookingDialog(
           value = tollExpenseText,
           onValueChange = {
             tollExpenseText = it
-            expensesModified = true
             validationError = null
           },
           label = "Toll Gate / FASTag Expense (₹)",
@@ -1563,7 +1543,6 @@ fun NewBookingDialog(
           value = permitParkingExpenseText,
           onValueChange = {
             permitParkingExpenseText = it
-            expensesModified = true
             validationError = null
           },
           label = "Parking / Permit Expense (₹)",
@@ -1579,7 +1558,6 @@ fun NewBookingDialog(
           value = otherExpenseText,
           onValueChange = {
             otherExpenseText = it
-            expensesModified = true
             validationError = null
           },
           label = "Other / Misc Expense (₹)",
@@ -3038,9 +3016,7 @@ fun TripExpenseEntryDialog(
     expenseNotes: String,
   ) -> Unit,
 ) {
-  // Strictly load each expense field from its own saved value (never split or distribute)
-  val isLegacyUncategorized = booking.expenseAmount > 0L && !booking.hasIndividualExpenseBreakdown()
-
+  // Strictly load each expense field from its own saved value (empty = 0; never split, duplicated, or added from other fields)
   var fuelText by remember(booking) {
     mutableStateOf(if (booking.fuelExpense > 0L) booking.fuelExpense.toString() else "")
   }
@@ -3059,20 +3035,13 @@ fun TripExpenseEntryDialog(
   var expenseNotesText by remember(booking) { mutableStateOf(booking.expenseNotes) }
   var odometerKmText by remember(booking) { mutableStateOf(booking.distanceKm.toString()) }
   var expenseDate by remember(booking) { mutableStateOf(formatToDdMmYyyy(booking.tripDate)) }
-  var expensesModified by remember(booking) { mutableStateOf(false) }
 
   val parsedFuel = (fuelText.trim().toLongOrNull() ?: 0L).coerceAtLeast(0L)
   val parsedToll = (tollText.trim().toLongOrNull() ?: 0L).coerceAtLeast(0L)
   val parsedBata = (driverBataText.trim().toLongOrNull() ?: 0L).coerceAtLeast(0L)
   val parsedParking = (permitParkingText.trim().toLongOrNull() ?: 0L).coerceAtLeast(0L)
   val parsedOther = (otherExpenseText.trim().toLongOrNull() ?: 0L).coerceAtLeast(0L)
-  val breakdownTotal = parsedFuel + parsedToll + parsedBata + parsedParking + parsedOther
-
-  val totalExpense = if (isLegacyUncategorized && !expensesModified) {
-    booking.expenseAmount
-  } else {
-    breakdownTotal
-  }
+  val totalExpense = parsedFuel + parsedToll + parsedBata + parsedParking + parsedOther
   val netProfit = booking.totalAmount - totalExpense - booking.gstAmount
 
   CrmFormModalShell(
@@ -3092,46 +3061,23 @@ fun TripExpenseEntryDialog(
       permitParkingText = ""
       otherExpenseText = ""
       expenseNotesText = ""
-      expensesModified = true
     },
     onDismiss = onDismiss,
     onConfirm = {
-      val finalFuel = if (isLegacyUncategorized && !expensesModified) 0L else parsedFuel
-      val finalToll = if (isLegacyUncategorized && !expensesModified) 0L else parsedToll
-      val finalBata = if (isLegacyUncategorized && !expensesModified) 0L else parsedBata
-      val finalParking = if (isLegacyUncategorized && !expensesModified) 0L else parsedParking
-      val finalOther = if (isLegacyUncategorized && !expensesModified) 0L else parsedOther
-      val finalTotal = if (isLegacyUncategorized && !expensesModified) booking.expenseAmount else breakdownTotal
-
       onConfirm(
-        finalTotal,
+        totalExpense,
         (odometerKmText.trim().toLongOrNull() ?: booking.distanceKm).coerceAtLeast(0L),
-        finalFuel,
-        finalBata,
-        finalToll,
-        finalParking,
-        finalOther,
+        parsedFuel,
+        parsedBata,
+        parsedToll,
+        parsedParking,
+        parsedOther,
         expenseNotesText.trim()
       )
       onDismiss()
     }
   ) {
     UnifiedFormContainer {
-      if (isLegacyUncategorized && !expensesModified) {
-        Surface(
-          color = KpiOrangeBg,
-          shape = RoundedCornerShape(10.dp),
-          border = BorderStroke(1.dp, KpiOrangeIcon.copy(alpha = 0.35f)),
-          modifier = Modifier.fillMaxWidth()
-        ) {
-          Text(
-            text = "Previously saved total expense: ${formatInr(booking.expenseAmount)}. Enter individual expense fields below to replace, or leave blank to preserve.",
-            fontSize = 11.5.sp,
-            color = TextPrimaryDark,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-          )
-        }
-      }
       FormCalendarDateField(
         dateValue = expenseDate,
         onDateChange = { expenseDate = it },
@@ -3149,10 +3095,7 @@ fun TripExpenseEntryDialog(
       )
       FormFieldInput(
         value = fuelText,
-        onValueChange = {
-          fuelText = it
-          expensesModified = true
-        },
+        onValueChange = { fuelText = it },
         label = "Diesel / Fuel Expense (₹)",
         placeholder = "0",
         icon = Icons.Default.LocalGasStation,
@@ -3163,10 +3106,7 @@ fun TripExpenseEntryDialog(
       )
       FormFieldInput(
         value = tollText,
-        onValueChange = {
-          tollText = it
-          expensesModified = true
-        },
+        onValueChange = { tollText = it },
         label = "Toll Gate / FASTag Expense (₹)",
         placeholder = "0",
         icon = Icons.Default.Route,
@@ -3177,10 +3117,7 @@ fun TripExpenseEntryDialog(
       )
       FormFieldInput(
         value = driverBataText,
-        onValueChange = {
-          driverBataText = it
-          expensesModified = true
-        },
+        onValueChange = { driverBataText = it },
         label = "Driver Bata / Allowance (₹)",
         placeholder = "0",
         icon = Icons.Default.Badge,
@@ -3191,10 +3128,7 @@ fun TripExpenseEntryDialog(
       )
       FormFieldInput(
         value = permitParkingText,
-        onValueChange = {
-          permitParkingText = it
-          expensesModified = true
-        },
+        onValueChange = { permitParkingText = it },
         label = "Parking / Permit Expense (₹)",
         placeholder = "0",
         icon = Icons.Default.ReceiptLong,
@@ -3205,10 +3139,7 @@ fun TripExpenseEntryDialog(
       )
       FormFieldInput(
         value = otherExpenseText,
-        onValueChange = {
-          otherExpenseText = it
-          expensesModified = true
-        },
+        onValueChange = { otherExpenseText = it },
         label = "Other / Misc Expense (₹)",
         placeholder = "0",
         icon = Icons.Default.CurrencyRupee,

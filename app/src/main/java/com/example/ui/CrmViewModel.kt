@@ -253,37 +253,43 @@ class CrmViewModel(
 
     viewModelScope.launch {
       _isActionBusy.value = true
-      val rawBookingPayload = (existingBooking ?: Booking()).copy(
-        customerName = resolvedCustomer,
-        companyName = companyName.trim(),
-        customerAddress = customerAddress.trim(),
-        customerPhone = customerPhone.trim(),
-        pickupLocation = pickupLocation.trim(),
-        dropLocation = dropLocation.trim(),
-        tripPackage = tripPackage.ifBlank { "One-Way Cab" },
-        vehicleCategory = vehicleCategory.ifBlank { "Sedan" },
-        vehicleModel = vehicleModel.trim(),
-        vehicleNumber = vehicleNumber.trim(),
-        driverName = driverName.trim(),
-        driverPhone = driverPhone.trim(),
-        tripStatus = resolvedTripStatus,
-        paymentStatus = paymentStatus.ifBlank { "Paid" },
-        paymentChannel = paymentChannel.trim().ifBlank { "UPI" },
-        baseAmount = safeBase,
-        tollCharges = safeToll,
-        parkingCharges = safeParking,
-        gstAmount = safeGst,
-        totalAmount = totalAmount.coerceAtLeast(0L),
-        expenseAmount = expenseAmount.coerceAtLeast(0L),
-        fuelExpense = fuelExpense.coerceAtLeast(0L),
-        driverBata = driverBata.coerceAtLeast(0L),
-        tollExpense = tollExpense.coerceAtLeast(0L),
-        parkingExpense = parkingExpense.coerceAtLeast(0L),
-        otherExpense = otherExpense.coerceAtLeast(0L),
-        expenseNotes = expenseNotes.trim(),
-        distanceKm = distanceKm.coerceAtLeast(0L),
-        tripDate = tripDate.trim().ifBlank { todayDateString() },
-      )
+        val safeFuelExp = fuelExpense.coerceAtLeast(0L)
+        val safeBataExp = driverBata.coerceAtLeast(0L)
+        val safeTollExp = tollExpense.coerceAtLeast(0L)
+        val safeParkingExp = parkingExpense.coerceAtLeast(0L)
+        val safeOtherExp = otherExpense.coerceAtLeast(0L)
+        val exactTripExpensesTotal = safeFuelExp + safeBataExp + safeTollExp + safeParkingExp + safeOtherExp
+        val rawBookingPayload = (existingBooking ?: Booking()).copy(
+          customerName = resolvedCustomer,
+          companyName = companyName.trim(),
+          customerAddress = customerAddress.trim(),
+          customerPhone = customerPhone.trim(),
+          pickupLocation = pickupLocation.trim(),
+          dropLocation = dropLocation.trim(),
+          tripPackage = tripPackage.ifBlank { "One-Way Cab" },
+          vehicleCategory = vehicleCategory.ifBlank { "Sedan" },
+          vehicleModel = vehicleModel.trim(),
+          vehicleNumber = vehicleNumber.trim(),
+          driverName = driverName.trim(),
+          driverPhone = driverPhone.trim(),
+          tripStatus = resolvedTripStatus,
+          paymentStatus = paymentStatus.ifBlank { "Paid" },
+          paymentChannel = paymentChannel.trim().ifBlank { "UPI" },
+          baseAmount = safeBase,
+          tollCharges = safeToll,
+          parkingCharges = safeParking,
+          gstAmount = safeGst,
+          totalAmount = totalAmount.coerceAtLeast(0L),
+          expenseAmount = exactTripExpensesTotal,
+          fuelExpense = safeFuelExp,
+          driverBata = safeBataExp,
+          tollExpense = safeTollExp,
+          parkingExpense = safeParkingExp,
+          otherExpense = safeOtherExp,
+          expenseNotes = expenseNotes.trim(),
+          distanceKm = distanceKm.coerceAtLeast(0L),
+          tripDate = tripDate.trim().ifBlank { todayDateString() },
+        )
 
       val isEdit = existingBooking != null && existingBooking.id.isNotBlank() && existingBooking.createdAt != null
       // Before saving the booking, resolve & link existing customer (Conditions 1, 2, 3) or create a new one
@@ -498,15 +504,21 @@ class CrmViewModel(
     otherExpense: Long = booking.otherExpense,
     expenseNotes: String = booking.expenseNotes,
   ) {
+    val safeFuelExp = fuelExpense.coerceAtLeast(0L)
+    val safeBataExp = driverBata.coerceAtLeast(0L)
+    val safeTollExp = tollExpense.coerceAtLeast(0L)
+    val safeParkingExp = parkingExpense.coerceAtLeast(0L)
+    val safeOtherExp = otherExpense.coerceAtLeast(0L)
+    val exactTripExpensesTotal = safeFuelExp + safeBataExp + safeTollExp + safeParkingExp + safeOtherExp
     viewModelScope.launch {
       repository.updateBooking(
         booking.copy(
-          expenseAmount = newExpense.coerceAtLeast(0L),
-          fuelExpense = fuelExpense.coerceAtLeast(0L),
-          driverBata = driverBata.coerceAtLeast(0L),
-          tollExpense = tollExpense.coerceAtLeast(0L),
-          parkingExpense = parkingExpense.coerceAtLeast(0L),
-          otherExpense = otherExpense.coerceAtLeast(0L),
+          expenseAmount = exactTripExpensesTotal,
+          fuelExpense = safeFuelExp,
+          driverBata = safeBataExp,
+          tollExpense = safeTollExp,
+          parkingExpense = safeParkingExp,
+          otherExpense = safeOtherExp,
           expenseNotes = expenseNotes.trim(),
           distanceKm = newDistanceKm.coerceAtLeast(0L)
         )

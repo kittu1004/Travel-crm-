@@ -62,6 +62,7 @@ import com.example.data.Customer
 import com.example.data.Driver
 import com.example.data.InflowCategory
 import com.example.data.Vehicle
+import com.example.data.calculatedTripExpenses
 import com.example.ui.formatInr
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardSurface
@@ -147,7 +148,7 @@ fun DashboardOverviewContent(
     .sumOf { it.gstAmount }
 
   val totalRevenue = validBookings.sumOf { it.totalAmount }
-  val tripExpenses = validBookings.sumOf { it.expenseAmount }
+  val tripExpenses = validBookings.sumOf { it.calculatedTripExpenses() }
   val maintExpenses = vehicles.sumOf { it.maintenanceCost }
   val netProfit = totalRevenue - (tripExpenses + maintExpenses) - totalGst
 
@@ -506,7 +507,7 @@ fun RevenueCashflowPerformanceCard(
 
       val paidCount = filteredBookings.count { it.paymentStatus == "Paid" }
       val pendingCount = filteredBookings.count { it.paymentStatus != "Paid" }
-      val tripExpensesTotal = filteredBookings.sumOf { it.expenseAmount }
+      val tripExpensesTotal = filteredBookings.sumOf { it.calculatedTripExpenses() }
       val netOperatingCashflow = grossBilled - tripExpensesTotal - gstTotal
 
       // Interactive Multi-Stage Cashflow Flow Diagram Container

@@ -69,6 +69,7 @@ import com.example.R
 import com.example.data.Booking
 import com.example.data.Customer
 import com.example.data.Vehicle
+import com.example.data.calculatedTripExpenses
 import com.example.ui.formatInr
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardSurface
@@ -1836,13 +1837,13 @@ suspend fun generateFinancialHistoryPdf(
     val totalRevenue = validBookings.sumOf { it.totalAmount }
     val paidRevenue = validBookings.filter { it.paymentStatus == "Paid" }.sumOf { it.totalAmount }
     val pendingRevenue = validBookings.filter { it.paymentStatus != "Paid" }.sumOf { it.totalAmount }
-    val tripExpenses = validBookings.sumOf { it.expenseAmount }
-    val totalFuelExp = validBookings.sumOf { it.fuelExpense }
-    val totalBataExp = validBookings.sumOf { it.driverBata }
-    val totalTollExp = validBookings.sumOf { it.tollExpense }
-    val totalParkingExp = validBookings.sumOf { it.parkingExpense }
-    val totalOtherExp = validBookings.sumOf { it.otherExpense }
-    val hasExpenseCategoryTotals = (totalFuelExp + totalBataExp + totalTollExp + totalParkingExp + totalOtherExp) > 0L
+    val totalFuelExp = validBookings.sumOf { it.fuelExpense.coerceAtLeast(0L) }
+    val totalBataExp = validBookings.sumOf { it.driverBata.coerceAtLeast(0L) }
+    val totalTollExp = validBookings.sumOf { it.tollExpense.coerceAtLeast(0L) }
+    val totalParkingExp = validBookings.sumOf { it.parkingExpense.coerceAtLeast(0L) }
+    val totalOtherExp = validBookings.sumOf { it.otherExpense.coerceAtLeast(0L) }
+    val tripExpenses = validBookings.sumOf { it.calculatedTripExpenses() }
+    val hasExpenseCategoryTotals = tripExpenses > 0L
     val maintenanceExpenses = vehicles.sumOf { it.maintenanceCost }
     val totalExpenses = tripExpenses + maintenanceExpenses
     val totalGst = validBookings.sumOf { it.gstAmount }
@@ -1983,11 +1984,12 @@ suspend fun generateFinancialHistoryPdf(
 
     var rowY = tableY + 44f
     validBookings.take(16).forEach { b ->
-      val tripProfit = b.totalAmount - b.expenseAmount - b.gstAmount
+      val tripExpVal = b.calculatedTripExpenses()
+      val tripProfit = b.totalAmount - tripExpVal - b.gstAmount
       canvas.drawText(com.example.data.formatToDdMmYyyy(b.tripDate), 46f, rowY, bodyPaint)
       canvas.drawText(b.customerName.ifBlank { "Customer" }.take(28), 118f, rowY, bodyPaint)
       canvas.drawText(formatInr(b.totalAmount), 315f, rowY, boldBodyPaint)
-      canvas.drawText(formatInr(b.expenseAmount), 405f, rowY, bodyPaint)
+      canvas.drawText(formatInr(tripExpVal), 405f, rowY, bodyPaint)
       canvas.drawText(formatInr(tripProfit), 490f, rowY, boldBodyPaint)
       canvas.drawLine(36f, rowY + 7f, 559f, rowY + 7f, borderPaint)
       rowY += 24f
@@ -2024,7 +2026,7 @@ fun FinancialReportPdfDownloadDialog(
     filterBookingsByDateRange(bookings.filter { it.tripStatus != "Cancelled" }, fromDate, toDate)
   }
   val totalRevenue = remember(validBookings) { validBookings.sumOf { it.totalAmount } }
-  val tripExpenses = remember(validBookings) { validBookings.sumOf { it.expenseAmount } }
+  val tripExpenses = remember(validBookings) { validBookings.sumOf { it.calculatedTripExpenses() } }
   val maintenanceExpenses = remember(vehicles) { vehicles.sumOf { it.maintenanceCost } }
   val totalExpenses = tripExpenses + maintenanceExpenses
   val totalGst = remember(validBookings) { validBookings.sumOf { it.gstAmount } }

@@ -183,6 +183,13 @@ fun Booking.expenseBreakdownSum(): Long =
     parkingExpense.coerceAtLeast(0L) +
     otherExpense.coerceAtLeast(0L)
 
+/**
+ * Returns the exact Total Trip Expenses for a booking: strictly the sum of the
+ * user-entered Trip Expenses form fields (Fuel + Driver Bata + Toll Gate + Parking + Other).
+ * Empty fields are treated as 0 and no amounts from other fields or categories are added.
+ */
+fun Booking.calculatedTripExpenses(): Long = expenseBreakdownSum()
+
 fun Booking.hasIndividualExpenseBreakdown(): Boolean =
   fuelExpense > 0L ||
     driverBata > 0L ||

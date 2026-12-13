@@ -90,6 +90,7 @@ import com.example.data.Lead
 import com.example.data.PaymentRecord
 import com.example.data.Vehicle
 import com.example.data.bookingMatchesCustomer
+import com.example.data.calculatedTripExpenses
 import com.example.data.findMatchingCustomer
 import com.example.data.formatToDdMmYyyy
 import com.example.data.hasIndividualExpenseBreakdown
@@ -612,7 +613,8 @@ fun CrmModuleDispatcher(
                         fontSize = 11.5.sp,
                         color = TextSecondarySlate
                       )
-                      if (booking.expenseAmount > 0L || booking.hasIndividualExpenseBreakdown()) {
+                      val tripExpTotal = booking.calculatedTripExpenses()
+                      if (tripExpTotal > 0L) {
                         val breakdownItems = buildList {
                           if (booking.fuelExpense > 0L) add("Fuel: ${formatInr(booking.fuelExpense)}")
                           if (booking.driverBata > 0L) add("Driver Bata: ${formatInr(booking.driverBata)}")
@@ -621,9 +623,9 @@ fun CrmModuleDispatcher(
                           if (booking.otherExpense > 0L) add("Other: ${formatInr(booking.otherExpense)}")
                         }
                         val breakdownSuffix = if (breakdownItems.isNotEmpty()) " (${breakdownItems.joinToString(" • ")})" else ""
-                        val netProfit = booking.totalAmount - booking.expenseAmount - booking.gstAmount
+                        val netProfit = booking.totalAmount - tripExpTotal - booking.gstAmount
                         Text(
-                          text = "Trip Expenses: ${formatInr(booking.expenseAmount)}$breakdownSuffix • Net: ${formatInr(netProfit)}",
+                          text = "Trip Expenses: ${formatInr(tripExpTotal)}$breakdownSuffix • Net: ${formatInr(netProfit)}",
                           fontSize = 11.sp,
                           fontWeight = FontWeight.SemiBold,
                           color = KpiOrangeIcon
@@ -1704,7 +1706,8 @@ fun CrmModuleDispatcher(
       } else {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
           bookings.forEach { b ->
-            val netMargin = b.totalAmount - b.expenseAmount - b.gstAmount
+            val tripExpTotal = b.calculatedTripExpenses()
+            val netMargin = b.totalAmount - tripExpTotal - b.gstAmount
             Card(
               shape = RoundedCornerShape(18.dp),
               colors = CardDefaults.cardColors(containerColor = CardSurface),
@@ -1776,7 +1779,7 @@ fun CrmModuleDispatcher(
                       horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                       Text("Billed: ${formatInr(b.totalAmount)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimaryDark)
-                      Text("Expenses: ${formatInr(b.expenseAmount)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = KpiOrangeIcon)
+                      Text("Expenses: ${formatInr(tripExpTotal)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = KpiOrangeIcon)
                       Text(
                         "Net: ${formatInr(netMargin)}",
                         fontSize = 13.sp,
@@ -1784,11 +1787,7 @@ fun CrmModuleDispatcher(
                         color = KpiGreenIcon
                       )
                     }
-                    val breakdownLine = if (b.hasIndividualExpenseBreakdown() || b.expenseAmount == 0L) {
-                      "Fuel: ${formatInr(b.fuelExpense)} • Driver Bata: ${formatInr(b.driverBata)} • Toll Gate: ${formatInr(b.tollExpense)} • Parking: ${formatInr(b.parkingExpense)} • Other: ${formatInr(b.otherExpense)}"
-                    } else {
-                      "Saved Trip Expenses: ${formatInr(b.expenseAmount)}"
-                    }
+                    val breakdownLine = "Fuel: ${formatInr(b.fuelExpense)} • Driver Bata: ${formatInr(b.driverBata)} • Toll Gate: ${formatInr(b.tollExpense)} • Parking: ${formatInr(b.parkingExpense)} • Other: ${formatInr(b.otherExpense)}"
                     Text(
                       text = breakdownLine,
                       fontSize = 11.sp,
@@ -2468,7 +2467,7 @@ fun CrmModuleDispatcher(
       val totalRevenue = valid.sumOf { it.totalAmount }
       val realizedRevenue = valid.filter { it.paymentStatus == "Paid" }.sumOf { it.totalAmount }
       val pendingRevenue = valid.filter { it.paymentStatus != "Paid" }.sumOf { it.totalAmount }
-      val totalTripExpenses = valid.sumOf { it.expenseAmount }
+      val totalTripExpenses = valid.sumOf { it.calculatedTripExpenses() }
       val totalVehicleMaintenanceExpenses = vehicles.sumOf { it.maintenanceCost }
       val combinedExpenses = totalTripExpenses + totalVehicleMaintenanceExpenses
       val totalGstCollected = valid.sumOf { it.gstAmount }
@@ -2758,8 +2757,9 @@ fun CrmModuleDispatcher(
                       }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                      val tripExpVal = b.calculatedTripExpenses()
                       Text(
-                        text = formatInr(b.expenseAmount),
+                        text = formatInr(tripExpVal),
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 13.sp,
                         color = KpiOrangeIcon
@@ -2848,7 +2848,8 @@ fun CrmModuleDispatcher(
                 HorizontalDivider(color = CardBorder)
                 Text("Saved Trip-by-Trip Profits History (${valid.size})", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = KpiGreenIcon)
                 valid.forEachIndexed { idx, b ->
-                  val tripProfit = b.totalAmount - b.expenseAmount - b.gstAmount
+                  val tripExpVal = b.calculatedTripExpenses()
+                  val tripProfit = b.totalAmount - tripExpVal - b.gstAmount
                   Row(
                     modifier = Modifier
                       .fillMaxWidth()
@@ -2866,7 +2867,7 @@ fun CrmModuleDispatcher(
                         color = TextPrimaryDark
                       )
                       Text(
-                        text = "Date: ${formatToDdMmYyyy(b.tripDate)} • Revenue: ${formatInr(b.totalAmount)} • Expense: ${formatInr(b.expenseAmount)}",
+                        text = "Date: ${formatToDdMmYyyy(b.tripDate)} • Revenue: ${formatInr(b.totalAmount)} • Expense: ${formatInr(tripExpVal)}",
                         fontSize = 11.sp,
                         color = TextSecondarySlate
                       )
@@ -2927,9 +2928,10 @@ fun CrmModuleDispatcher(
                 val csvBuilder = StringBuilder()
                 csvBuilder.append("Date,Customer,Route,Category,VehicleModel,VehicleNo,Driver,PaymentStatus,RevenueINR,FuelExpenseINR,DriverBataINR,TollExpenseINR,ParkingExpenseINR,OtherExpenseINR,ExpenseINR,GSTINR,NetProfitINR\n")
                 valid.forEach { b ->
-                  val netProfit = b.totalAmount - b.expenseAmount - b.gstAmount
+                  val tripExpVal = b.calculatedTripExpenses()
+                  val netProfit = b.totalAmount - tripExpVal - b.gstAmount
                   csvBuilder.append(
-                    "${formatToDdMmYyyy(b.tripDate)},${b.customerName},${b.pickupLocation} to ${b.dropLocation},${b.vehicleCategory},${b.vehicleModel},${b.vehicleNumber},${b.driverName},${b.paymentStatus},${b.totalAmount},${b.fuelExpense},${b.driverBata},${b.tollExpense},${b.parkingExpense},${b.otherExpense},${b.expenseAmount},${b.gstAmount},$netProfit\n"
+                    "${formatToDdMmYyyy(b.tripDate)},${b.customerName},${b.pickupLocation} to ${b.dropLocation},${b.vehicleCategory},${b.vehicleModel},${b.vehicleNumber},${b.driverName},${b.paymentStatus},${b.totalAmount},${b.fuelExpense},${b.driverBata},${b.tollExpense},${b.parkingExpense},${b.otherExpense},$tripExpVal,${b.gstAmount},$netProfit\n"
                   )
                 }
                 val sendIntent = Intent(Intent.ACTION_SEND).apply {

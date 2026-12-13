@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.Booking
 import com.example.data.PaymentRecord
 import com.example.data.Vehicle
+import com.example.data.calculatedTripExpenses
 import com.example.data.formatToDdMmYyyy
 import com.example.ui.formatInr
 import java.util.Calendar
@@ -230,27 +231,14 @@ private fun buildFiveCategoryExpenseSlices(
   var tripFuel = 0L
   var tripDriverBata = 0L
   var tripTollAndParking = 0L
-  var tripOtherOrLegacy = 0L
+  var tripOther = 0L
 
   bookings.forEach { b ->
-    val f = b.fuelExpense.coerceAtLeast(0L)
-    val d = b.driverBata.coerceAtLeast(0L)
-    val t = b.tollExpense.coerceAtLeast(0L)
-    val p = b.parkingExpense.coerceAtLeast(0L)
-    val o = b.otherExpense.coerceAtLeast(0L)
-    val breakdownSum = f + d + t + p + o
-    if (breakdownSum > 0L) {
-      tripFuel += f
-      tripDriverBata += d
-      tripTollAndParking += t + p
-      tripOtherOrLegacy += o
-      val uncategorizedRemainder = (b.expenseAmount.coerceAtLeast(0L) - breakdownSum).coerceAtLeast(0L)
-      tripOtherOrLegacy += uncategorizedRemainder
-    } else if (b.expenseAmount > 0L) {
-      tripOtherOrLegacy += b.expenseAmount.coerceAtLeast(0L)
-    }
+    tripFuel += b.fuelExpense.coerceAtLeast(0L)
+    tripDriverBata += b.driverBata.coerceAtLeast(0L)
+    tripTollAndParking += b.tollExpense.coerceAtLeast(0L) + b.parkingExpense.coerceAtLeast(0L)
+    tripOther += b.otherExpense.coerceAtLeast(0L)
   }
-  val bookingTollsAndParking = bookings.sumOf { (it.tollCharges + it.parkingCharges).coerceAtLeast(0L) }
 
   var fuelAndMaintPayments = 0L
   var driverPayments = 0L
@@ -288,8 +276,8 @@ private fun buildFiveCategoryExpenseSlices(
   val fuelAndFleetAmt = tripFuel + maintenanceCost.coerceAtLeast(0L) + fuelAndMaintPayments
   val driverStaffAmt = tripDriverBata + driverPayments
   val marketingAmt = marketingPayments
-  val permitsTollsAmt = tripTollAndParking + bookingTollsAndParking + permitsPayments
-  val officeMiscAmt = tripOtherOrLegacy + officeMiscPayments
+  val permitsTollsAmt = tripTollAndParking + permitsPayments
+  val officeMiscAmt = tripOther + officeMiscPayments
 
   val rawItems = listOf(
     Triple("Fuel & Fleet Maintenance", fuelAndFleetAmt, Triple(SliceFuelRed, SliceFuelRedDark, Icons.Default.DirectionsCar)),
@@ -352,7 +340,7 @@ private fun computeRevenuePerformanceReport(
     .filter { (_, d) -> d == null || d.year == todayParsed.year }
     .map { it.first }
   val yearlyRev = yearlyBookings.sumOf { it.totalAmount }
-  val yearlyExp = yearlyBookings.sumOf { it.expenseAmount + it.tollCharges + it.parkingCharges } +
+  val yearlyExp = yearlyBookings.sumOf { it.calculatedTripExpenses() } +
     yearlyPayments.sumOf { it.amount } + totalMaint
   val yearlyNet = yearlyRev - yearlyExp
 
@@ -383,7 +371,7 @@ private fun computeRevenuePerformanceReport(
   if (currentMonthBookings.isNotEmpty() || currentMonthPayments.isNotEmpty()) {
     monthlyCount = currentMonthBookings.size
     monthlyRev = currentMonthBookings.sumOf { it.totalAmount }
-    monthlyExp = currentMonthBookings.sumOf { it.expenseAmount + it.tollCharges + it.parkingCharges } +
+    monthlyExp = currentMonthBookings.sumOf { it.calculatedTripExpenses() } +
       currentMonthPayments.sumOf { it.amount } + currentMonthMaint
   } else {
     monthlyCount = (yearlyBookings.size.toDouble() / distinctActiveMonths).roundToInt()
@@ -425,7 +413,7 @@ private fun computeRevenuePerformanceReport(
     todayBookings.isNotEmpty() || todayPayments.isNotEmpty() -> {
       dailyCount = todayBookings.size
       dailyRev = todayBookings.sumOf { it.totalAmount }
-      dailyExp = todayBookings.sumOf { it.expenseAmount + it.tollCharges + it.parkingCharges } +
+      dailyExp = todayBookings.sumOf { it.calculatedTripExpenses() } +
         todayPayments.sumOf { it.amount }
     }
     distinctActiveDaysInMonth > 0 -> {
