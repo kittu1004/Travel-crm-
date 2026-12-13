@@ -3451,19 +3451,18 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
   const activeCabSpec = getCabOptionByCategory(existing.vehicleCategory);
   const initPickupTime = existing.pickupTime || defaultPickupTime24h();
 
-  const hasSavedFuel = existing.id && (existing.fuelExpense !== undefined && existing.fuelExpense !== '' && existing.fuelExpense !== null);
-  const initFuelVal = hasSavedFuel
-    ? String(existing.fuelExpense)
-    : (existing.id && Number(existing.expenseAmount) > 0 ? String(existing.expenseAmount) : '');
-  const initBata = Number(existing.driverBata) || 0;
-  const initTollExp = Number(existing.tollExpense) || 0;
-  const initParkExp = Number(existing.parkingExpense) || 0;
-  const initOtherExp = Number(existing.otherExpense) || 0;
-  const initFuelNum = initFuelVal !== '' && !Number.isNaN(Number(initFuelVal)) ? Math.max(0, Number(initFuelVal)) : 0;
-  const initTotalExpenses = initFuelNum + initBata + initTollExp + initParkExp + initOtherExp;
+  // Strictly load each expense field from its own saved value (never copy total into Fuel or split across fields)
+  const initFuelNum = Math.max(0, Number(existing.fuelExpense) || 0);
+  const initFuelVal = initFuelNum > 0 ? String(initFuelNum) : '';
+  const initBata = Math.max(0, Number(existing.driverBata) || 0);
+  const initTollExp = Math.max(0, Number(existing.tollExpense) || 0);
+  const initParkExp = Math.max(0, Number(existing.parkingExpense) || 0);
+  const initOtherExp = Math.max(0, Number(existing.otherExpense) || 0);
+  const initBreakdownSum = initFuelNum + initBata + initTollExp + initParkExp + initOtherExp;
+  const isLegacyUncatExp = Boolean(existing.id && Number(existing.expenseAmount) > 0 && initBreakdownSum === 0);
+  const initTotalExpenses = isLegacyUncatExp ? Math.max(0, Number(existing.expenseAmount) || 0) : initBreakdownSum;
   const initNetProfit = initTotal - initTotalExpenses - initGst;
-  const isFuelValidInit = initFuelVal !== '' && !Number.isNaN(Number(initFuelVal)) && Number(initFuelVal) >= 0;
-  const canSaveInit = isInvoiceForm || isFuelValidInit;
+  const canSaveInit = true;
 
   const cabSelectOptions = CAB_OPTIONS.map(c => `
     <option value="${c.category}" ${activeCabSpec.category === c.category ? 'selected' : ''}>${c.label}</option>
@@ -3713,7 +3712,7 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
 
         ${!isInvoiceForm ? `
           <!-- Form 2: Integrated Trip Expenses Form (Sharp, Opaque & Consistent with Booking Details Form) -->
-          <div id="${prefix}-trip-expenses-section" style="margin-top:18px; padding:16px; border-radius:14px; background:#FFFFFF; border:1.5px solid #CBD9F3; box-shadow:none; opacity:1;">
+          <div id="${prefix}-trip-expenses-section" data-expenses-touched="false" data-legacy-expense="${isLegacyUncatExp ? initTotalExpenses : 0}" style="margin-top:18px; padding:16px; border-radius:14px; background:#FFFFFF; border:1.5px solid #CBD9F3; box-shadow:none; opacity:1;">
             <div style="margin-bottom:14px; padding:12px 14px; border-radius:10px; background:#FFF7ED; border:1.5px solid #FB923C; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
               <div>
                 <div style="font-size:14.5px; font-weight:800; color:#9A3412;">2. Trip Expenses Form</div>
@@ -3723,38 +3722,38 @@ function buildBookingFormFieldsHtml(existing = {}, isInvoiceForm = false, prefix
 
             <div class="cbf-grid-5" style="margin-bottom:12px;">
               <div>
-                <label class="cbf-label amber">&#9981; Fuel Expenses (&#8377;) *</label>
+                <label class="cbf-label amber">&#9981; Fuel Expenses (&#8377;)</label>
                 <div class="cbf-input-wrap" style="border:1.5px solid #EA580C; background:#F8FAFC;">
                   <span class="cbf-icon">&#8377;</span>
-                  <input type="number" id="${prefix}-exp-fuel" min="0" placeholder="Enter fuel expense" value="${escapeHtml(initFuelVal)}" oninput="recalcBookingTripExpenses('${prefix}')" required />
+                  <input type="number" id="${prefix}-exp-fuel" min="0" placeholder="0" value="${escapeHtml(initFuelVal)}" oninput="recalcBookingTripExpenses('${prefix}', true)" />
                 </div>
               </div>
               <div>
                 <label class="cbf-label">Driver Bata / Allowance (&#8377;)</label>
                 <div class="cbf-input-wrap">
                   <span class="cbf-icon">&#8377;</span>
-                  <input type="number" id="${prefix}-exp-bata" min="0" placeholder="0" value="${initBata || ''}" oninput="recalcBookingTripExpenses('${prefix}')" />
+                  <input type="number" id="${prefix}-exp-bata" min="0" placeholder="0" value="${initBata || ''}" oninput="recalcBookingTripExpenses('${prefix}', true)" />
                 </div>
               </div>
               <div>
-                <label class="cbf-label">Toll / FASTag Expense (&#8377;)</label>
+                <label class="cbf-label">Toll Gate / FASTag Expense (&#8377;)</label>
                 <div class="cbf-input-wrap">
                   <span class="cbf-icon">&#8377;</span>
-                  <input type="number" id="${prefix}-exp-toll" min="0" placeholder="0" value="${initTollExp || ''}" oninput="recalcBookingTripExpenses('${prefix}')" />
+                  <input type="number" id="${prefix}-exp-toll" min="0" placeholder="0" value="${initTollExp || ''}" oninput="recalcBookingTripExpenses('${prefix}', true)" />
                 </div>
               </div>
               <div>
                 <label class="cbf-label">Parking / Permit Expense (&#8377;)</label>
                 <div class="cbf-input-wrap">
                   <span class="cbf-icon">&#8377;</span>
-                  <input type="number" id="${prefix}-exp-parking" min="0" placeholder="0" value="${initParkExp || ''}" oninput="recalcBookingTripExpenses('${prefix}')" />
+                  <input type="number" id="${prefix}-exp-parking" min="0" placeholder="0" value="${initParkExp || ''}" oninput="recalcBookingTripExpenses('${prefix}', true)" />
                 </div>
               </div>
               <div>
                 <label class="cbf-label">Other / Misc Expense (&#8377;)</label>
                 <div class="cbf-input-wrap">
                   <span class="cbf-icon">&#8377;</span>
-                  <input type="number" id="${prefix}-exp-other" min="0" placeholder="0" value="${initOtherExp || ''}" oninput="recalcBookingTripExpenses('${prefix}')" />
+                  <input type="number" id="${prefix}-exp-other" min="0" placeholder="0" value="${initOtherExp || ''}" oninput="recalcBookingTripExpenses('${prefix}', true)" />
                 </div>
               </div>
             </div>
@@ -3863,20 +3862,26 @@ function recalcBookingGst(prefix) {
   recalcBookingTripExpenses(prefix);
 }
 
-function recalcBookingTripExpenses(prefix = 'bk') {
+function recalcBookingTripExpenses(prefix = 'bk', fromExpenseInput = false) {
   const fuelInput = document.getElementById(`${prefix}-exp-fuel`);
   if (!fuelInput) return;
 
-  const fuelRaw = String(fuelInput.value ?? '').trim();
-  const fuelNum = Number(fuelRaw);
-  const isFuelEntered = fuelRaw !== '' && !Number.isNaN(fuelNum) && fuelNum >= 0;
+  const sectionEl = document.getElementById(`${prefix}-trip-expenses-section`);
+  if (fromExpenseInput && sectionEl) {
+    sectionEl.dataset.expensesTouched = 'true';
+  }
+  const expensesTouched = sectionEl ? sectionEl.dataset.expensesTouched === 'true' : true;
+  const legacyExpense = sectionEl ? (Math.max(0, Number(sectionEl.dataset.legacyExpense) || 0)) : 0;
 
-  const fuel = isFuelEntered ? fuelNum : 0;
+  const fuel = Math.max(0, Number(fuelInput.value) || 0);
   const bata = Math.max(0, Number(document.getElementById(`${prefix}-exp-bata`)?.value) || 0);
   const tollExp = Math.max(0, Number(document.getElementById(`${prefix}-exp-toll`)?.value) || 0);
   const parkExp = Math.max(0, Number(document.getElementById(`${prefix}-exp-parking`)?.value) || 0);
   const otherExp = Math.max(0, Number(document.getElementById(`${prefix}-exp-other`)?.value) || 0);
-  const totalTripExpenses = fuel + bata + tollExp + parkExp + otherExp;
+  const breakdownSum = fuel + bata + tollExp + parkExp + otherExp;
+  const totalTripExpenses = (!expensesTouched && breakdownSum === 0 && legacyExpense > 0)
+    ? legacyExpense
+    : breakdownSum;
 
   const hiddenExpEl = document.getElementById(`${prefix}-expense`);
   if (hiddenExpEl) hiddenExpEl.value = String(totalTripExpenses);
@@ -3903,7 +3908,7 @@ function recalcBookingTripExpenses(prefix = 'bk') {
   }
 
   const errEl = document.getElementById(`${prefix}-validation-error`);
-  if (errEl && errEl.style && isFuelEntered) {
+  if (errEl && errEl.style && fromExpenseInput) {
     errEl.style.display = 'none';
     errEl.textContent = '';
   }
@@ -3962,9 +3967,18 @@ function renderBookingHistorySection() {
           <div>
             <div class="icy-total-text">Total: ${formatInr(b.totalAmount)}</div>
             <div class="icy-breakdown-text">Base: ${formatInr(b.baseAmount)} • Toll: ${formatInr(b.tollCharges)} • Parking: ${formatInr(b.parkingCharges || 0)} • GST (${b.gstPercent || 0}%): ${formatInr(b.gstAmount)}</div>
-            ${(Number(b.expenseAmount) > 0 || (b.fuelExpense !== undefined && b.fuelExpense !== ''))
-              ? `<div class="icy-breakdown-text" style="color:#B45309; font-weight:700;">Trip Expenses: ${formatInr(b.expenseAmount || 0)}${b.fuelExpense !== undefined && b.fuelExpense !== '' ? ` (Fuel: ${formatInr(b.fuelExpense)})` : ''} • Net Profit: ${formatInr((Number(b.totalAmount) || 0) - (Number(b.expenseAmount) || 0) - (Number(b.gstAmount) || 0))}</div>`
-              : ''}
+            ${(() => {
+              const expParts = [];
+              if (Number(b.fuelExpense) > 0) expParts.push(`Fuel: ${formatInr(b.fuelExpense)}`);
+              if (Number(b.driverBata) > 0) expParts.push(`Driver Bata: ${formatInr(b.driverBata)}`);
+              if (Number(b.tollExpense) > 0) expParts.push(`Toll Gate: ${formatInr(b.tollExpense)}`);
+              if (Number(b.parkingExpense) > 0) expParts.push(`Parking: ${formatInr(b.parkingExpense)}`);
+              if (Number(b.otherExpense) > 0) expParts.push(`Other: ${formatInr(b.otherExpense)}`);
+              const totalExpVal = Number(b.expenseAmount) || 0;
+              if (totalExpVal <= 0 && expParts.length === 0) return '';
+              const partsLabel = expParts.length > 0 ? ` (${expParts.join(' • ')})` : '';
+              return `<div class="icy-breakdown-text" style="color:#B45309; font-weight:700;">Trip Expenses: ${formatInr(totalExpVal)}${partsLabel} • Net Profit: ${formatInr((Number(b.totalAmount) || 0) - totalExpVal - (Number(b.gstAmount) || 0))}</div>`;
+            })()}
           </div>
           <span class="status-badge ${b.paymentStatus === 'Paid' ? 'green' : 'amber'}" style="cursor:pointer;" onclick="toggleBookingPayment('${b.id}')">${b.paymentStatus} (${b.paymentChannel})</span>
         </div>
@@ -5023,6 +5037,11 @@ function recalcTripExpenseBreakdown(prefix = 'te', manualTotalOverride = false) 
   const other = Math.max(0, Number(document.getElementById(`${prefix}-exp-other`)?.value) || 0);
   const breakdownSum = fuel + bata + toll + parking + other;
 
+  const rootEl = document.getElementById(`${prefix}-form-root`);
+  if (rootEl && !manualTotalOverride) {
+    rootEl.dataset.breakdownTouched = 'true';
+  }
+
   const totalExpInput = document.getElementById(`${prefix}-expense`);
   let totalExp = Math.max(0, Number(totalExpInput?.value) || 0);
   if (!manualTotalOverride && totalExpInput) {
@@ -5053,8 +5072,10 @@ function submitTripExpensesForm(e, prefix = 'te') {
   const parking = Math.max(0, Number(document.getElementById(`${prefix}-exp-parking`)?.value) || 0);
   const other = Math.max(0, Number(document.getElementById(`${prefix}-exp-other`)?.value) || 0);
   const breakdownSum = fuel + bata + toll + parking + other;
+  const rootEl = document.getElementById(`${prefix}-form-root`);
+  const breakdownTouched = rootEl ? rootEl.dataset.breakdownTouched === 'true' : false;
   const enteredTotal = Math.max(0, Number(document.getElementById(`${prefix}-expense`)?.value) || 0);
-  const finalExpenseAmount = enteredTotal > 0 ? enteredTotal : breakdownSum;
+  const finalExpenseAmount = breakdownTouched ? breakdownSum : (enteredTotal > 0 ? enteredTotal : breakdownSum);
   const notes = document.getElementById(`${prefix}-exp-notes`)?.value.trim() || '';
 
   state.bookings = state.bookings.map(b => {
@@ -5161,7 +5182,7 @@ function buildTripExpensesFormHtml(completedTrips, activeTrip, prefix = 'te') {
             </div>
           </div>
           <div>
-            <label class="cbf-label">Toll / Fastag Expense (&#8377;)</label>
+            <label class="cbf-label">Toll Gate / FASTag Expense (&#8377;)</label>
             <div class="cbf-input-wrap">
               <span class="cbf-icon">&#8377;</span>
               <input type="number" id="${prefix}-exp-toll" min="0" placeholder="0" value="${tollExp || ''}" oninput="recalcTripExpenseBreakdown('${prefix}', false)" />
@@ -5271,7 +5292,13 @@ function renderTripExpensesSection() {
         <div class="icy-summary-box">
           <div>
             <div style="font-weight:800; color:var(--text-primary);">Gross Fare: ${formatInr(b.totalAmount)} • Total Trip Expenses: ${formatInr(b.expenseAmount)} • GST: ${formatInr(b.gstAmount)}</div>
-            <div class="icy-breakdown-text">Fuel: ${formatInr(b.fuelExpense || 0)} • Driver Bata: ${formatInr(b.driverBata || 0)} • Toll Exp: ${formatInr(b.tollExpense || 0)} • Parking Exp: ${formatInr(b.parkingExpense || 0)} • Other: ${formatInr(b.otherExpense || 0)}</div>
+            ${(() => {
+              const bSum = (Number(b.fuelExpense) || 0) + (Number(b.driverBata) || 0) + (Number(b.tollExpense) || 0) + (Number(b.parkingExpense) || 0) + (Number(b.otherExpense) || 0);
+              if (bSum > 0 || (Number(b.expenseAmount) || 0) === 0) {
+                return `<div class="icy-breakdown-text">Fuel: ${formatInr(b.fuelExpense || 0)} • Driver Bata: ${formatInr(b.driverBata || 0)} • Toll Gate: ${formatInr(b.tollExpense || 0)} • Parking: ${formatInr(b.parkingExpense || 0)} • Other: ${formatInr(b.otherExpense || 0)}</div>`;
+              }
+              return `<div class="icy-breakdown-text">Saved Trip Expenses: ${formatInr(b.expenseAmount || 0)}</div>`;
+            })()}
           </div>
           <div class="icy-total-text" style="color:var(--kpi-green-icon);">Net Profit: ${formatInr(netMargin)}</div>
         </div>
@@ -6112,6 +6139,12 @@ function renderReportsSection() {
   );
   const totalRevenue = valid.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
   const tripExpenses = valid.reduce((s, b) => s + (Number(b.expenseAmount) || 0), 0);
+  const sumFuel = valid.reduce((s, b) => s + (Number(b.fuelExpense) || 0), 0);
+  const sumBata = valid.reduce((s, b) => s + (Number(b.driverBata) || 0), 0);
+  const sumTollExp = valid.reduce((s, b) => s + (Number(b.tollExpense) || 0), 0);
+  const sumParkExp = valid.reduce((s, b) => s + (Number(b.parkingExpense) || 0), 0);
+  const sumOtherExp = valid.reduce((s, b) => s + (Number(b.otherExpense) || 0), 0);
+  const hasCatTotals = (sumFuel + sumBata + sumTollExp + sumParkExp + sumOtherExp) > 0;
   const vehExpenses = state.vehicles.reduce((s, v) => s + (Number(v.maintenanceCost) || 0), 0);
   const totalGst = valid.reduce((s, b) => s + (Number(b.gstAmount) || 0), 0);
   const netProfit = totalRevenue - (tripExpenses + vehExpenses) - totalGst;
@@ -6145,7 +6178,7 @@ function renderReportsSection() {
       <div class="card-main-heading" style="margin-bottom:10px;">Complete Revenue, Expenses &amp; Net Operating Profit Summary (${valid.length} Trips)</div>
       <div class="icy-summary-box">
         <div>Gross Billed Revenue: ${formatInr(totalRevenue)}</div>
-        <div>Combined Expenses: ${formatInr(tripExpenses + vehExpenses)}</div>
+        <div>Combined Expenses: ${formatInr(tripExpenses + vehExpenses)}${hasCatTotals ? `<div class="icy-breakdown-text">Trip Breakdown — Fuel: ${formatInr(sumFuel)} • Driver Bata: ${formatInr(sumBata)} • Toll Gate: ${formatInr(sumTollExp)} • Parking: ${formatInr(sumParkExp)} • Other: ${formatInr(sumOtherExp)}</div>` : ''}</div>
         <div>GST Collected: ${formatInr(totalGst)}</div>
         <div class="icy-total-text" style="color:var(--kpi-green-icon);">Net Profit: ${formatInr(netProfit)}</div>
       </div>
@@ -6736,6 +6769,11 @@ function collectBookingDraftFromDom(prefix = 'bk') {
     gstAmount: gst,
     totalAmount: total,
     expenseAmount: Number(document.getElementById(`${prefix}-expense`)?.value) || 0,
+    fuelExpense: Math.max(0, Number(document.getElementById(`${prefix}-exp-fuel`)?.value) || 0),
+    driverBata: Math.max(0, Number(document.getElementById(`${prefix}-exp-bata`)?.value) || 0),
+    tollExpense: Math.max(0, Number(document.getElementById(`${prefix}-exp-toll`)?.value) || 0),
+    parkingExpense: Math.max(0, Number(document.getElementById(`${prefix}-exp-parking`)?.value) || 0),
+    otherExpense: Math.max(0, Number(document.getElementById(`${prefix}-exp-other`)?.value) || 0),
     paymentStatus: document.getElementById(`${prefix}-pay-status`)?.value || 'Paid',
     paymentChannel: document.getElementById(`${prefix}-pay-channel`)?.value || 'UPI'
   };
@@ -7157,6 +7195,12 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
   const paidRevenue = validBookings.filter(b => b.paymentStatus === 'Paid').reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
   const pendingRevenue = validBookings.filter(b => b.paymentStatus !== 'Paid').reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
   const tripExpenses = validBookings.reduce((s, b) => s + (Number(b.expenseAmount) || 0), 0);
+  const sumFuelExp = validBookings.reduce((s, b) => s + (Number(b.fuelExpense) || 0), 0);
+  const sumBataExp = validBookings.reduce((s, b) => s + (Number(b.driverBata) || 0), 0);
+  const sumTollExp = validBookings.reduce((s, b) => s + (Number(b.tollExpense) || 0), 0);
+  const sumParkExp = validBookings.reduce((s, b) => s + (Number(b.parkingExpense) || 0), 0);
+  const sumOtherExp = validBookings.reduce((s, b) => s + (Number(b.otherExpense) || 0), 0);
+  const hasExpCatTotals = (sumFuelExp + sumBataExp + sumTollExp + sumParkExp + sumOtherExp) > 0;
   const maintenanceExpenses = state.vehicles.reduce((s, v) => s + (Number(v.maintenanceCost) || 0), 0);
   const totalExpenses = tripExpenses + maintenanceExpenses;
   const totalGst = validBookings.reduce((s, b) => s + (Number(b.gstAmount) || 0), 0);
@@ -7213,7 +7257,7 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
           <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(totalRevenue)}</span>
         </div>
         <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
-          <span>Total Trip Operating Expenses (${validBookings.length} Trips)</span>
+          <span>Total Trip Operating Expenses (${validBookings.length} Trips)${hasExpCatTotals ? `<br/><span style="font-size:11px; color:#475569; font-weight:600;">Fuel: ${formatInr(sumFuelExp)} | Driver Bata: ${formatInr(sumBataExp)} | Toll Gate: ${formatInr(sumTollExp)} | Parking: ${formatInr(sumParkExp)} | Other: ${formatInr(sumOtherExp)}</span>` : ''}</span>
           <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(tripExpenses)}</span>
         </div>
         <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
@@ -7452,6 +7496,7 @@ function submitBookingForm(e, existingId, prefix = 'bk') {
   }
 
   // Validate integrated Trip Expenses Form when present (Booking History New Booking screen)
+  // Save each entered expense field strictly as entered (empty = 0; never split or copy between fields)
   const fuelInputEl = document.getElementById(`${prefix}-exp-fuel`);
   let fuelExpenseVal = undefined;
   let driverBataVal = undefined;
@@ -7463,17 +7508,18 @@ function submitBookingForm(e, existingId, prefix = 'bk') {
 
   if (fuelInputEl) {
     const fuelRaw = String(fuelInputEl.value ?? '').trim();
-    const parsedFuel = Number(fuelRaw);
-    if (fuelRaw === '' || Number.isNaN(parsedFuel) || parsedFuel < 0) {
-      if (typeof fuelInputEl.focus === 'function') fuelInputEl.focus();
-      showFormError('Please enter Fuel Expenses before saving.');
-      return;
-    }
-    const parsedBata = Number(document.getElementById(`${prefix}-exp-bata`)?.value || 0);
-    const parsedTollExp = Number(document.getElementById(`${prefix}-exp-toll`)?.value || 0);
-    const parsedParkExp = Number(document.getElementById(`${prefix}-exp-parking`)?.value || 0);
-    const parsedOtherExp = Number(document.getElementById(`${prefix}-exp-other`)?.value || 0);
+    const parsedFuel = fuelRaw === '' ? 0 : Number(fuelRaw);
+    const bataRaw = String(document.getElementById(`${prefix}-exp-bata`)?.value ?? '').trim();
+    const parsedBata = bataRaw === '' ? 0 : Number(bataRaw);
+    const tollExpRaw = String(document.getElementById(`${prefix}-exp-toll`)?.value ?? '').trim();
+    const parsedTollExp = tollExpRaw === '' ? 0 : Number(tollExpRaw);
+    const parkExpRaw = String(document.getElementById(`${prefix}-exp-parking`)?.value ?? '').trim();
+    const parsedParkExp = parkExpRaw === '' ? 0 : Number(parkExpRaw);
+    const otherExpRaw = String(document.getElementById(`${prefix}-exp-other`)?.value ?? '').trim();
+    const parsedOtherExp = otherExpRaw === '' ? 0 : Number(otherExpRaw);
+
     if (
+      Number.isNaN(parsedFuel) || parsedFuel < 0 ||
       Number.isNaN(parsedBata) || parsedBata < 0 ||
       Number.isNaN(parsedTollExp) || parsedTollExp < 0 ||
       Number.isNaN(parsedParkExp) || parsedParkExp < 0 ||
@@ -7482,13 +7528,29 @@ function submitBookingForm(e, existingId, prefix = 'bk') {
       showFormError('All Trip Expenses values must be valid non-negative numbers.');
       return;
     }
-    fuelExpenseVal = parsedFuel;
-    driverBataVal = parsedBata;
-    tollExpenseVal = parsedTollExp;
-    parkingExpenseVal = parsedParkExp;
-    otherExpenseVal = parsedOtherExp;
-    expenseNotesVal = capitalizeFirstAlphabet(document.getElementById(`${prefix}-exp-notes`)?.value?.trim() || '');
-    resolvedExpenseAmount = parsedFuel + parsedBata + parsedTollExp + parsedParkExp + parsedOtherExp;
+
+    const sectionEl = document.getElementById(`${prefix}-trip-expenses-section`);
+    const expensesTouched = sectionEl ? sectionEl.dataset.expensesTouched === 'true' : true;
+    const legacyExpense = sectionEl ? Math.max(0, Number(sectionEl.dataset.legacyExpense) || 0) : 0;
+    const breakdownSum = parsedFuel + parsedBata + parsedTollExp + parsedParkExp + parsedOtherExp;
+
+    if (!expensesTouched && breakdownSum === 0 && legacyExpense > 0) {
+      fuelExpenseVal = 0;
+      driverBataVal = 0;
+      tollExpenseVal = 0;
+      parkingExpenseVal = 0;
+      otherExpenseVal = 0;
+      expenseNotesVal = capitalizeFirstAlphabet(document.getElementById(`${prefix}-exp-notes`)?.value?.trim() || '');
+      resolvedExpenseAmount = legacyExpense;
+    } else {
+      fuelExpenseVal = parsedFuel;
+      driverBataVal = parsedBata;
+      tollExpenseVal = parsedTollExp;
+      parkingExpenseVal = parsedParkExp;
+      otherExpenseVal = parsedOtherExp;
+      expenseNotesVal = capitalizeFirstAlphabet(document.getElementById(`${prefix}-exp-notes`)?.value?.trim() || '');
+      resolvedExpenseAmount = breakdownSum;
+    }
   }
 
   const gstPercent = Math.max(0, Number(document.getElementById(`${prefix}-gst-percent`)?.value) || 0);

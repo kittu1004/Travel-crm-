@@ -230,4 +230,41 @@ test("Shadow update & schema validation: rejects ghost fields and invalid enum v
       vehicleCategory: "Helicopter",
     })
   );
+
+  await assertFails(
+    bookingRef.set({
+      ...validBookingPayload(ALICE_UID),
+      tollExpense: -50,
+    })
+  );
+});
+
+test("Trip expenses exact fields: allows saving only Toll Gate expense with other expense fields at 0", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bookingRef = aliceDb.collection("users").doc(ALICE_UID).collection("bookings").doc("b_toll_only");
+
+  await assertSucceeds(
+    bookingRef.set({
+      ...validBookingPayload(ALICE_UID),
+      expenseAmount: 350,
+      fuelExpense: 0,
+      driverBata: 0,
+      tollExpense: 350,
+      parkingExpense: 0,
+      otherExpense: 0,
+      expenseNotes: "FASTag toll only",
+    })
+  );
+
+  await assertSucceeds(
+    bookingRef.update({
+      expenseAmount: 500,
+      fuelExpense: 0,
+      driverBata: 0,
+      tollExpense: 500,
+      parkingExpense: 0,
+      otherExpense: 0,
+      updatedAt: new Date(),
+    })
+  );
 });

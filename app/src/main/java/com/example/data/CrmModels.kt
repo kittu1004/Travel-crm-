@@ -164,11 +164,31 @@ data class Booking(
   val gstAmount: Long = 0L,
   val totalAmount: Long = 0L,
   val expenseAmount: Long = 0L,
+  val fuelExpense: Long = 0L,
+  val driverBata: Long = 0L,
+  val tollExpense: Long = 0L,
+  val parkingExpense: Long = 0L,
+  val otherExpense: Long = 0L,
+  val expenseNotes: String = "",
   val distanceKm: Long = 0L,
   val tripDate: String = "",
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
 )
+
+fun Booking.expenseBreakdownSum(): Long =
+  fuelExpense.coerceAtLeast(0L) +
+    driverBata.coerceAtLeast(0L) +
+    tollExpense.coerceAtLeast(0L) +
+    parkingExpense.coerceAtLeast(0L) +
+    otherExpense.coerceAtLeast(0L)
+
+fun Booking.hasIndividualExpenseBreakdown(): Boolean =
+  fuelExpense > 0L ||
+    driverBata > 0L ||
+    tollExpense > 0L ||
+    parkingExpense > 0L ||
+    otherExpense > 0L
 
 @IgnoreExtraProperties
 data class Driver(

@@ -92,6 +92,7 @@ import com.example.data.Vehicle
 import com.example.data.bookingMatchesCustomer
 import com.example.data.findMatchingCustomer
 import com.example.data.formatToDdMmYyyy
+import com.example.data.hasIndividualExpenseBreakdown
 import com.example.ui.formatInr
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardSurface
@@ -611,6 +612,23 @@ fun CrmModuleDispatcher(
                         fontSize = 11.5.sp,
                         color = TextSecondarySlate
                       )
+                      if (booking.expenseAmount > 0L || booking.hasIndividualExpenseBreakdown()) {
+                        val breakdownItems = buildList {
+                          if (booking.fuelExpense > 0L) add("Fuel: ${formatInr(booking.fuelExpense)}")
+                          if (booking.driverBata > 0L) add("Driver Bata: ${formatInr(booking.driverBata)}")
+                          if (booking.tollExpense > 0L) add("Toll Gate: ${formatInr(booking.tollExpense)}")
+                          if (booking.parkingExpense > 0L) add("Parking: ${formatInr(booking.parkingExpense)}")
+                          if (booking.otherExpense > 0L) add("Other: ${formatInr(booking.otherExpense)}")
+                        }
+                        val breakdownSuffix = if (breakdownItems.isNotEmpty()) " (${breakdownItems.joinToString(" • ")})" else ""
+                        val netProfit = booking.totalAmount - booking.expenseAmount - booking.gstAmount
+                        Text(
+                          text = "Trip Expenses: ${formatInr(booking.expenseAmount)}$breakdownSuffix • Net: ${formatInr(netProfit)}",
+                          fontSize = 11.sp,
+                          fontWeight = FontWeight.SemiBold,
+                          color = KpiOrangeIcon
+                        )
+                      }
                     }
                   }
                 }
@@ -1747,20 +1765,42 @@ fun CrmModuleDispatcher(
                   shape = RoundedCornerShape(12.dp),
                   modifier = Modifier.fillMaxWidth()
                 ) {
-                  Row(
+                  Column(
                     modifier = Modifier
                       .fillMaxWidth()
                       .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                   ) {
-                    Text("Billed: ${formatInr(b.totalAmount)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimaryDark)
-                    Text("Expenses: ${formatInr(b.expenseAmount)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = KpiOrangeIcon)
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                      Text("Billed: ${formatInr(b.totalAmount)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimaryDark)
+                      Text("Expenses: ${formatInr(b.expenseAmount)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = KpiOrangeIcon)
+                      Text(
+                        "Net: ${formatInr(netMargin)}",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = KpiGreenIcon
+                      )
+                    }
+                    val breakdownLine = if (b.hasIndividualExpenseBreakdown() || b.expenseAmount == 0L) {
+                      "Fuel: ${formatInr(b.fuelExpense)} • Driver Bata: ${formatInr(b.driverBata)} • Toll Gate: ${formatInr(b.tollExpense)} • Parking: ${formatInr(b.parkingExpense)} • Other: ${formatInr(b.otherExpense)}"
+                    } else {
+                      "Saved Trip Expenses: ${formatInr(b.expenseAmount)}"
+                    }
                     Text(
-                      "Net: ${formatInr(netMargin)}",
-                      fontSize = 13.sp,
-                      fontWeight = FontWeight.ExtraBold,
-                      color = KpiGreenIcon
+                      text = breakdownLine,
+                      fontSize = 11.sp,
+                      color = TextSecondarySlate
                     )
+                    if (b.expenseNotes.isNotBlank()) {
+                      Text(
+                        text = "Note: ${b.expenseNotes}",
+                        fontSize = 11.sp,
+                        color = TextSecondarySlate
+                      )
+                    }
                   }
                 }
               }
@@ -2709,6 +2749,13 @@ fun CrmModuleDispatcher(
                         fontSize = 11.sp,
                         color = TextSecondarySlate
                       )
+                      if (b.hasIndividualExpenseBreakdown()) {
+                        Text(
+                          text = "Fuel: ${formatInr(b.fuelExpense)} • Bata: ${formatInr(b.driverBata)} • Toll: ${formatInr(b.tollExpense)} • Parking: ${formatInr(b.parkingExpense)} • Other: ${formatInr(b.otherExpense)}",
+                          fontSize = 10.5.sp,
+                          color = TextSecondarySlate
+                        )
+                      }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                       Text(
@@ -2878,11 +2925,11 @@ fun CrmModuleDispatcher(
             Button(
               onClick = {
                 val csvBuilder = StringBuilder()
-                csvBuilder.append("Date,Customer,Route,Category,VehicleModel,VehicleNo,Driver,PaymentStatus,RevenueINR,ExpenseINR,GSTINR,NetProfitINR\n")
+                csvBuilder.append("Date,Customer,Route,Category,VehicleModel,VehicleNo,Driver,PaymentStatus,RevenueINR,FuelExpenseINR,DriverBataINR,TollExpenseINR,ParkingExpenseINR,OtherExpenseINR,ExpenseINR,GSTINR,NetProfitINR\n")
                 valid.forEach { b ->
                   val netProfit = b.totalAmount - b.expenseAmount - b.gstAmount
                   csvBuilder.append(
-                    "${formatToDdMmYyyy(b.tripDate)},${b.customerName},${b.pickupLocation} to ${b.dropLocation},${b.vehicleCategory},${b.vehicleModel},${b.vehicleNumber},${b.driverName},${b.paymentStatus},${b.totalAmount},${b.expenseAmount},${b.gstAmount},$netProfit\n"
+                    "${formatToDdMmYyyy(b.tripDate)},${b.customerName},${b.pickupLocation} to ${b.dropLocation},${b.vehicleCategory},${b.vehicleModel},${b.vehicleNumber},${b.driverName},${b.paymentStatus},${b.totalAmount},${b.fuelExpense},${b.driverBata},${b.tollExpense},${b.parkingExpense},${b.otherExpense},${b.expenseAmount},${b.gstAmount},$netProfit\n"
                   )
                 }
                 val sendIntent = Intent(Intent.ACTION_SEND).apply {

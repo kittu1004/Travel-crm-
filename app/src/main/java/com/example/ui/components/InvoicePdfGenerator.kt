@@ -1837,6 +1837,12 @@ suspend fun generateFinancialHistoryPdf(
     val paidRevenue = validBookings.filter { it.paymentStatus == "Paid" }.sumOf { it.totalAmount }
     val pendingRevenue = validBookings.filter { it.paymentStatus != "Paid" }.sumOf { it.totalAmount }
     val tripExpenses = validBookings.sumOf { it.expenseAmount }
+    val totalFuelExp = validBookings.sumOf { it.fuelExpense }
+    val totalBataExp = validBookings.sumOf { it.driverBata }
+    val totalTollExp = validBookings.sumOf { it.tollExpense }
+    val totalParkingExp = validBookings.sumOf { it.parkingExpense }
+    val totalOtherExp = validBookings.sumOf { it.otherExpense }
+    val hasExpenseCategoryTotals = (totalFuelExp + totalBataExp + totalTollExp + totalParkingExp + totalOtherExp) > 0L
     val maintenanceExpenses = vehicles.sumOf { it.maintenanceCost }
     val totalExpenses = tripExpenses + maintenanceExpenses
     val totalGst = validBookings.sumOf { it.gstAmount }
@@ -1918,7 +1924,8 @@ suspend fun generateFinancialHistoryPdf(
     canvas.drawText("Saved Trips: ${validBookings.size}  |  Saved Vehicles: ${vehicles.size}$periodSuffix", 36f, 86f, subWhitePaint)
 
     // Summary Box
-    val summaryRect = RectF(36f, 120f, 559f, 290f)
+    val summaryHeight = if (hasExpenseCategoryTotals) 190f else 170f
+    val summaryRect = RectF(36f, 120f, 559f, 120f + summaryHeight)
     canvas.drawRoundRect(summaryRect, 10f, 10f, cardBgPaint)
     canvas.drawRoundRect(summaryRect, 10f, 10f, borderPaint)
 
@@ -1932,6 +1939,19 @@ suspend fun generateFinancialHistoryPdf(
     y += 26f
     canvas.drawText("Total Trip Operating Expenses (${validBookings.size} Trips)", 50f, y, bodyPaint)
     canvas.drawText(formatRsDecimal(tripExpenses), 543f, y, rightBoldPaint)
+    if (hasExpenseCategoryTotals) {
+      y += 16f
+      val catPaint = Paint(bodyPaint).apply {
+        textSize = 9f
+        color = AndroidColor.parseColor("#475569")
+      }
+      canvas.drawText(
+        "Fuel: ${formatInr(totalFuelExp)}  |  Driver Bata: ${formatInr(totalBataExp)}  |  Toll Gate: ${formatInr(totalTollExp)}  |  Parking: ${formatInr(totalParkingExp)}  |  Other: ${formatInr(totalOtherExp)}",
+        50f,
+        y,
+        catPaint
+      )
+    }
     canvas.drawLine(50f, y + 8f, 543f, y + 8f, borderPaint)
 
     y += 26f
@@ -1949,7 +1969,7 @@ suspend fun generateFinancialHistoryPdf(
     canvas.drawText(formatRsDecimal(netProfit), 543f, y, rightBoldPaint)
 
     // Ledger Table (Route intentionally omitted from downloaded PDF report)
-    var tableY = 316f
+    var tableY = 120f + summaryHeight + 24f
     canvas.drawText("SAVED REVENUE, EXPENSES & PROFITS LEDGER", 36f, tableY, headingPaint)
     tableY += 14f
     val thRect = RectF(36f, tableY, 559f, tableY + 26f)
@@ -2134,6 +2154,18 @@ fun FinancialReportPdfDownloadDialog(
       InvoiceLineRow("Trips Included", "${validBookings.size} Trips")
       InvoiceLineRow("Total Gross Revenue", formatInr(totalRevenue))
       InvoiceLineRow("Total Trip Operating Expenses", formatInr(tripExpenses))
+      val sumFuel = validBookings.sumOf { it.fuelExpense }
+      val sumBata = validBookings.sumOf { it.driverBata }
+      val sumTollExp = validBookings.sumOf { it.tollExpense }
+      val sumParkExp = validBookings.sumOf { it.parkingExpense }
+      val sumOtherExp = validBookings.sumOf { it.otherExpense }
+      if ((sumFuel + sumBata + sumTollExp + sumParkExp + sumOtherExp) > 0L) {
+        Text(
+          text = "Fuel: ${formatInr(sumFuel)} • Driver Bata: ${formatInr(sumBata)} • Toll Gate: ${formatInr(sumTollExp)} • Parking: ${formatInr(sumParkExp)} • Other: ${formatInr(sumOtherExp)}",
+          fontSize = 11.sp,
+          color = TextSecondarySlate
+        )
+      }
       InvoiceLineRow("Total Vehicle Maintenance Expenses", formatInr(maintenanceExpenses))
       InvoiceLineRow("Combined Expenses", formatInr(totalExpenses))
       HorizontalDivider(color = CardBorder)

@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.Booking
 import com.example.data.Customer
 import com.example.data.Driver
@@ -45,6 +47,12 @@ data class BookingEntity(
   val gstAmount: Long,
   val totalAmount: Long,
   val expenseAmount: Long,
+  val fuelExpense: Long = 0L,
+  val driverBata: Long = 0L,
+  val tollExpense: Long = 0L,
+  val parkingExpense: Long = 0L,
+  val otherExpense: Long = 0L,
+  val expenseNotes: String = "",
   val distanceKm: Long,
   val tripDate: String,
   val createdAtMillis: Long,
@@ -186,6 +194,12 @@ fun BookingEntity.toDomain(): Booking = Booking(
   gstAmount = gstAmount,
   totalAmount = totalAmount,
   expenseAmount = expenseAmount,
+  fuelExpense = fuelExpense,
+  driverBata = driverBata,
+  tollExpense = tollExpense,
+  parkingExpense = parkingExpense,
+  otherExpense = otherExpense,
+  expenseNotes = expenseNotes,
   distanceKm = distanceKm,
   tripDate = tripDate,
   createdAt = Timestamp(Date(createdAtMillis)),
@@ -217,6 +231,12 @@ fun Booking.toEntity(idOverride: String, userId: String, createdAtMillis: Long, 
     gstAmount = gstAmount,
     totalAmount = totalAmount,
     expenseAmount = expenseAmount,
+    fuelExpense = fuelExpense.coerceAtLeast(0L),
+    driverBata = driverBata.coerceAtLeast(0L),
+    tollExpense = tollExpense.coerceAtLeast(0L),
+    parkingExpense = parkingExpense.coerceAtLeast(0L),
+    otherExpense = otherExpense.coerceAtLeast(0L),
+    expenseNotes = expenseNotes.trim(),
     distanceKm = distanceKm,
     tripDate = tripDate,
     createdAtMillis = createdAtMillis,
@@ -509,7 +529,7 @@ interface CrmDao {
     CustomerEntity::class,
     PaymentEntity::class,
   ],
-  version = 4,
+  version = 5,
   exportSchema = false
 )
 abstract class CrmDatabase : RoomDatabase() {
@@ -519,13 +539,25 @@ abstract class CrmDatabase : RoomDatabase() {
     @Volatile
     private var INSTANCE: CrmDatabase? = null
 
+    private val MIGRATION_4_5 = object : Migration(4, 5) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE bookings ADD COLUMN fuelExpense INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE bookings ADD COLUMN driverBata INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE bookings ADD COLUMN tollExpense INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE bookings ADD COLUMN parkingExpense INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE bookings ADD COLUMN otherExpense INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE bookings ADD COLUMN expenseNotes TEXT NOT NULL DEFAULT ''")
+      }
+    }
+
     fun getInstance(context: Context): CrmDatabase {
       return INSTANCE ?: synchronized(this) {
         INSTANCE ?: Room.databaseBuilder(
           context.applicationContext,
           CrmDatabase::class.java,
           "fleet_crm_local.db"
-        ).fallbackToDestructiveMigration(dropAllTables = true)
+        ).addMigrations(MIGRATION_4_5)
+          .fallbackToDestructiveMigration(dropAllTables = true)
           .build()
           .also { INSTANCE = it }
       }

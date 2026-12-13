@@ -54,8 +54,9 @@ service cloud.firestore {
                'pickupLocation', 'dropLocation', 'tripPackage',
                'vehicleCategory', 'vehicleModel', 'vehicleNumber', 'driverName', 'driverPhone',
                'tripStatus', 'paymentStatus', 'paymentChannel', 'baseAmount', 'tollCharges',
-               'parkingCharges', 'gstAmount', 'totalAmount', 'expenseAmount', 'distanceKm',
-               'tripDate', 'createdAt', 'updatedAt'
+               'parkingCharges', 'gstAmount', 'totalAmount', 'expenseAmount',
+               'fuelExpense', 'driverBata', 'tollExpense', 'parkingExpense', 'otherExpense', 'expenseNotes',
+               'distanceKm', 'tripDate', 'createdAt', 'updatedAt'
              ]) &&
              data.userId is string && data.userId == userId &&
              data.customerName is string && data.customerName.size() <= 100 &&
@@ -79,6 +80,12 @@ service cloud.firestore {
              data.gstAmount is int && data.gstAmount >= 0 && data.gstAmount <= 100000000 &&
              data.totalAmount is int && data.totalAmount >= 0 && data.totalAmount <= 200000000 &&
              data.expenseAmount is int && data.expenseAmount >= 0 && data.expenseAmount <= 100000000 &&
+             (!('fuelExpense' in data) || (data.fuelExpense is int && data.fuelExpense >= 0 && data.fuelExpense <= 100000000)) &&
+             (!('driverBata' in data) || (data.driverBata is int && data.driverBata >= 0 && data.driverBata <= 100000000)) &&
+             (!('tollExpense' in data) || (data.tollExpense is int && data.tollExpense >= 0 && data.tollExpense <= 100000000)) &&
+             (!('parkingExpense' in data) || (data.parkingExpense is int && data.parkingExpense >= 0 && data.parkingExpense <= 100000000)) &&
+             (!('otherExpense' in data) || (data.otherExpense is int && data.otherExpense >= 0 && data.otherExpense <= 100000000)) &&
+             (!('expenseNotes' in data) || (data.expenseNotes is string && data.expenseNotes.size() <= 500)) &&
              data.distanceKm is int && data.distanceKm >= 0 && data.distanceKm <= 1000000 &&
              data.tripDate is string && data.tripDate.size() <= 40;
     }
@@ -255,6 +262,7 @@ service cloud.firestore {
                            'vehicleCategory', 'vehicleModel', 'vehicleNumber', 'driverName', 'driverPhone', 'tripStatus',
                            'paymentStatus', 'paymentChannel', 'baseAmount', 'tollCharges',
                            'parkingCharges', 'gstAmount', 'totalAmount', 'expenseAmount',
+                           'fuelExpense', 'driverBata', 'tollExpense', 'parkingExpense', 'otherExpense', 'expenseNotes',
                            'distanceKm', 'tripDate', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(bookingId);

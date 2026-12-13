@@ -227,7 +227,29 @@ private fun buildFiveCategoryExpenseSlices(
   payments: List<PaymentRecord>,
   maintenanceCost: Long,
 ): Pair<List<ExpenseSlice>, Long> {
-  val tripOp = bookings.sumOf { it.expenseAmount.coerceAtLeast(0L) }
+  var tripFuel = 0L
+  var tripDriverBata = 0L
+  var tripTollAndParking = 0L
+  var tripOtherOrLegacy = 0L
+
+  bookings.forEach { b ->
+    val f = b.fuelExpense.coerceAtLeast(0L)
+    val d = b.driverBata.coerceAtLeast(0L)
+    val t = b.tollExpense.coerceAtLeast(0L)
+    val p = b.parkingExpense.coerceAtLeast(0L)
+    val o = b.otherExpense.coerceAtLeast(0L)
+    val breakdownSum = f + d + t + p + o
+    if (breakdownSum > 0L) {
+      tripFuel += f
+      tripDriverBata += d
+      tripTollAndParking += t + p
+      tripOtherOrLegacy += o
+      val uncategorizedRemainder = (b.expenseAmount.coerceAtLeast(0L) - breakdownSum).coerceAtLeast(0L)
+      tripOtherOrLegacy += uncategorizedRemainder
+    } else if (b.expenseAmount > 0L) {
+      tripOtherOrLegacy += b.expenseAmount.coerceAtLeast(0L)
+    }
+  }
   val bookingTollsAndParking = bookings.sumOf { (it.tollCharges + it.parkingCharges).coerceAtLeast(0L) }
 
   var fuelAndMaintPayments = 0L
@@ -263,11 +285,11 @@ private fun buildFiveCategoryExpenseSlices(
     }
   }
 
-  val fuelAndFleetAmt = ((tripOp * 60L) / 100L) + maintenanceCost.coerceAtLeast(0L) + fuelAndMaintPayments
-  val driverStaffAmt = ((tripOp * 40L) / 100L) + driverPayments
+  val fuelAndFleetAmt = tripFuel + maintenanceCost.coerceAtLeast(0L) + fuelAndMaintPayments
+  val driverStaffAmt = tripDriverBata + driverPayments
   val marketingAmt = marketingPayments
-  val permitsTollsAmt = bookingTollsAndParking + permitsPayments
-  val officeMiscAmt = officeMiscPayments
+  val permitsTollsAmt = tripTollAndParking + bookingTollsAndParking + permitsPayments
+  val officeMiscAmt = tripOtherOrLegacy + officeMiscPayments
 
   val rawItems = listOf(
     Triple("Fuel & Fleet Maintenance", fuelAndFleetAmt, Triple(SliceFuelRed, SliceFuelRedDark, Icons.Default.DirectionsCar)),

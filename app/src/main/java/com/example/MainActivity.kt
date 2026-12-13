@@ -986,7 +986,7 @@ fun FleetCrmCommandCenterScreen(
         editingBooking = null
         isInvoiceFormMode = false
       },
-      onConfirm = { name, compName, custAddr, phone, pickup, drop, tripPkg, cat, vehModel, vehNo, driver, drvPhone, tStat, pStat, chan, base, toll, parking, gst, exp, dist, date, pickupTime ->
+      onConfirm = { name, compName, custAddr, phone, pickup, drop, tripPkg, cat, vehModel, vehNo, driver, drvPhone, tStat, pStat, chan, base, toll, parking, gst, exp, fuelExp, bataExp, tollExp, parkingExp, otherExp, dist, date, pickupTime ->
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
           val granted = ContextCompat.checkSelfPermission(
             context,
@@ -1022,6 +1022,11 @@ fun FleetCrmCommandCenterScreen(
           expenseAmount = exp,
           distanceKm = dist,
           tripDate = date,
+          fuelExpense = fuelExp,
+          driverBata = bataExp,
+          tollExpense = tollExp,
+          parkingExpense = parkingExp,
+          otherExpense = otherExp,
           onSaved = { _ ->
             // Automatic alarms are strictly restricted to leads created via the New Lead Entry Form
             reminderRefreshTick++
@@ -1256,8 +1261,18 @@ fun FleetCrmCommandCenterScreen(
       booking = targetBooking,
       onSelectSection = { viewModel.selectSection(it) },
       onDismiss = { editingExpenseBooking = null },
-      onConfirm = { newExpense, newDistanceKm ->
-        viewModel.updateBookingExpenses(targetBooking, newExpense, newDistanceKm)
+      onConfirm = { newExpense, newDistanceKm, fuelExp, bataExp, tollExp, parkingExp, otherExp, notes ->
+        viewModel.updateBookingExpenses(
+          booking = targetBooking,
+          newExpense = newExpense,
+          newDistanceKm = newDistanceKm,
+          fuelExpense = fuelExp,
+          driverBata = bataExp,
+          tollExpense = tollExp,
+          parkingExpense = parkingExp,
+          otherExpense = otherExp,
+          expenseNotes = notes
+        )
         editingExpenseBooking = null
       }
     )

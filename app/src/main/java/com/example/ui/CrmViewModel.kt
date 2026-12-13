@@ -234,6 +234,12 @@ class CrmViewModel(
     expenseAmount: Long,
     distanceKm: Long,
     tripDate: String,
+    fuelExpense: Long = existingBooking?.fuelExpense ?: 0L,
+    driverBata: Long = existingBooking?.driverBata ?: 0L,
+    tollExpense: Long = existingBooking?.tollExpense ?: 0L,
+    parkingExpense: Long = existingBooking?.parkingExpense ?: 0L,
+    otherExpense: Long = existingBooking?.otherExpense ?: 0L,
+    expenseNotes: String = existingBooking?.expenseNotes ?: "",
     onSaved: ((Booking) -> Unit)? = null,
   ) {
     val safeBase = baseAmount.coerceAtLeast(0L)
@@ -269,6 +275,12 @@ class CrmViewModel(
         gstAmount = safeGst,
         totalAmount = totalAmount.coerceAtLeast(0L),
         expenseAmount = expenseAmount.coerceAtLeast(0L),
+        fuelExpense = fuelExpense.coerceAtLeast(0L),
+        driverBata = driverBata.coerceAtLeast(0L),
+        tollExpense = tollExpense.coerceAtLeast(0L),
+        parkingExpense = parkingExpense.coerceAtLeast(0L),
+        otherExpense = otherExpense.coerceAtLeast(0L),
+        expenseNotes = expenseNotes.trim(),
         distanceKm = distanceKm.coerceAtLeast(0L),
         tripDate = tripDate.trim().ifBlank { todayDateString() },
       )
@@ -409,6 +421,12 @@ class CrmViewModel(
     expenseAmount: Long,
     distanceKm: Long,
     tripDate: String,
+    fuelExpense: Long = 0L,
+    driverBata: Long = 0L,
+    tollExpense: Long = 0L,
+    parkingExpense: Long = 0L,
+    otherExpense: Long = 0L,
+    expenseNotes: String = "",
   ) {
     saveBookingDetails(
       existingBooking = null,
@@ -434,6 +452,12 @@ class CrmViewModel(
       expenseAmount = expenseAmount,
       distanceKm = distanceKm,
       tripDate = tripDate,
+      fuelExpense = fuelExpense,
+      driverBata = driverBata,
+      tollExpense = tollExpense,
+      parkingExpense = parkingExpense,
+      otherExpense = otherExpense,
+      expenseNotes = expenseNotes,
     )
   }
 
@@ -463,11 +487,27 @@ class CrmViewModel(
     }
   }
 
-  fun updateBookingExpenses(booking: Booking, newExpense: Long, newDistanceKm: Long) {
+  fun updateBookingExpenses(
+    booking: Booking,
+    newExpense: Long,
+    newDistanceKm: Long,
+    fuelExpense: Long = booking.fuelExpense,
+    driverBata: Long = booking.driverBata,
+    tollExpense: Long = booking.tollExpense,
+    parkingExpense: Long = booking.parkingExpense,
+    otherExpense: Long = booking.otherExpense,
+    expenseNotes: String = booking.expenseNotes,
+  ) {
     viewModelScope.launch {
       repository.updateBooking(
         booking.copy(
           expenseAmount = newExpense.coerceAtLeast(0L),
+          fuelExpense = fuelExpense.coerceAtLeast(0L),
+          driverBata = driverBata.coerceAtLeast(0L),
+          tollExpense = tollExpense.coerceAtLeast(0L),
+          parkingExpense = parkingExpense.coerceAtLeast(0L),
+          otherExpense = otherExpense.coerceAtLeast(0L),
+          expenseNotes = expenseNotes.trim(),
           distanceKm = newDistanceKm.coerceAtLeast(0L)
         )
       )
