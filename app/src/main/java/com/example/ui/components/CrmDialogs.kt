@@ -3195,6 +3195,7 @@ private val PAYMENT_CHANNEL_OPTIONS = listOf("UPI", "Cash", "Bank Transfer", "Ca
 @Composable
 fun AddPaymentDialog(
   initialPayment: PaymentRecord? = null,
+  bookings: List<Booking> = emptyList(),
   defaultDate: String = "",
   onSelectSection: ((CrmSection) -> Unit)? = null,
   onDismiss: () -> Unit,
@@ -3208,6 +3209,7 @@ fun AddPaymentDialog(
     paymentStatus: String,
     paymentDate: String,
     referenceNumber: String,
+    bookingId: String,
   ) -> Unit,
 ) {
   var paidTo by remember(initialPayment) { mutableStateOf(initialPayment?.paidTo ?: "") }
@@ -3239,6 +3241,23 @@ fun AddPaymentDialog(
     mutableStateOf(formatToDdMmYyyy(initialPayment?.paymentDate?.ifBlank { defaultDate } ?: defaultDate))
   }
   var referenceNumber by remember(initialPayment) { mutableStateOf(initialPayment?.referenceNumber ?: "") }
+  var selectedBookingId by remember(initialPayment) { mutableStateOf(initialPayment?.bookingId ?: "") }
+
+  val bookingLinkEntries = remember(bookings) {
+    val noneOption = "" to "None (General Payment)"
+    val tripOptions = bookings.mapIndexed { idx, b ->
+      val route = listOf(b.pickupLocation.trim(), b.dropLocation.trim())
+        .filter { it.isNotBlank() }
+        .joinToString(" → ")
+        .ifBlank { "Trip" }
+      val datePart = formatToDdMmYyyy(b.tripDate).ifBlank { "No Date" }
+      val customerPart = b.customerName.trim().ifBlank { "Customer" }
+      b.id to "#${idx + 1} $customerPart • $route ($datePart)"
+    }
+    listOf(noneOption) + tripOptions
+  }
+  val selectedBookingLabel = bookingLinkEntries.firstOrNull { it.first == selectedBookingId }?.second
+    ?: "None (General Payment)"
 
   val parsedAmount = amountText.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
 
@@ -3261,6 +3280,7 @@ fun AddPaymentDialog(
       paymentChannel = "UPI"
       paymentStatus = "Paid"
       referenceNumber = ""
+      selectedBookingId = ""
     },
     onDismiss = onDismiss,
     onConfirm = {
@@ -3273,7 +3293,8 @@ fun AddPaymentDialog(
         paymentChannel,
         paymentStatus,
         paymentDate,
-        referenceNumber
+        referenceNumber,
+        selectedBookingId
       )
       onDismiss()
     }
@@ -3380,6 +3401,20 @@ fun AddPaymentDialog(
           .testTag("payment_reference_input")
       )
 
+      if (bookings.isNotEmpty()) {
+        FormSelectDropdown(
+          selectedValue = selectedBookingLabel,
+          options = bookingLinkEntries.map { it.second },
+          onValueSelected = { chosenLabel ->
+            selectedBookingId = bookingLinkEntries.firstOrNull { it.second == chosenLabel }?.first ?: ""
+          },
+          label = "Link to Booking / Trip (Optional)",
+          icon = Icons.Default.DirectionsCar,
+          modifier = Modifier.fillMaxWidth(),
+          testTagName = "payment_booking_link_dropdown"
+        )
+      }
+
       HorizontalDivider(color = CardBorder.copy(alpha = 0.65f), modifier = Modifier.padding(vertical = 2.dp))
       Surface(
         color = if (paymentStatus == "Paid") KpiGreenBg else KpiOrangeBg,
@@ -3412,6 +3447,14 @@ fun AddPaymentDialog(
             fontSize = 11.5.sp,
             color = TextPrimaryDark
           )
+          if (selectedBookingId.isNotBlank()) {
+            Text(
+              text = "Linked Trip: $selectedBookingLabel",
+              fontSize = 11.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = SidebarActiveBlue
+            )
+          }
           Text(
             text = "${if (paymentStatus == "Paid") "PAID" else "PENDING"}: ${formatInr(parsedAmount)}",
             fontSize = 15.sp,

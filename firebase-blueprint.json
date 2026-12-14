@@ -229,6 +229,7 @@
         "paymentStatus": { "type": "string", "enum": ["Paid", "Pending"], "description": "Settlement status" },
         "paymentDate": { "type": "string", "description": "Payment date" },
         "referenceNumber": { "type": "string", "description": "UTR or receipt reference" },
+        "bookingId": { "type": "string", "description": "Optional linked booking/trip ID" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
       },

@@ -249,6 +249,35 @@ function filterBookingsByReportDateRange(bookingsList, fromDate, toDate) {
   });
 }
 
+function filterPaymentsByReportDateRange(paymentsList, fromDate, toDate) {
+  const seen = new Set();
+  const deduped = (paymentsList || []).filter(p => {
+    if (!p) return false;
+    const key = p.id || JSON.stringify([p.paymentDate, p.amount, p.paidTo, p.paymentCategory]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const fromMs = parseDdMmYyyyToMs(fromDate);
+  const toMsRaw = parseDdMmYyyyToMs(toDate);
+  const toMs = toMsRaw !== null ? toMsRaw + 86399999 : null;
+  if (fromMs === null && toMs === null) return deduped;
+  return deduped.filter(p => {
+    const payMs = parseDdMmYyyyToMs(p.paymentDate);
+    if (payMs === null) return false;
+    if (fromMs !== null && payMs < fromMs) return false;
+    if (toMs !== null && payMs > toMs) return false;
+    return true;
+  });
+}
+
+function formatLinkedTripLabel(booking) {
+  if (!booking) return '';
+  const route = [booking.pickupLocation, booking.dropLocation].filter(Boolean).join(' → ') || 'Trip';
+  const dt = isoDateToDdMmYyyy(booking.tripDate) || booking.tripDate || '';
+  return `${booking.customerName || 'Customer'} • ${route}${dt ? ` (${dt})` : ''}`;
+}
+
 function updateReportDateFilter(field, isoVal) {
   const formatted = isoDateToDdMmYyyy(isoVal);
   if (field === 'from') state.reportFromDate = formatted;
@@ -5347,6 +5376,7 @@ function submitPaymentForm(e, existingId = '', prefix = 'pay') {
   const status = document.getElementById(`${prefix}-status`)?.value || 'Paid';
   const payDate = isoDateToDdMmYyyy(document.getElementById(`${prefix}-date`)?.value.trim()) || todayDdMmYyyy();
   const refNo = document.getElementById(`${prefix}-ref`)?.value.trim() || '';
+  const bookingId = document.getElementById(`${prefix}-booking-id`)?.value.trim() || '';
 
   const payload = {
     id: existingId || ('pay_' + Date.now() + '_' + Math.floor(Math.random() * 1000)),
@@ -5359,6 +5389,7 @@ function submitPaymentForm(e, existingId = '', prefix = 'pay') {
     paymentStatus: status,
     paymentDate: payDate,
     referenceNumber: refNo,
+    bookingId: bookingId,
     updatedAt: Date.now()
   };
 
@@ -5398,8 +5429,13 @@ function buildPaymentFormHtml(existing = {}, prefix = 'pay') {
   const curStatus = existing.paymentStatus || 'Paid';
   const curDate = existing.paymentDate || todayDdMmYyyy();
   const curRef = existing.referenceNumber || '';
+  const curBookingId = existing.bookingId || '';
   const channels = ['UPI', 'Cash', 'Bank Transfer', 'Card', 'Cheque'];
   const previewTitle = [curPaidTo, curCategory, curNotes].filter(Boolean).join(' • ') || curCategory;
+  const bookingOptionsHtml = (state.bookings || []).map((b, idx) => {
+    const label = `#${idx + 1} ${formatLinkedTripLabel(b)}`;
+    return `<option value="${escapeHtml(b.id)}" ${curBookingId === b.id ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+  }).join('');
 
   return `
     <div class="cab-booking-dark-card" id="${prefix}-form-root">
@@ -5504,6 +5540,18 @@ function buildPaymentFormHtml(existing = {}, prefix = 'pay') {
           </div>
         </div>
 
+        <!-- Row 5: Optional Linked Booking / Trip -->
+        <div style="margin-bottom:14px;">
+          <label class="cbf-label">Link to Booking / Trip (Optional)</label>
+          <div class="cbf-input-wrap">
+            <span class="cbf-icon">&#128663;</span>
+            <select id="${prefix}-booking-id">
+              <option value="" ${!curBookingId ? 'selected' : ''}>None (General Business Payment)</option>
+              ${bookingOptionsHtml}
+            </select>
+          </div>
+        </div>
+
         <div class="cbf-summary-box" style="margin-bottom:14px;">
           <div class="cbf-sum-col">
             <div class="cbf-sum-label">Recipient &amp; Payment Type</div>
@@ -5534,6 +5582,7 @@ function buildPaymentFormHtml(existing = {}, prefix = 'pay') {
 function downloadSinglePaymentVoucherDoc(paymentId) {
   const p = state.payments.find(x => x.id === paymentId);
   if (!p) return;
+  const linkedBooking = p.bookingId ? (state.bookings || []).find(b => b.id === p.bookingId) : null;
   const rows = [
     { label: 'Recipient Name', value: p.paidTo || 'N/A' },
     { label: 'Phone Number', value: p.recipientPhone || 'N/A' },
@@ -5543,7 +5592,8 @@ function downloadSinglePaymentVoucherDoc(paymentId) {
     { label: 'Payment Mode', value: p.paymentChannel || 'UPI' },
     { label: 'Payment Status', value: p.paymentStatus || 'Paid' },
     { label: 'Payment Date', value: p.paymentDate || todayDdMmYyyy() },
-    { label: 'Transaction / Reference No.', value: p.referenceNumber || 'N/A' }
+    { label: 'Transaction / Reference No.', value: p.referenceNumber || 'N/A' },
+    { label: 'Linked Booking / Trip', value: linkedBooking ? formatLinkedTripLabel(linkedBooking) : 'General Business Payment' }
   ];
   const sheetHtml = buildGenericAndroidSheetHtml('PAYMENT VOUCHER', `${p.paymentCategory} — ${formatInr(p.amount || 0)}`, 'Business Payment & Expense Voucher', rows, p.paidTo || state.settings.agencyName || 'FleetCRM');
   triggerStandaloneDocDownload(`Payment_Voucher_${p.id}.pdf`, `Payment - ${p.paymentCategory}`, sheetHtml);
@@ -5664,25 +5714,28 @@ function renderPaymentsSection() {
     `;
   }
 
+  const bookingsById = new Map((state.bookings || []).map(b => [b.id, b]));
   const cardsHtml = filtered.map(p => {
     const isPaid = p.paymentStatus === 'Paid';
+    const linkedBooking = p.bookingId ? bookingsById.get(p.bookingId) : null;
     return `
       <div class="crm-white-card">
         <div class="card-header-line">
           <div class="card-title-group">
             <div class="blue-icon-tile" style="background:${isPaid ? '#059669' : '#D97706'};">&#128179;</div>
             <div>
-              <div class="card-main-heading">${p.paidTo ? p.paidTo + ' — ' + p.paymentCategory : p.paymentCategory}</div>
-              <div class="card-route-sub">Date: ${p.paymentDate || 'N/A'} • Mode: ${p.paymentChannel || 'UPI'}</div>
+              <div class="card-main-heading">${escapeHtml(p.paidTo ? p.paidTo + ' — ' + p.paymentCategory : p.paymentCategory)}</div>
+              <div class="card-route-sub">Date: ${escapeHtml(p.paymentDate || 'N/A')} • Mode: ${escapeHtml(p.paymentChannel || 'UPI')}</div>
             </div>
           </div>
-          <span class="status-badge ${isPaid ? 'green' : 'amber'}" style="cursor:pointer;" onclick="toggleStandalonePaymentStatus('${p.id}')">${p.paymentStatus} • ${p.paymentChannel || 'UPI'}</span>
+          <span class="status-badge ${isPaid ? 'green' : 'amber'}" style="cursor:pointer;" onclick="toggleStandalonePaymentStatus('${p.id}')">${escapeHtml(p.paymentStatus)} • ${escapeHtml(p.paymentChannel || 'UPI')}</span>
         </div>
         <div class="meta-info-list">
-          ${p.paidTo ? `<div class="meta-info-item"><span class="icon">&#128100;</span>Recipient Name: ${p.paidTo}</div>` : ''}
-          ${p.recipientPhone ? `<div class="meta-info-item"><span class="icon">&#128222;</span>Phone Number: ${p.recipientPhone}</div>` : ''}
-          <div class="meta-info-item"><span class="icon">&#9998;</span>Payment Notes: ${p.paymentNotes || 'No notes added'}</div>
-          ${p.referenceNumber ? `<div class="meta-info-item"><span class="icon">&#128279;</span>Transaction / Ref No.: ${p.referenceNumber}</div>` : ''}
+          ${p.paidTo ? `<div class="meta-info-item"><span class="icon">&#128100;</span>Recipient Name: ${escapeHtml(p.paidTo)}</div>` : ''}
+          ${p.recipientPhone ? `<div class="meta-info-item"><span class="icon">&#128222;</span>Phone Number: ${escapeHtml(p.recipientPhone)}</div>` : ''}
+          <div class="meta-info-item"><span class="icon">&#9998;</span>Payment Notes: ${escapeHtml(p.paymentNotes || 'No notes added')}</div>
+          ${p.referenceNumber ? `<div class="meta-info-item"><span class="icon">&#128279;</span>Transaction / Ref No.: ${escapeHtml(p.referenceNumber)}</div>` : ''}
+          ${linkedBooking ? `<div class="meta-info-item" style="color:#1D63B8; font-weight:700;"><span class="icon">&#128663;</span>Linked Trip: ${escapeHtml(formatLinkedTripLabel(linkedBooking))}</div>` : ''}
         </div>
         <div class="icy-summary-box">
           <div>
@@ -6124,6 +6177,12 @@ function renderReportsSection() {
     state.reportFromDate,
     state.reportToDate
   );
+  const bookingsById = new Map((state.bookings || []).map(b => [b.id, b]));
+  const validPayments = filterPaymentsByReportDateRange(
+    state.payments || [],
+    state.reportFromDate,
+    state.reportToDate
+  );
   const totalRevenue = valid.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
   const sumFuel = valid.reduce((s, b) => s + Math.max(0, Number(b.fuelExpense) || 0), 0);
   const sumBata = valid.reduce((s, b) => s + Math.max(0, Number(b.driverBata) || 0), 0);
@@ -6132,10 +6191,75 @@ function renderReportsSection() {
   const sumOtherExp = valid.reduce((s, b) => s + Math.max(0, Number(b.otherExpense) || 0), 0);
   const tripExpenses = valid.reduce((s, b) => s + getBookingTripExpensesTotal(b), 0);
   const hasCatTotals = tripExpenses > 0;
+  const paymentExpenses = validPayments.reduce((s, p) => s + Math.max(0, Number(p.amount) || 0), 0);
   const vehExpenses = state.vehicles.reduce((s, v) => s + (Number(v.maintenanceCost) || 0), 0);
+  const combinedExpenses = tripExpenses + paymentExpenses + vehExpenses;
   const totalGst = valid.reduce((s, b) => s + (Number(b.gstAmount) || 0), 0);
-  const netProfit = totalRevenue - (tripExpenses + vehExpenses) - totalGst;
+  const netProfit = totalRevenue - combinedExpenses - totalGst;
   const hasDateFilter = Boolean(state.reportFromDate || state.reportToDate);
+
+  const tripExpenseRowsHtml = valid.length === 0
+    ? `<div style="font-size:12.5px; color:var(--text-secondary); padding:8px 0;">No trip expense entries in this date range.</div>`
+    : valid.map((b, idx) => {
+        const tripExpVal = getBookingTripExpensesTotal(b);
+        const hasBreakdown = (Number(b.fuelExpense) || 0) > 0 || (Number(b.driverBata) || 0) > 0 || (Number(b.tollExpense) || 0) > 0 || (Number(b.parkingExpense) || 0) > 0 || (Number(b.otherExpense) || 0) > 0;
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding:10px 12px; border-radius:10px; background:#FFF7ED; border:1px solid #FDBA74; margin-bottom:8px; flex-wrap:wrap;">
+            <div style="flex:1; min-width:220px;">
+              <div style="font-weight:800; font-size:13px; color:#0F172A;">
+                ${idx + 1}. ${escapeHtml(b.customerName || 'Customer')} &bull; ${escapeHtml(b.pickupLocation || '')} &rarr; ${escapeHtml(b.dropLocation || '')}
+              </div>
+              <div style="font-size:11.5px; color:#475569; margin-top:2px;">
+                Date: ${escapeHtml(isoDateToDdMmYyyy(b.tripDate) || b.tripDate || '-')} &bull; Driver: ${escapeHtml(b.driverName || 'N/A')} &bull; Vehicle: ${escapeHtml(b.vehicleNumber || 'N/A')}
+              </div>
+              ${hasBreakdown ? `<div style="font-size:11px; color:#64748B; margin-top:2px;">Fuel: ${formatInr(b.fuelExpense || 0)} &bull; Bata: ${formatInr(b.driverBata || 0)} &bull; Toll: ${formatInr(b.tollExpense || 0)} &bull; Parking: ${formatInr(b.parkingExpense || 0)} &bull; Other: ${formatInr(b.otherExpense || 0)}</div>` : ''}
+            </div>
+            <div style="text-align:right;">
+              <div style="font-weight:900; font-size:14px; color:#EA580C;">${formatInr(tripExpVal)}</div>
+              <span style="display:inline-block; font-size:10px; font-weight:800; color:#C2410C; background:#FFEDD5; padding:2px 7px; border-radius:6px;">TRIP EXPENSE</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+  const paymentExpenseRowsHtml = validPayments.length === 0
+    ? `<div style="font-size:12.5px; color:var(--text-secondary); padding:8px 0;">No payments recorded for this period. Payments added in the Payments section appear here automatically.</div>`
+    : validPayments.map((p, idx) => {
+        const isPaid = p.paymentStatus === 'Paid';
+        const linkedBooking = p.bookingId ? bookingsById.get(p.bookingId) : null;
+        const desc = [p.paymentCategory, p.paidTo, p.paymentNotes].filter(Boolean).join(' • ') || 'Payment';
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:10px 12px; border-radius:10px; background:#ECF3FF; border:1px solid #BFDBFE; margin-bottom:8px; flex-wrap:wrap;">
+            <div style="flex:1; min-width:220px;">
+              <div style="font-weight:800; font-size:13px; color:#0F172A;">
+                ${idx + 1}. ${escapeHtml(desc)}
+              </div>
+              <div style="font-size:11.5px; color:#475569; margin-top:2px;">
+                Date: ${escapeHtml(p.paymentDate || '-')} &bull; Mode: ${escapeHtml(p.paymentChannel || 'UPI')} &bull; Status: ${escapeHtml(p.paymentStatus || 'Paid')}
+                ${p.referenceNumber ? ` &bull; Ref: ${escapeHtml(p.referenceNumber)}` : ''}
+              </div>
+              <div style="font-size:11.5px; color:${linkedBooking ? '#1D63B8' : '#64748B'}; font-weight:${linkedBooking ? '700' : '500'}; margin-top:2px;">
+                ${linkedBooking ? `Linked Booking / Trip: ${escapeHtml(formatLinkedTripLabel(linkedBooking))}` : 'General Business Payment'}
+              </div>
+              <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+                <button type="button" class="btn-outlined" style="padding:4px 10px; font-size:11px;" onclick="openPaymentEditor('${p.id}')">&#9998; Edit Payment</button>
+                <button type="button" class="btn-outlined danger" style="padding:4px 10px; font-size:11px;" onclick="deleteStandalonePayment('${p.id}')">&#128465; Delete</button>
+              </div>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-weight:900; font-size:14px; color:${isPaid ? '#1D63B8' : '#D97706'};">${formatInr(p.amount || 0)}</div>
+              <span style="display:inline-block; font-size:10px; font-weight:800; color:${isPaid ? '#15803D' : '#B45309'}; background:${isPaid ? '#DCFCE7' : '#FEF3C7'}; padding:2px 7px; border-radius:6px;">PAYMENT &bull; ${escapeHtml((p.paymentStatus || 'Paid').toUpperCase())}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+  const vehMaintRowsHtml = state.vehicles.filter(v => (Number(v.maintenanceCost) || 0) > 0).map(v => `
+    <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-radius:8px; background:#F8FAFC; border:1px solid #E2E8F0; margin-bottom:6px; font-size:12.5px;">
+      <span>${escapeHtml(v.modelName || 'Vehicle')} (${escapeHtml(v.registrationNumber || 'N/A')})</span>
+      <strong style="color:#EA580C;">${formatInr(v.maintenanceCost || 0)}</strong>
+    </div>
+  `).join('');
 
   return header + `
     <div class="crm-white-card" style="margin-bottom:14px; border:1.5px solid #CBD9F3;">
@@ -6161,13 +6285,16 @@ function renderReportsSection() {
       </div>
     </div>
 
-    <div class="crm-white-card">
-      <div class="card-main-heading" style="margin-bottom:10px;">Complete Revenue, Expenses &amp; Net Operating Profit Summary (${valid.length} Trips)</div>
+    <div class="crm-white-card" style="margin-bottom:14px;">
+      <div class="card-main-heading" style="margin-bottom:10px;">Complete Revenue, Expenses &amp; Net Operating Profit Summary (${valid.length} Trips &bull; ${validPayments.length} Payments)</div>
       <div class="icy-summary-box">
         <div>Gross Billed Revenue: ${formatInr(totalRevenue)}</div>
-        <div>Combined Expenses: ${formatInr(tripExpenses + vehExpenses)}${hasCatTotals ? `<div class="icy-breakdown-text">Trip Breakdown — Fuel: ${formatInr(sumFuel)} • Driver Bata: ${formatInr(sumBata)} • Toll Gate: ${formatInr(sumTollExp)} • Parking: ${formatInr(sumParkExp)} • Other: ${formatInr(sumOtherExp)}</div>` : ''}</div>
+        <div>Trip Operating Expenses (${valid.length} Trips): ${formatInr(tripExpenses)}${hasCatTotals ? `<div class="icy-breakdown-text">Trip Breakdown — Fuel: ${formatInr(sumFuel)} • Driver Bata: ${formatInr(sumBata)} • Toll Gate: ${formatInr(sumTollExp)} • Parking: ${formatInr(sumParkExp)} • Other: ${formatInr(sumOtherExp)}</div>` : ''}</div>
+        <div>Payments Included in Expenses (${validPayments.length} Entries): ${formatInr(paymentExpenses)}</div>
+        ${vehExpenses > 0 ? `<div>Vehicle Maintenance Expenses: ${formatInr(vehExpenses)}</div>` : ''}
+        <div style="font-weight:800; color:#DC2626;">Combined Total Expenses: ${formatInr(combinedExpenses)}</div>
         <div>GST Collected: ${formatInr(totalGst)}</div>
-        <div class="icy-total-text" style="color:var(--kpi-green-icon);">Net Profit: ${formatInr(netProfit)}</div>
+        <div class="icy-total-text" style="color:${netProfit >= 0 ? 'var(--kpi-green-icon)' : '#DC2626'};">Net Profit: ${formatInr(netProfit)}</div>
       </div>
       <div class="card-actions-row">
         <button class="btn-blue-filled" onclick="downloadFinancialReportDoc('ALL')">&#11015; Download Complete Report</button>
@@ -6175,6 +6302,30 @@ function renderReportsSection() {
         <button class="btn-outlined" onclick="downloadFinancialReportDoc('EXPENSES')">&#11015; Download Expenses Report</button>
         <button class="btn-outlined" onclick="downloadFinancialReportDoc('PROFITS')">&#11015; Download Profits Report</button>
       </div>
+    </div>
+
+    <div class="crm-white-card">
+      <div class="card-main-heading" style="margin-bottom:12px;">Expenses History (Trip Expenses &amp; Payments)</div>
+
+      <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+        <span style="font-size:10.5px; font-weight:800; color:#C2410C; background:#FFEDD5; padding:3px 8px; border-radius:6px;">TRIP EXPENSES</span>
+        <strong style="font-size:13.5px; color:#EA580C;">Trip Operating Expenses (${valid.length} Trips &mdash; ${formatInr(tripExpenses)})</strong>
+      </div>
+      ${tripExpenseRowsHtml}
+
+      <div style="border-top:1px solid #E2E8F0; margin:14px 0 10px;"></div>
+
+      <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+        <span style="font-size:10.5px; font-weight:800; color:#1D63B8; background:#DBEAFE; padding:3px 8px; border-radius:6px;">PAYMENTS</span>
+        <strong style="font-size:13.5px; color:#1D63B8;">Payments Included in Expenses (${validPayments.length} Entries &mdash; ${formatInr(paymentExpenses)})</strong>
+      </div>
+      ${paymentExpenseRowsHtml}
+
+      ${vehMaintRowsHtml ? `
+        <div style="border-top:1px solid #E2E8F0; margin:14px 0 10px;"></div>
+        <div style="font-size:13px; font-weight:800; color:#EA580C; margin-bottom:8px;">Vehicle Maintenance Expenses (${formatInr(vehExpenses)})</div>
+        ${vehMaintRowsHtml}
+      ` : ''}
     </div>
   `;
 }
@@ -7183,6 +7334,12 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
     state.reportFromDate,
     state.reportToDate
   );
+  const bookingsById = new Map((state.bookings || []).map(b => [b.id, b]));
+  const validPayments = filterPaymentsByReportDateRange(
+    state.payments || [],
+    state.reportFromDate,
+    state.reportToDate
+  );
   const totalRevenue = validBookings.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
   const paidRevenue = validBookings.filter(b => b.paymentStatus === 'Paid').reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
   const pendingRevenue = validBookings.filter(b => b.paymentStatus !== 'Paid').reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
@@ -7193,8 +7350,9 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
   const sumOtherExp = validBookings.reduce((s, b) => s + Math.max(0, Number(b.otherExpense) || 0), 0);
   const tripExpenses = validBookings.reduce((s, b) => s + getBookingTripExpensesTotal(b), 0);
   const hasExpCatTotals = tripExpenses > 0;
+  const paymentExpenses = validPayments.reduce((s, p) => s + Math.max(0, Number(p.amount) || 0), 0);
   const maintenanceExpenses = state.vehicles.reduce((s, v) => s + (Number(v.maintenanceCost) || 0), 0);
-  const totalExpenses = tripExpenses + maintenanceExpenses;
+  const totalExpenses = tripExpenses + paymentExpenses + maintenanceExpenses;
   const totalGst = validBookings.reduce((s, b) => s + (Number(b.gstAmount) || 0), 0);
   const netProfit = totalRevenue - totalExpenses - totalGst;
 
@@ -7226,6 +7384,44 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
     `;
   }).join('');
 
+  const paymentLedgerRows = validPayments.map(p => {
+    const linkedBooking = p.bookingId ? bookingsById.get(p.bookingId) : null;
+    const desc = [p.paymentCategory, p.paidTo, p.paymentNotes].filter(Boolean).join(' • ') || 'Payment';
+    const tripNote = linkedBooking ? `Linked Trip: ${formatLinkedTripLabel(linkedBooking)}` : 'General Business Payment';
+    return `
+      <tr>
+        <td>${escapeHtml(p.paymentDate || '-')}</td>
+        <td>
+          <strong>${escapeHtml(desc)}</strong>
+          <div style="font-size:11px; color:#475569;">${escapeHtml(tripNote)}${p.referenceNumber ? ' | Ref: ' + escapeHtml(p.referenceNumber) : ''}</div>
+        </td>
+        <td>${escapeHtml(p.paymentChannel || 'UPI')}</td>
+        <td>${escapeHtml(p.paymentStatus || 'Paid')}</td>
+        <td style="text-align:right; font-weight:800; color:#1D63B8;">${formatRsDecimal(p.amount || 0)}</td>
+      </tr>
+    `;
+  }).join('');
+
+  const paymentsTableBlock = reportType === 'REVENUE' ? '' : `
+      <div class="ati-info-box-label" style="margin:16px 0 6px; color:#4338CA;">PAYMENTS INCLUDED IN EXPENSES HISTORY (${validPayments.length} ENTRIES)</div>
+      <div class="ati-table-wrap">
+        <table class="ati-table">
+          <thead>
+            <tr style="background:#4338CA;">
+              <th>DATE</th>
+              <th>DESCRIPTION &amp; LINKED TRIP</th>
+              <th>MODE</th>
+              <th>STATUS</th>
+              <th style="text-align:right;">AMOUNT</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${paymentLedgerRows || '<tr><td colspan="5" style="text-align:center; padding:14px;">No payments recorded for this period.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+  `;
+
   const sheetHtml = `
     <div class="android-tax-invoice-sheet">
       <div class="ati-header-banner">
@@ -7234,7 +7430,7 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
           <div>
             <div class="ati-agency-name">${headerTitle}</div>
             <div class="ati-agency-sub">${escapeHtml(displayAgency)}${displayGstin ? ' &nbsp;|&nbsp; GSTIN: ' + escapeHtml(displayGstin) : ''}</div>
-            <div class="ati-agency-sub">Saved Trips: ${validBookings.length} &nbsp;|&nbsp; Saved Vehicles: ${state.vehicles.length}${periodSuffix}</div>
+            <div class="ati-agency-sub">Saved Trips: ${validBookings.length} &nbsp;|&nbsp; Payments: ${validPayments.length} &nbsp;|&nbsp; Saved Vehicles: ${state.vehicles.length}${periodSuffix}</div>
           </div>
         </div>
         <div class="ati-header-right">
@@ -7254,27 +7450,32 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
           <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(tripExpenses)}</span>
         </div>
         <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
+          <span>Total Payments (${validPayments.length} Entries)</span>
+          <span style="color:#1D63B8; font-weight:800;">${formatRsDecimal(paymentExpenses)}</span>
+        </div>
+        <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
           <span>Total Vehicle Maintenance Expenses (${state.vehicles.length} Vehicles)</span>
           <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(maintenanceExpenses)}</span>
         </div>
         <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
-          <span>Combined Total Expenses (Trip + Maintenance)</span>
+          <span>Combined Total Expenses (Trips + Payments + Maintenance)</span>
           <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(totalExpenses)}</span>
         </div>
         <div class="ati-grand-total-bar" style="margin-top:8px;">
-          <span>NET OPERATING PROFIT (Revenue - Expenses - GST)</span>
+          <span>NET OPERATING PROFIT (Revenue - Combined Expenses - GST)</span>
           <span>${formatRsDecimal(netProfit)}</span>
         </div>
       </div>
 
+      <div class="ati-info-box-label" style="margin:10px 0 6px;">TRIP EXPENSES &amp; FINANCIAL LEDGER (${validBookings.length} TRIPS)</div>
       <div class="ati-table-wrap">
         <table class="ati-table">
           <thead>
             <tr>
               <th>DATE</th>
-              <th>CUSTOMER</th>
+              <th>CUSTOMER / BOOKING</th>
               <th style="text-align:right;">REVENUE</th>
-              <th style="text-align:right;">EXPENSE</th>
+              <th style="text-align:right;">TRIP EXP.</th>
               <th style="text-align:right;">PROFIT</th>
             </tr>
           </thead>
@@ -7283,6 +7484,7 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
           </tbody>
         </table>
       </div>
+      ${paymentsTableBlock}
     </div>
   `;
 

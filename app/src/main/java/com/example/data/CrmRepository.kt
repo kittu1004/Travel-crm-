@@ -697,6 +697,7 @@ class CrmRepository private constructor(
       "paymentStatus" to payment.paymentStatus.ifBlank { "Paid" },
       "paymentDate" to payment.paymentDate.trim(),
       "referenceNumber" to payment.referenceNumber.trim(),
+      "bookingId" to payment.bookingId.trim(),
       "createdAt" to FieldValue.serverTimestamp(),
       "updatedAt" to FieldValue.serverTimestamp(),
     )

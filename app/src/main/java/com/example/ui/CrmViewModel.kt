@@ -938,6 +938,7 @@ class CrmViewModel(
     paymentStatus: String,
     paymentDate: String,
     referenceNumber: String,
+    bookingId: String = existingPayment?.bookingId.orEmpty(),
   ) {
     viewModelScope.launch {
       val payload = (existingPayment ?: PaymentRecord()).copy(
@@ -950,6 +951,7 @@ class CrmViewModel(
         paymentStatus = paymentStatus.trim().ifBlank { "Paid" },
         paymentDate = paymentDate.trim().ifBlank { todayDateString() },
         referenceNumber = referenceNumber.trim(),
+        bookingId = bookingId.trim(),
       )
       if (existingPayment != null && existingPayment.id.isNotBlank() && existingPayment.createdAt != null) {
         repository.updatePayment(payload)

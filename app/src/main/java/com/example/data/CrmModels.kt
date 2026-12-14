@@ -304,6 +304,7 @@ data class PaymentRecord(
   val paymentStatus: String = "Paid",
   val paymentDate: String = "",
   val referenceNumber: String = "",
+  val bookingId: String = "",
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
 )

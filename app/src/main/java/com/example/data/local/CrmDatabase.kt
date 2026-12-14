@@ -166,6 +166,7 @@ data class PaymentEntity(
   val paymentStatus: String,
   val paymentDate: String,
   val referenceNumber: String,
+  val bookingId: String = "",
   val createdAtMillis: Long,
   val updatedAtMillis: Long,
 )
@@ -439,6 +440,7 @@ fun PaymentEntity.toDomain(): PaymentRecord = PaymentRecord(
   paymentStatus = paymentStatus,
   paymentDate = paymentDate,
   referenceNumber = referenceNumber,
+  bookingId = bookingId,
   createdAt = Timestamp(Date(createdAtMillis)),
   updatedAt = Timestamp(Date(updatedAtMillis)),
 )
@@ -456,6 +458,7 @@ fun PaymentRecord.toEntity(idOverride: String, userId: String, createdAtMillis: 
     paymentStatus = paymentStatus.ifBlank { "Paid" },
     paymentDate = paymentDate.trim(),
     referenceNumber = referenceNumber.trim(),
+    bookingId = bookingId.trim(),
     createdAtMillis = createdAtMillis,
     updatedAtMillis = updatedAtMillis,
   )
@@ -529,7 +532,7 @@ interface CrmDao {
     CustomerEntity::class,
     PaymentEntity::class,
   ],
-  version = 5,
+  version = 6,
   exportSchema = false
 )
 abstract class CrmDatabase : RoomDatabase() {
@@ -550,13 +553,19 @@ abstract class CrmDatabase : RoomDatabase() {
       }
     }
 
+    private val MIGRATION_5_6 = object : Migration(5, 6) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE payments ADD COLUMN bookingId TEXT NOT NULL DEFAULT ''")
+      }
+    }
+
     fun getInstance(context: Context): CrmDatabase {
       return INSTANCE ?: synchronized(this) {
         INSTANCE ?: Room.databaseBuilder(
           context.applicationContext,
           CrmDatabase::class.java,
           "fleet_crm_local.db"
-        ).addMigrations(MIGRATION_4_5)
+        ).addMigrations(MIGRATION_4_5, MIGRATION_5_6)
           .fallbackToDestructiveMigration(dropAllTables = true)
           .build()
           .also { INSTANCE = it }

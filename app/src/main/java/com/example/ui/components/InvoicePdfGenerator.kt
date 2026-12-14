@@ -68,6 +68,7 @@ import androidx.core.content.FileProvider
 import com.example.R
 import com.example.data.Booking
 import com.example.data.Customer
+import com.example.data.PaymentRecord
 import com.example.data.Vehicle
 import com.example.data.calculatedTripExpenses
 import com.example.ui.formatInr
@@ -119,6 +120,23 @@ internal fun filterBookingsByDateRange(
     val tripMs = parseReportDateMillis(com.example.data.formatToDdMmYyyy(b.tripDate)) ?: return@filter false
     val afterFrom = fromMs == null || tripMs >= fromMs
     val beforeTo = toMs == null || tripMs <= toMs
+    afterFrom && beforeTo
+  }
+}
+
+internal fun filterPaymentsByDateRange(
+  payments: List<PaymentRecord>,
+  fromDate: String,
+  toDate: String,
+): List<PaymentRecord> {
+  val deduped = payments.distinctBy { it.id }
+  val fromMs = parseReportDateMillis(fromDate)
+  val toMs = parseReportDateMillis(toDate)?.let { it + 86_399_999L }
+  if (fromMs == null && toMs == null) return deduped
+  return deduped.filter { p ->
+    val payMs = parseReportDateMillis(com.example.data.formatToDdMmYyyy(p.paymentDate)) ?: return@filter false
+    val afterFrom = fromMs == null || payMs >= fromMs
+    val beforeTo = toMs == null || payMs <= toMs
     afterFrom && beforeTo
   }
 }
@@ -1822,6 +1840,7 @@ suspend fun generateFinancialHistoryPdf(
   context: Context,
   bookings: List<Booking>,
   vehicles: List<Vehicle>,
+  payments: List<PaymentRecord> = emptyList(),
   agencyName: String,
   agencyGstin: String,
   reportType: String, // "ALL", "REVENUE", "EXPENSES", "PROFITS"
@@ -1831,6 +1850,12 @@ suspend fun generateFinancialHistoryPdf(
   runCatching {
     val validBookings = filterBookingsByDateRange(
       bookings = bookings.filter { it.tripStatus != "Cancelled" },
+      fromDate = fromDate,
+      toDate = toDate
+    )
+    val bookingsById = bookings.associateBy { it.id }
+    val validPayments = filterPaymentsByDateRange(
+      payments = payments,
       fromDate = fromDate,
       toDate = toDate
     )
@@ -1844,8 +1869,9 @@ suspend fun generateFinancialHistoryPdf(
     val totalOtherExp = validBookings.sumOf { it.otherExpense.coerceAtLeast(0L) }
     val tripExpenses = validBookings.sumOf { it.calculatedTripExpenses() }
     val hasExpenseCategoryTotals = tripExpenses > 0L
+    val paymentExpenses = validPayments.sumOf { it.amount.coerceAtLeast(0L) }
     val maintenanceExpenses = vehicles.sumOf { it.maintenanceCost }
-    val totalExpenses = tripExpenses + maintenanceExpenses
+    val totalExpenses = tripExpenses + paymentExpenses + maintenanceExpenses
     val totalGst = validBookings.sumOf { it.gstAmount }
     val netProfit = totalRevenue - totalExpenses - totalGst
 
@@ -1859,12 +1885,16 @@ suspend fun generateFinancialHistoryPdf(
     val pdfFile = File(invoicesDir, fileName)
 
     val pdfDocument = PdfDocument()
-    val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
-    val page = pdfDocument.startPage(pageInfo)
-    val canvas = page.canvas
+    var pageNumber = 1
+    var page = pdfDocument.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNumber).create())
+    var canvas = page.canvas
 
     val royalBluePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       color = AndroidColor.parseColor("#1D63B8")
+      style = Paint.Style.FILL
+    }
+    val paymentHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = AndroidColor.parseColor("#4338CA")
       style = Paint.Style.FILL
     }
     val cardBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1894,6 +1924,10 @@ suspend fun generateFinancialHistoryPdf(
       color = AndroidColor.parseColor("#1E293B")
       textSize = 10.5f
     }
+    val smallMutedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = AndroidColor.parseColor("#475569")
+      textSize = 8.8f
+    }
     val boldBodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       color = AndroidColor.parseColor("#0F172A")
       textSize = 11f
@@ -1922,10 +1956,15 @@ suspend fun generateFinancialHistoryPdf(
     val displayGstin = agencyGstin.trim()
     val agencyHeaderLine = if (displayGstin.isNotBlank()) "$displayAgency  |  GSTIN: $displayGstin" else displayAgency
     canvas.drawText(agencyHeaderLine, 36f, 66f, subWhitePaint)
-    canvas.drawText("Saved Trips: ${validBookings.size}  |  Saved Vehicles: ${vehicles.size}$periodSuffix", 36f, 86f, subWhitePaint)
+    canvas.drawText(
+      "Saved Trips: ${validBookings.size}  |  Payments: ${validPayments.size}  |  Vehicles: ${vehicles.size}$periodSuffix",
+      36f,
+      86f,
+      subWhitePaint
+    )
 
     // Summary Box
-    val summaryHeight = if (hasExpenseCategoryTotals) 190f else 170f
+    val summaryHeight = if (hasExpenseCategoryTotals) 216f else 196f
     val summaryRect = RectF(36f, 120f, 559f, 120f + summaryHeight)
     canvas.drawRoundRect(summaryRect, 10f, 10f, cardBgPaint)
     canvas.drawRoundRect(summaryRect, 10f, 10f, borderPaint)
@@ -1956,12 +1995,17 @@ suspend fun generateFinancialHistoryPdf(
     canvas.drawLine(50f, y + 8f, 543f, y + 8f, borderPaint)
 
     y += 26f
+    canvas.drawText("Total Payments (${validPayments.size} Entries)", 50f, y, bodyPaint)
+    canvas.drawText(formatRsDecimal(paymentExpenses), 543f, y, rightBoldPaint)
+    canvas.drawLine(50f, y + 8f, 543f, y + 8f, borderPaint)
+
+    y += 26f
     canvas.drawText("Total Vehicle Maintenance Expenses (${vehicles.size} Vehicles)", 50f, y, bodyPaint)
     canvas.drawText(formatRsDecimal(maintenanceExpenses), 543f, y, rightBoldPaint)
     canvas.drawLine(50f, y + 8f, 543f, y + 8f, borderPaint)
 
     y += 26f
-    canvas.drawText("Combined Total Expenses (Trip + Maintenance)", 50f, y, boldBodyPaint)
+    canvas.drawText("Combined Total Expenses (Trips + Payments + Maintenance)", 50f, y, boldBodyPaint)
     canvas.drawText(formatRsDecimal(totalExpenses), 543f, y, rightBoldPaint)
     canvas.drawLine(50f, y + 8f, 543f, y + 8f, borderPaint)
 
@@ -1969,21 +2013,26 @@ suspend fun generateFinancialHistoryPdf(
     canvas.drawText("Net Profit (Revenue - Combined Expenses - GST)", 50f, y, headingPaint)
     canvas.drawText(formatRsDecimal(netProfit), 543f, y, rightBoldPaint)
 
-    // Ledger Table (Route intentionally omitted from downloaded PDF report)
+    // 1. TRIP EXPENSES / FINANCIAL LEDGER TABLE
     var tableY = 120f + summaryHeight + 24f
-    canvas.drawText("SAVED REVENUE, EXPENSES & PROFITS LEDGER", 36f, tableY, headingPaint)
+    canvas.drawText(
+      if (reportType == "EXPENSES") "TRIP EXPENSES LEDGER (${validBookings.size} TRIPS)" else "SAVED TRIP REVENUE, EXPENSES & PROFITS LEDGER",
+      36f,
+      tableY,
+      headingPaint
+    )
     tableY += 14f
     val thRect = RectF(36f, tableY, 559f, tableY + 26f)
     canvas.drawRoundRect(thRect, 6f, 6f, royalBluePaint)
     val thWhite = Paint(titleWhitePaint).apply { textSize = 9.5f }
     canvas.drawText("DATE", 46f, tableY + 17f, thWhite)
-    canvas.drawText("CUSTOMER", 118f, tableY + 17f, thWhite)
+    canvas.drawText("CUSTOMER / BOOKING", 118f, tableY + 17f, thWhite)
     canvas.drawText("REVENUE", 315f, tableY + 17f, thWhite)
-    canvas.drawText("EXPENSE", 405f, tableY + 17f, thWhite)
+    canvas.drawText("TRIP EXP.", 405f, tableY + 17f, thWhite)
     canvas.drawText("PROFIT", 490f, tableY + 17f, thWhite)
 
     var rowY = tableY + 44f
-    validBookings.take(16).forEach { b ->
+    validBookings.take(14).forEach { b ->
       val tripExpVal = b.calculatedTripExpenses()
       val tripProfit = b.totalAmount - tripExpVal - b.gstAmount
       canvas.drawText(com.example.data.formatToDdMmYyyy(b.tripDate), 46f, rowY, bodyPaint)
@@ -1993,6 +2042,64 @@ suspend fun generateFinancialHistoryPdf(
       canvas.drawText(formatInr(tripProfit), 490f, rowY, boldBodyPaint)
       canvas.drawLine(36f, rowY + 7f, 559f, rowY + 7f, borderPaint)
       rowY += 24f
+    }
+
+    // 2. PAYMENTS INCLUDED IN EXPENSES HISTORY (Separate section, auto-paginated)
+    if (reportType != "REVENUE" && validPayments.isNotEmpty()) {
+      var payY = rowY + 20f
+      if (payY > 710f) {
+        pdfDocument.finishPage(page)
+        pageNumber += 1
+        page = pdfDocument.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNumber).create())
+        canvas = page.canvas
+        payY = 48f
+      }
+      canvas.drawText("PAYMENTS INCLUDED IN EXPENSES HISTORY (${validPayments.size} ENTRIES)", 36f, payY, headingPaint)
+      payY += 14f
+      val pthRect = RectF(36f, payY, 559f, payY + 26f)
+      canvas.drawRoundRect(pthRect, 6f, 6f, paymentHeaderPaint)
+      canvas.drawText("DATE", 46f, payY + 17f, thWhite)
+      canvas.drawText("DESCRIPTION & LINKED TRIP", 118f, payY + 17f, thWhite)
+      canvas.drawText("MODE", 388f, payY + 17f, thWhite)
+      canvas.drawText("AMOUNT", 475f, payY + 17f, thWhite)
+      payY += 44f
+
+      validPayments.forEach { p ->
+        if (payY > 785f) {
+          pdfDocument.finishPage(page)
+          pageNumber += 1
+          page = pdfDocument.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNumber).create())
+          canvas = page.canvas
+          payY = 56f
+          val contHeader = RectF(36f, payY - 26f, 559f, payY)
+          canvas.drawRoundRect(contHeader, 6f, 6f, paymentHeaderPaint)
+          canvas.drawText("DATE", 46f, payY - 9f, thWhite)
+          canvas.drawText("DESCRIPTION & LINKED TRIP (CONT.)", 118f, payY - 9f, thWhite)
+          canvas.drawText("MODE", 388f, payY - 9f, thWhite)
+          canvas.drawText("AMOUNT", 475f, payY - 9f, thWhite)
+          payY += 18f
+        }
+        val descMain = listOf(p.paymentCategory.trim(), p.paidTo.trim(), p.paymentNotes.trim())
+          .filter { it.isNotBlank() }
+          .joinToString(" • ")
+          .ifBlank { "Payment" }
+        val linkedBooking = p.bookingId.takeIf { it.isNotBlank() }?.let { bookingsById[it] }
+        val subMeta = buildString {
+          if (linkedBooking != null) {
+            append("Trip: ${linkedBooking.customerName.ifBlank { "Customer" }} (${linkedBooking.pickupLocation}→${linkedBooking.dropLocation})")
+          } else {
+            append("General Business Payment")
+          }
+          if (p.referenceNumber.isNotBlank()) append(" | Ref: ${p.referenceNumber}")
+        }
+        canvas.drawText(com.example.data.formatToDdMmYyyy(p.paymentDate).ifBlank { "-" }, 46f, payY, bodyPaint)
+        canvas.drawText(descMain.take(40), 118f, payY, boldBodyPaint)
+        canvas.drawText(p.paymentChannel.ifBlank { "UPI" }.take(13), 388f, payY, bodyPaint)
+        canvas.drawText(formatInr(p.amount), 475f, payY, boldBodyPaint)
+        canvas.drawText(subMeta.take(64), 118f, payY + 12f, smallMutedPaint)
+        canvas.drawLine(36f, payY + 19f, 559f, payY + 19f, borderPaint)
+        payY += 34f
+      }
     }
 
     pdfDocument.finishPage(page)
@@ -2008,6 +2115,7 @@ suspend fun generateFinancialHistoryPdf(
 fun FinancialReportPdfDownloadDialog(
   bookings: List<Booking>,
   vehicles: List<Vehicle>,
+  payments: List<PaymentRecord> = emptyList(),
   agencyName: String,
   agencyGstin: String,
   reportType: String,
@@ -2025,10 +2133,14 @@ fun FinancialReportPdfDownloadDialog(
   val validBookings = remember(bookings, fromDate, toDate) {
     filterBookingsByDateRange(bookings.filter { it.tripStatus != "Cancelled" }, fromDate, toDate)
   }
+  val validPayments = remember(payments, fromDate, toDate) {
+    filterPaymentsByDateRange(payments, fromDate, toDate)
+  }
   val totalRevenue = remember(validBookings) { validBookings.sumOf { it.totalAmount } }
   val tripExpenses = remember(validBookings) { validBookings.sumOf { it.calculatedTripExpenses() } }
+  val paymentExpenses = remember(validPayments) { validPayments.sumOf { it.amount.coerceAtLeast(0L) } }
   val maintenanceExpenses = remember(vehicles) { vehicles.sumOf { it.maintenanceCost } }
-  val totalExpenses = tripExpenses + maintenanceExpenses
+  val totalExpenses = tripExpenses + paymentExpenses + maintenanceExpenses
   val totalGst = remember(validBookings) { validBookings.sumOf { it.gstAmount } }
   val netProfit = totalRevenue - totalExpenses - totalGst
 
@@ -2045,11 +2157,12 @@ fun FinancialReportPdfDownloadDialog(
     else -> "Revenue_Expenses_Profits_Report.pdf"
   }
 
-  LaunchedEffect(bookings, vehicles, agencyName, agencyGstin, reportType, fromDate, toDate) {
+  LaunchedEffect(bookings, vehicles, payments, agencyName, agencyGstin, reportType, fromDate, toDate) {
     val result = generateFinancialHistoryPdf(
       context = context,
       bookings = bookings,
       vehicles = vehicles,
+      payments = payments,
       agencyName = agencyName,
       agencyGstin = agencyGstin,
       reportType = reportType,
@@ -2154,6 +2267,7 @@ fun FinancialReportPdfDownloadDialog(
       verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
       InvoiceLineRow("Trips Included", "${validBookings.size} Trips")
+      InvoiceLineRow("Payments Included", "${validPayments.size} Entries")
       InvoiceLineRow("Total Gross Revenue", formatInr(totalRevenue))
       InvoiceLineRow("Total Trip Operating Expenses", formatInr(tripExpenses))
       val sumFuel = validBookings.sumOf { it.fuelExpense }
@@ -2168,8 +2282,9 @@ fun FinancialReportPdfDownloadDialog(
           color = TextSecondarySlate
         )
       }
+      InvoiceLineRow("Total Payments Expenses", formatInr(paymentExpenses))
       InvoiceLineRow("Total Vehicle Maintenance Expenses", formatInr(maintenanceExpenses))
-      InvoiceLineRow("Combined Expenses", formatInr(totalExpenses))
+      InvoiceLineRow("Combined Total Expenses", formatInr(totalExpenses))
       HorizontalDivider(color = CardBorder)
       InvoiceLineRow("Net Operating Profit", formatInr(netProfit))
     }

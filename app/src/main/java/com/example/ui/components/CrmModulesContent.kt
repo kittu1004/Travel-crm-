@@ -1954,9 +1954,11 @@ fun CrmModuleDispatcher(
       if (filteredPayments.isEmpty()) {
         EmptyModuleCard("No payment records yet. Tap 'Add Payment' to log EMI Payment, Salaries, Rent, Maintenance, Advance, or Food & Beverages.")
       } else {
+        val paymentBookingsById = remember(bookings) { bookings.associateBy { it.id } }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
           filteredPayments.forEach { p ->
             val isPaid = p.paymentStatus == "Paid"
+            val linkedBooking = p.bookingId.takeIf { it.isNotBlank() }?.let { paymentBookingsById[it] }
             Card(
               shape = RoundedCornerShape(18.dp),
               colors = CardDefaults.cardColors(containerColor = CardSurface),
@@ -2015,6 +2017,14 @@ fun CrmModuleDispatcher(
                       }
                       if (p.referenceNumber.isNotBlank()) {
                         Text("Ref No: ${p.referenceNumber}", fontSize = 11.5.sp, color = TextSecondarySlate)
+                      }
+                      if (linkedBooking != null) {
+                        Text(
+                          text = "Linked Trip: ${linkedBooking.customerName.ifBlank { "Customer" }} • ${linkedBooking.pickupLocation} → ${linkedBooking.dropLocation} (${formatToDdMmYyyy(linkedBooking.tripDate)})",
+                          fontSize = 11.5.sp,
+                          fontWeight = FontWeight.SemiBold,
+                          color = SidebarActiveBlue
+                        )
                       }
                     }
                   }
@@ -2464,12 +2474,19 @@ fun CrmModuleDispatcher(
         fromDate = reportFromDate,
         toDate = reportToDate
       )
+      val bookingsById = remember(bookings) { bookings.associateBy { it.id } }
+      val filteredPayments = filterPaymentsByDateRange(
+        payments = payments,
+        fromDate = reportFromDate,
+        toDate = reportToDate
+      )
       val totalRevenue = valid.sumOf { it.totalAmount }
       val realizedRevenue = valid.filter { it.paymentStatus == "Paid" }.sumOf { it.totalAmount }
       val pendingRevenue = valid.filter { it.paymentStatus != "Paid" }.sumOf { it.totalAmount }
       val totalTripExpenses = valid.sumOf { it.calculatedTripExpenses() }
+      val totalPaymentsExpenses = filteredPayments.sumOf { it.amount.coerceAtLeast(0L) }
       val totalVehicleMaintenanceExpenses = vehicles.sumOf { it.maintenanceCost }
-      val combinedExpenses = totalTripExpenses + totalVehicleMaintenanceExpenses
+      val combinedExpenses = totalTripExpenses + totalPaymentsExpenses + totalVehicleMaintenanceExpenses
       val totalGstCollected = valid.sumOf { it.gstAmount }
       val totalNetProfit = totalRevenue - combinedExpenses - totalGstCollected
 
@@ -2718,33 +2735,52 @@ fun CrmModuleDispatcher(
                 Text("Expenses History", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = TextPrimaryDark)
               }
               HorizontalDivider(color = CardBorder)
-              TaxRow("Total Trip Operating Expenses", formatInr(totalTripExpenses), isBold = true, color = KpiOrangeIcon)
+              TaxRow("Total Trip Operating Expenses (${valid.size} Trips)", formatInr(totalTripExpenses), isBold = true, color = KpiOrangeIcon)
+              TaxRow("Total Payments (${filteredPayments.size} Entries)", formatInr(totalPaymentsExpenses), isBold = true, color = SidebarActiveBlue)
               TaxRow("Total Vehicle Maintenance Expenses", formatInr(totalVehicleMaintenanceExpenses), isBold = true, color = KpiOrangeIcon)
               HorizontalDivider(color = CardBorder)
               TaxRow("Combined Total Expenses", formatInr(combinedExpenses), isBold = true, color = KpiRedIcon)
 
               if (valid.isNotEmpty()) {
                 HorizontalDivider(color = CardBorder)
-                Text("Saved Trip Expenses Records (${valid.size})", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = KpiOrangeIcon)
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                  Surface(
+                    color = KpiOrangeBg,
+                    shape = RoundedCornerShape(6.dp)
+                  ) {
+                    Text(
+                      text = "TRIP EXPENSES",
+                      fontSize = 10.sp,
+                      fontWeight = FontWeight.ExtraBold,
+                      color = KpiOrangeIcon,
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                  }
+                  Text("Saved Trip Expenses Records (${valid.size})", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = KpiOrangeIcon)
+                }
                 valid.forEachIndexed { idx, b ->
                   Row(
                     modifier = Modifier
                       .fillMaxWidth()
                       .clip(RoundedCornerShape(12.dp))
-                      .background(Color(0xFFECF3FF))
+                      .background(Color(0xFFFFF7ED))
+                      .border(1.dp, KpiOrangeIcon.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
                       .padding(12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                   ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                       Text(
-                        text = "${idx + 1}. ${b.pickupLocation} → ${b.dropLocation} (${formatToDdMmYyyy(b.tripDate)})",
+                        text = "${idx + 1}. ${b.customerName.ifBlank { "Customer" }} • ${b.pickupLocation} → ${b.dropLocation}",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         color = TextPrimaryDark
                       )
                       Text(
-                        text = "Driver: ${b.driverName.ifBlank { "N/A" }} • Vehicle: ${b.vehicleNumber.ifBlank { "N/A" }}",
+                        text = "Date: ${formatToDdMmYyyy(b.tripDate)} • Driver: ${b.driverName.ifBlank { "N/A" }} • Vehicle: ${b.vehicleNumber.ifBlank { "N/A" }}",
                         fontSize = 11.sp,
                         color = TextSecondarySlate
                       )
@@ -2773,6 +2809,143 @@ fun CrmModuleDispatcher(
                         Icon(Icons.Default.Edit, contentDescription = null, tint = SidebarActiveBlue, modifier = Modifier.size(12.dp))
                         Spacer(modifier = Modifier.width(3.dp))
                         Text("Save Expense", fontSize = 10.sp, color = TextPrimaryDark, fontWeight = FontWeight.Bold)
+                      }
+                    }
+                  }
+                }
+              }
+
+              // PAYMENTS SECTION INSIDE EXPENSES HISTORY (Distinct from Trip Expenses)
+              HorizontalDivider(color = CardBorder)
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                Surface(
+                  color = KpiBlueBg,
+                  shape = RoundedCornerShape(6.dp)
+                ) {
+                  Text(
+                    text = "PAYMENTS",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = SidebarActiveBlue,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                  )
+                }
+                Text(
+                  text = "Payments Included in Expenses (${filteredPayments.size})",
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 13.sp,
+                  color = SidebarActiveBlue
+                )
+              }
+              if (filteredPayments.isEmpty()) {
+                Text(
+                  text = "No payments recorded for this period. Payments added in the Payments section appear here automatically.",
+                  fontSize = 12.sp,
+                  color = TextSecondarySlate
+                )
+              } else {
+                filteredPayments.forEachIndexed { idx, p ->
+                  val linkedBooking = p.bookingId.takeIf { it.isNotBlank() }?.let { bookingsById[it] }
+                  val isPaid = p.paymentStatus == "Paid"
+                  val descriptionText = listOf(p.paymentCategory.trim(), p.paidTo.trim(), p.paymentNotes.trim())
+                    .filter { it.isNotBlank() }
+                    .joinToString(" • ")
+                    .ifBlank { "Payment" }
+                  Column(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .clip(RoundedCornerShape(12.dp))
+                      .background(Color(0xFFECF3FF))
+                      .border(1.dp, SidebarActiveBlue.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+                      .padding(12.dp)
+                      .testTag("expense_history_payment_row_${p.id}"),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                  ) {
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                      verticalAlignment = Alignment.Top
+                    ) {
+                      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                          text = "${idx + 1}. $descriptionText",
+                          fontWeight = FontWeight.Bold,
+                          fontSize = 13.sp,
+                          color = TextPrimaryDark
+                        )
+                        Text(
+                          text = "Date: ${formatToDdMmYyyy(p.paymentDate).ifBlank { "-" }} • Mode: ${p.paymentChannel.ifBlank { "UPI" }} • Status: ${p.paymentStatus.ifBlank { "Paid" }}",
+                          fontSize = 11.sp,
+                          color = TextSecondarySlate
+                        )
+                        if (p.referenceNumber.isNotBlank()) {
+                          Text(
+                            text = "Ref No: ${p.referenceNumber}",
+                            fontSize = 10.5.sp,
+                            color = TextSecondarySlate
+                          )
+                        }
+                        Text(
+                          text = if (linkedBooking != null) {
+                            "Linked Booking / Trip: ${linkedBooking.customerName.ifBlank { "Customer" }} • ${linkedBooking.pickupLocation} → ${linkedBooking.dropLocation} (${formatToDdMmYyyy(linkedBooking.tripDate)})"
+                          } else {
+                            "General Business Payment"
+                          },
+                          fontSize = 11.sp,
+                          fontWeight = if (linkedBooking != null) FontWeight.SemiBold else FontWeight.Normal,
+                          color = if (linkedBooking != null) SidebarActiveBlue else TextSecondarySlate
+                        )
+                      }
+                      Spacer(modifier = Modifier.width(8.dp))
+                      Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                          text = formatInr(p.amount),
+                          fontWeight = FontWeight.ExtraBold,
+                          fontSize = 14.sp,
+                          color = if (isPaid) SidebarActiveBlue else KpiAmberIcon
+                        )
+                        Surface(
+                          color = if (isPaid) KpiGreenBg else KpiAmberBg,
+                          shape = RoundedCornerShape(6.dp)
+                        ) {
+                          Text(
+                            text = if (isPaid) "PAYMENT • PAID" else "PAYMENT • PENDING",
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isPaid) KpiGreenIcon else KpiAmberIcon,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                          )
+                        }
+                      }
+                    }
+                    Row(
+                      horizontalArrangement = Arrangement.spacedBy(8.dp),
+                      verticalAlignment = Alignment.CenterVertically
+                    ) {
+                      OutlinedButton(
+                        onClick = { onEditPayment(p) },
+                        border = BorderStroke(1.dp, Color(0xFFBFD6F6)),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("expense_history_edit_payment_${p.id}")
+                      ) {
+                        Icon(Icons.Default.Edit, contentDescription = null, tint = SidebarActiveBlue, modifier = Modifier.size(12.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Edit Payment", fontSize = 10.5.sp, color = TextPrimaryDark, fontWeight = FontWeight.Bold)
+                      }
+                      OutlinedButton(
+                        onClick = { onDeletePaymentRecord(p.id) },
+                        border = BorderStroke(1.dp, KpiRedIcon.copy(alpha = 0.4f)),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("expense_history_delete_payment_${p.id}")
+                      ) {
+                        Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = KpiRedIcon, modifier = Modifier.size(12.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Delete", fontSize = 10.5.sp, color = KpiRedIcon, fontWeight = FontWeight.Bold)
                       }
                     }
                   }
@@ -2834,7 +3007,7 @@ fun CrmModuleDispatcher(
               }
               HorizontalDivider(color = CardBorder)
               TaxRow("Total Gross Revenue", formatInr(totalRevenue), isBold = true, color = SidebarActiveBlue)
-              TaxRow("Less: Combined Expenses (Trips + Maintenance)", formatInr(combinedExpenses), color = KpiOrangeIcon)
+              TaxRow("Less: Combined Expenses (Trips + Payments + Maintenance)", formatInr(combinedExpenses), color = KpiOrangeIcon)
               TaxRow("Less: Output GST Collected", formatInr(totalGstCollected), color = TextSecondarySlate)
               HorizontalDivider(color = CardBorder)
               TaxRow(
@@ -2909,7 +3082,7 @@ fun CrmModuleDispatcher(
           Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Save & Export Complete Financial Statement", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = TextPrimaryDark)
             Text(
-              "Saved Bookings: ${bookings.size} | Saved Drivers: ${drivers.size} | Saved Vehicles: ${vehicles.size} | Saved Customers: ${customers.size}",
+              "Saved Bookings: ${bookings.size} | Payments: ${filteredPayments.size} | Drivers: ${drivers.size} | Vehicles: ${vehicles.size}",
               fontSize = 13.sp,
               color = TextSecondarySlate
             )
@@ -2926,13 +3099,29 @@ fun CrmModuleDispatcher(
             Button(
               onClick = {
                 val csvBuilder = StringBuilder()
-                csvBuilder.append("Date,Customer,Route,Category,VehicleModel,VehicleNo,Driver,PaymentStatus,RevenueINR,FuelExpenseINR,DriverBataINR,TollExpenseINR,ParkingExpenseINR,OtherExpenseINR,ExpenseINR,GSTINR,NetProfitINR\n")
+                csvBuilder.append("Type,Date,Customer,Route,Category,VehicleModel,VehicleNo,Driver,PaymentStatus,RevenueINR,FuelExpenseINR,DriverBataINR,TollExpenseINR,ParkingExpenseINR,OtherExpenseINR,ExpenseINR,GSTINR,NetProfitINR\n")
                 valid.forEach { b ->
                   val tripExpVal = b.calculatedTripExpenses()
                   val netProfit = b.totalAmount - tripExpVal - b.gstAmount
                   csvBuilder.append(
-                    "${formatToDdMmYyyy(b.tripDate)},${b.customerName},${b.pickupLocation} to ${b.dropLocation},${b.vehicleCategory},${b.vehicleModel},${b.vehicleNumber},${b.driverName},${b.paymentStatus},${b.totalAmount},${b.fuelExpense},${b.driverBata},${b.tollExpense},${b.parkingExpense},${b.otherExpense},$tripExpVal,${b.gstAmount},$netProfit\n"
+                    "Trip Expense,${formatToDdMmYyyy(b.tripDate)},${b.customerName},${b.pickupLocation} to ${b.dropLocation},${b.vehicleCategory},${b.vehicleModel},${b.vehicleNumber},${b.driverName},${b.paymentStatus},${b.totalAmount},${b.fuelExpense},${b.driverBata},${b.tollExpense},${b.parkingExpense},${b.otherExpense},$tripExpVal,${b.gstAmount},$netProfit\n"
                   )
+                }
+                if (filteredPayments.isNotEmpty()) {
+                  csvBuilder.append("\nType,PaymentDate,Category,PaidTo,Description,PaymentMode,Status,ReferenceNo,LinkedBookingTrip,AmountINR\n")
+                  filteredPayments.forEach { p ->
+                    val linkedBooking = p.bookingId.takeIf { it.isNotBlank() }?.let { bookingsById[it] }
+                    val linkedLabel = if (linkedBooking != null) {
+                      "${linkedBooking.customerName} (${linkedBooking.pickupLocation} to ${linkedBooking.dropLocation})"
+                    } else {
+                      "General Payment"
+                    }
+                    val safeDesc = p.paymentNotes.replace(",", " ")
+                    val safePaidTo = p.paidTo.replace(",", " ")
+                    csvBuilder.append(
+                      "Payment,${formatToDdMmYyyy(p.paymentDate)},${p.paymentCategory},$safePaidTo,$safeDesc,${p.paymentChannel},${p.paymentStatus},${p.referenceNumber},$linkedLabel,${p.amount}\n"
+                    )
+                  }
                 }
                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                   type = "text/plain"
@@ -2957,6 +3146,7 @@ fun CrmModuleDispatcher(
         FinancialReportPdfDownloadDialog(
           bookings = bookings,
           vehicles = vehicles,
+          payments = payments,
           agencyName = agencyName,
           agencyGstin = agencyGstin,
           reportType = activePdfReportType ?: "ALL",

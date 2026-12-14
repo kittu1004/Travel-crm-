@@ -1281,13 +1281,14 @@ fun FleetCrmCommandCenterScreen(
   if (showAddPaymentDialog) {
     AddPaymentDialog(
       initialPayment = editingPaymentRecord,
+      bookings = bookings,
       defaultDate = viewModel.todayDateString(),
       onSelectSection = { viewModel.selectSection(it) },
       onDismiss = {
         showAddPaymentDialog = false
         editingPaymentRecord = null
       },
-      onConfirm = { category, notes, amount, paidTo, recipientPhone, channel, status, payDate, refNo ->
+      onConfirm = { category, notes, amount, paidTo, recipientPhone, channel, status, payDate, refNo, bookingId ->
         viewModel.savePaymentRecord(
           existingPayment = editingPaymentRecord,
           paymentCategory = category,
@@ -1298,7 +1299,8 @@ fun FleetCrmCommandCenterScreen(
           paymentChannel = channel,
           paymentStatus = status,
           paymentDate = payDate,
-          referenceNumber = refNo
+          referenceNumber = refNo,
+          bookingId = bookingId
         )
         editingPaymentRecord = null
       }

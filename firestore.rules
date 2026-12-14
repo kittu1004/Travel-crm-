@@ -230,7 +230,7 @@ service cloud.firestore {
              ]) &&
              data.keys().hasOnly([
                'userId', 'paymentCategory', 'paymentNotes', 'amount', 'paidTo', 'recipientPhone',
-               'paymentChannel', 'paymentStatus', 'paymentDate', 'referenceNumber',
+               'paymentChannel', 'paymentStatus', 'paymentDate', 'referenceNumber', 'bookingId',
                'createdAt', 'updatedAt'
              ]) &&
              data.userId is string && data.userId == userId &&
@@ -242,7 +242,8 @@ service cloud.firestore {
              data.paymentChannel is string && data.paymentChannel.size() <= 50 &&
              data.paymentStatus is string && data.paymentStatus in ['Paid', 'Pending'] &&
              data.paymentDate is string && data.paymentDate.size() <= 40 &&
-             (!('referenceNumber' in data) || (data.referenceNumber is string && data.referenceNumber.size() <= 100));
+             (!('referenceNumber' in data) || (data.referenceNumber is string && data.referenceNumber.size() <= 100)) &&
+             (!('bookingId' in data) || (data.bookingId is string && data.bookingId.size() <= 120));
     }
 
     match /users/{userId} {
@@ -358,7 +359,7 @@ service cloud.firestore {
                          isValidTimestampsOnUpdate(incoming(), existing()) &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'paymentCategory', 'paymentNotes', 'amount', 'paidTo', 'recipientPhone',
-                           'paymentChannel', 'paymentStatus', 'paymentDate', 'referenceNumber',
+                           'paymentChannel', 'paymentStatus', 'paymentDate', 'referenceNumber', 'bookingId',
                            'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(paymentId);

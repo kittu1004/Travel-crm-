@@ -268,3 +268,35 @@ test("Trip expenses exact fields: allows saving only Toll Gate expense with othe
     })
   );
 });
+
+test("Payments booking link: allows optional bookingId on create and update without breaking existing payments", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const paymentRef = aliceDb.collection("users").doc(ALICE_UID).collection("payments").doc("p_linked");
+
+  await assertSucceeds(
+    paymentRef.set({
+      userId: ALICE_UID,
+      paymentCategory: "Driver Advance",
+      paymentNotes: "Trip fuel & toll advance",
+      amount: 3200,
+      paidTo: "Ramesh Kumar",
+      recipientPhone: "9845011223",
+      paymentChannel: "UPI",
+      paymentStatus: "Paid",
+      paymentDate: "2026-11-22",
+      referenceNumber: "UPI778899",
+      bookingId: "b1",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
+  );
+
+  await assertSucceeds(
+    paymentRef.update({
+      bookingId: "b2",
+      amount: 3500,
+      updatedAt: new Date(),
+    })
+  );
+});
+
