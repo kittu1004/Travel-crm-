@@ -278,6 +278,247 @@ function formatLinkedTripLabel(booking) {
   return `${booking.customerName || 'Customer'} • ${route}${dt ? ` (${dt})` : ''}`;
 }
 
+function classifyPaymentBucketWeb(payment) {
+  const cat = String((payment && payment.paymentCategory) || '').trim().toLowerCase();
+  if (cat === 'emi payment' || cat === 'emi' || cat.includes('emi')) {
+    return 'EMI_EXPENSES';
+  }
+  if (
+    !cat ||
+    cat === 'other' ||
+    cat === 'other expense' ||
+    cat === 'other expenses' ||
+    cat === 'misc' ||
+    cat === 'miscellaneous' ||
+    cat === 'office' ||
+    cat === 'office & misc'
+  ) {
+    return 'OTHER_EXPENSES';
+  }
+  return 'PAYMENTS';
+}
+
+function computeCategoryFinancialSummaryWeb(bookingsList, paymentsList, vehiclesList = [], allBookingsForLinking = null) {
+  const seenBookings = new Set();
+  const validBookings = (bookingsList || []).filter(b => {
+    if (!b) return false;
+    if (String(b.tripStatus || '').toLowerCase() === 'cancelled') return false;
+    const key = b.id || `${b.tripDate}_${b.customerName}_${b.totalAmount}`;
+    if (seenBookings.has(key)) return false;
+    seenBookings.add(key);
+    return true;
+  });
+
+  const bookingsById = new Map();
+  (allBookingsForLinking || bookingsList || []).forEach(b => {
+    if (b && b.id) bookingsById.set(b.id, b);
+  });
+
+  const seenPayments = new Set();
+  const dedupPayments = (paymentsList || []).filter(p => {
+    if (!p) return false;
+    const key = p.id || `${p.paymentDate}_${p.paymentCategory}_${p.paidTo}_${p.amount}`;
+    if (seenPayments.has(key)) return false;
+    seenPayments.add(key);
+    return true;
+  });
+
+  const seenVehicles = new Set();
+  const dedupVehicles = (vehiclesList || []).filter(v => {
+    if (!v) return false;
+    const key = v.id || `${v.registrationNumber}_${v.modelName}_${v.maintenanceCost}`;
+    if (seenVehicles.has(key)) return false;
+    seenVehicles.add(key);
+    return true;
+  });
+
+  const totalTripRevenue = validBookings.reduce((s, b) => s + Math.max(0, Number(b.totalAmount) || 0), 0);
+  const realizedRevenue = validBookings
+    .filter(b => String(b.paymentStatus || '').toLowerCase() === 'paid')
+    .reduce((s, b) => s + Math.max(0, Number(b.totalAmount) || 0), 0);
+  const pendingRevenue = validBookings
+    .filter(b => String(b.paymentStatus || '').toLowerCase() !== 'paid')
+    .reduce((s, b) => s + Math.max(0, Number(b.totalAmount) || 0), 0);
+  const totalGstCollected = validBookings.reduce((s, b) => s + Math.max(0, Number(b.gstAmount) || 0), 0);
+
+  let fuelSum = 0, bataSum = 0, tollSum = 0, parkingSum = 0, otherTripSum = 0;
+  const historyItems = [];
+
+  validBookings.forEach(b => {
+    const f = Math.max(0, Number(b.fuelExpense) || 0);
+    const db = Math.max(0, Number(b.driverBata) || 0);
+    const tl = Math.max(0, Number(b.tollExpense) || 0);
+    const pk = Math.max(0, Number(b.parkingExpense) || 0);
+    const ot = Math.max(0, Number(b.otherExpense) || 0);
+    fuelSum += f;
+    bataSum += db;
+    tollSum += tl;
+    parkingSum += pk;
+    otherTripSum += ot;
+
+    const tripTotal = f + db + tl + pk + ot;
+    const breakdownParts = [];
+    if (tl > 0) breakdownParts.push(`Toll Gate: ${formatInr(tl)}`);
+    if (db > 0) breakdownParts.push(`Driver Bata: ${formatInr(db)}`);
+    if (pk > 0) breakdownParts.push(`Parking: ${formatInr(pk)}`);
+    if (f > 0) breakdownParts.push(`Fuel: ${formatInr(f)}`);
+    if (ot > 0) breakdownParts.push(`Other Trip: ${formatInr(ot)}`);
+
+    const dateStr = isoDateToDdMmYyyy(b.tripDate) || b.tripDate || '-';
+    const descParts = [
+      `Driver: ${b.driverName || 'N/A'} • Vehicle: ${b.vehicleNumber || 'N/A'}`
+    ];
+    if (breakdownParts.length > 0) descParts.push(breakdownParts.join(' • '));
+    if (b.expenseNotes && String(b.expenseNotes).trim()) descParts.push(`Notes: ${String(b.expenseNotes).trim()}`);
+
+    historyItems.push({
+      id: `trip_${b.id || `${dateStr}_${b.customerName}`}`,
+      bucket: 'TRIP_EXPENSES',
+      categoryLabel: 'Trip Expense',
+      date: dateStr,
+      dateMs: parseDdMmYyyyToMs(b.tripDate) || 0,
+      title: `${b.customerName || 'Customer'} • ${b.pickupLocation || ''} → ${b.dropLocation || ''}`,
+      description: descParts.join(' | '),
+      breakdownText: breakdownParts.join(' • '),
+      paymentMode: '',
+      paymentStatus: '',
+      referenceNumber: '',
+      linkedTripLabel: formatLinkedTripLabel(b),
+      amount: tripTotal,
+      sourceBooking: b,
+      sourcePayment: null,
+      sourceVehicle: null
+    });
+  });
+
+  const tripExpenses = {
+    fuel: fuelSum,
+    driverBata: bataSum,
+    tollGate: tollSum,
+    parking: parkingSum,
+    otherTrip: otherTripSum,
+    total: fuelSum + bataSum + tollSum + parkingSum + otherTripSum
+  };
+
+  let emiExpenses = 0, emiCount = 0;
+  let paymentsTotal = 0, paymentsCount = 0;
+  const paymentCategoryMap = new Map();
+  let otherPaymentExpenses = 0, otherPaymentCount = 0;
+
+  dedupPayments.forEach(p => {
+    const amt = Math.max(0, Number(p.amount) || 0);
+    const bucket = classifyPaymentBucketWeb(p);
+    const cleanCat = String(p.paymentCategory || '').trim() || 'Other';
+
+    if (bucket === 'EMI_EXPENSES') {
+      emiExpenses += amt;
+      emiCount += 1;
+    } else if (bucket === 'PAYMENTS') {
+      paymentsTotal += amt;
+      paymentsCount += 1;
+      const prev = paymentCategoryMap.get(cleanCat) || { count: 0, amount: 0 };
+      paymentCategoryMap.set(cleanCat, { count: prev.count + 1, amount: prev.amount + amt });
+    } else {
+      otherPaymentExpenses += amt;
+      otherPaymentCount += 1;
+    }
+
+    const linkedBooking = p.bookingId ? bookingsById.get(p.bookingId) : null;
+    const titleText = [cleanCat, String(p.paidTo || '').trim()].filter(Boolean).join(' — ') || cleanCat;
+    const descPieces = [];
+    if (p.paymentNotes && String(p.paymentNotes).trim()) descPieces.push(String(p.paymentNotes).trim());
+    if (p.referenceNumber && String(p.referenceNumber).trim()) descPieces.push(`Ref: ${String(p.referenceNumber).trim()}`);
+    const catBadge = bucket === 'EMI_EXPENSES'
+      ? 'EMI Expense'
+      : bucket === 'OTHER_EXPENSES'
+      ? 'Other Expense'
+      : `Payment • ${cleanCat}`;
+
+    historyItems.push({
+      id: `pay_${p.id || `${p.paymentDate}_${amt}_${cleanCat}`}`,
+      bucket,
+      categoryLabel: catBadge,
+      date: isoDateToDdMmYyyy(p.paymentDate) || p.paymentDate || '-',
+      dateMs: parseDdMmYyyyToMs(p.paymentDate) || 0,
+      title: titleText,
+      description: descPieces.join(' • ') || cleanCat,
+      breakdownText: '',
+      paymentMode: p.paymentChannel || 'UPI',
+      paymentStatus: p.paymentStatus || 'Paid',
+      referenceNumber: String(p.referenceNumber || '').trim(),
+      linkedTripLabel: linkedBooking ? formatLinkedTripLabel(linkedBooking) : '',
+      amount: amt,
+      sourceBooking: null,
+      sourcePayment: p,
+      sourceVehicle: null
+    });
+  });
+
+  let vehicleMaintenanceExpenses = 0, vehicleMaintenanceCount = 0;
+  dedupVehicles.forEach(v => {
+    const mCost = Math.max(0, Number(v.maintenanceCost) || 0);
+    if (mCost > 0) {
+      vehicleMaintenanceExpenses += mCost;
+      vehicleMaintenanceCount += 1;
+      historyItems.push({
+        id: `veh_${v.id || v.registrationNumber}`,
+        bucket: 'OTHER_EXPENSES',
+        categoryLabel: 'Other Expense • Vehicle Maintenance',
+        date: isoDateToDdMmYyyy(v.serviceDate) || v.serviceDate || '-',
+        dateMs: parseDdMmYyyyToMs(v.serviceDate) || 0,
+        title: `${v.modelName || 'Vehicle'} (${v.registrationNumber || 'N/A'})`,
+        description: String(v.serviceNotes || '').trim() || 'Fleet vehicle maintenance & service cost',
+        breakdownText: '',
+        paymentMode: '',
+        paymentStatus: '',
+        referenceNumber: '',
+        linkedTripLabel: '',
+        amount: mCost,
+        sourceBooking: null,
+        sourcePayment: null,
+        sourceVehicle: v
+      });
+    }
+  });
+
+  const paymentCategoryBreakdown = Array.from(paymentCategoryMap.entries())
+    .map(([category, val]) => ({ category, count: val.count, amount: val.amount }))
+    .sort((a, b) => b.amount - a.amount);
+
+  const otherExpensesTotal = otherPaymentExpenses + vehicleMaintenanceExpenses;
+  const totalExpenses = tripExpenses.total + emiExpenses + paymentsTotal + otherExpensesTotal;
+  const netProfit = totalTripRevenue - totalExpenses - totalGstCollected;
+
+  historyItems.sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0));
+
+  return {
+    validBookingsCount: validBookings.length,
+    totalTripRevenue,
+    realizedRevenue,
+    pendingRevenue,
+    totalGstCollected,
+    tripExpenses,
+    emiExpenses,
+    emiCount,
+    paymentsTotal,
+    paymentsCount,
+    paymentCategoryBreakdown,
+    otherPaymentExpenses,
+    otherPaymentCount,
+    vehicleMaintenanceExpenses,
+    vehicleMaintenanceCount,
+    otherExpensesTotal,
+    totalExpenses,
+    netProfit,
+    historyItems
+  };
+}
+
+function setExpenseCategoryFilter(bucketKey) {
+  state.selectedExpenseCategoryFilter = bucketKey || 'ALL';
+  renderApp();
+}
+
 function updateReportDateFilter(field, isoVal) {
   const formatted = isoDateToDdMmYyyy(isoVal);
   if (field === 'from') state.reportFromDate = formatted;
@@ -2214,15 +2455,17 @@ function renderDashboardSection() {
   const monthlyRevenue = valid
     .filter(b => b.paymentStatus === 'Paid')
     .reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
-  const totalRevenue = valid.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
-  const pendingRevenue = valid
-    .filter(b => b.paymentStatus !== 'Paid')
-    .reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
-  const totalGst = valid.reduce((s, b) => s + (Number(b.gstAmount) || 0), 0);
-  const tripExpenses = valid.reduce((s, b) => s + getBookingTripExpensesTotal(b), 0);
-  const maintExpenses = state.vehicles.reduce((s, v) => s + (Number(v.maintenanceCost) || 0), 0);
-  const totalExpenses = tripExpenses + maintExpenses;
-  const netProfit = totalRevenue - totalExpenses - totalGst;
+  const dashSummary = computeCategoryFinancialSummaryWeb(
+    valid,
+    state.payments || [],
+    state.vehicles || [],
+    state.bookings || []
+  );
+  const totalRevenue = dashSummary.totalTripRevenue;
+  const pendingRevenue = dashSummary.pendingRevenue;
+  const totalGst = dashSummary.totalGstCollected;
+  const totalExpenses = dashSummary.totalExpenses;
+  const netProfit = dashSummary.netProfit;
 
   const kpis = [
     { title: 'Leads', value: state.leads.length, sub: 'Inquiries pipeline', badge: 'Leads →', section: 'LEADS', grad: 'linear-gradient(135deg,#D97706,#F59E0B,#FBBF24)', icon: '&#128222;' },
@@ -2235,7 +2478,7 @@ function renderDashboardSection() {
     { title: 'todays Revenue', value: formatInr(todaysRevenue), sub: today, badge: 'Revenue →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#005AE0,#00A0FA,#0EC3FF)', icon: '&#128176;' },
     { title: 'Monthly Revenue', value: formatInr(monthlyRevenue), sub: 'Collected inflows', badge: 'Monthly →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#6512D6,#9338EA,#B661F8)', icon: '&#128200;' },
     { title: 'Pending Payment', value: formatInr(pendingRevenue), sub: 'Receivables', badge: 'Payments →', section: 'PAYMENTS', grad: 'linear-gradient(135deg,#E53A24,#F55D3B,#FF8258)', icon: '&#9203;' },
-    { title: 'Net Proft', value: formatInr(netProfit), sub: 'After expenses & GST', badge: 'Profit →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#0D9B5C,#10B981,#34D399)', icon: '&#128184;' },
+    { title: 'Net Proft', value: formatInr(netProfit), sub: 'After all expenses & GST', badge: 'Profit →', section: 'REPORTS_EXPORT', grad: 'linear-gradient(135deg,#0D9B5C,#10B981,#34D399)', icon: '&#128184;' },
     { title: 'Gst Details', value: formatInr(totalGst), sub: 'Tax (' + (state.settings.defaultGstPercent || 0) + '% Slab)', badge: 'GST Tab →', section: 'GST_TAX', grad: 'linear-gradient(135deg,#158228,#2AB034,#42CF47)', icon: '&#37;' }
   ];
 
@@ -2254,17 +2497,13 @@ function renderDashboardSection() {
   `).join('');
 
   const filteredBookings = valid;
-  const filteredGross = filteredBookings.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
-  const filteredPaidBookings = filteredBookings.filter(b => b.paymentStatus === 'Paid');
-  const filteredPendingBookings = filteredBookings.filter(b => b.paymentStatus !== 'Paid');
-  const filteredRealized = filteredPaidBookings.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
-  const filteredPending = filteredPendingBookings.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
-  const filteredGst = filteredBookings.reduce((s, b) => s + (Number(b.gstAmount) || 0), 0);
-  const filteredTripExp = filteredBookings.reduce((s, b) => s + getBookingTripExpensesTotal(b), 0);
-  const filteredMaintExp = maintExpenses;
-  const filteredTotalExp = filteredTripExp + filteredMaintExp;
+  const filteredGross = totalRevenue;
+  const filteredRealized = dashSummary.realizedRevenue;
+  const filteredPending = pendingRevenue;
+  const filteredGst = totalGst;
+  const filteredTotalExp = totalExpenses;
   const filteredOutflows = filteredGst + filteredTotalExp;
-  const filteredNetCashflow = filteredGross - filteredTotalExp - filteredGst;
+  const filteredNetCashflow = netProfit;
 
   const safeDiv = filteredGross > 0 ? filteredGross : 1;
   const paidPct = filteredGross > 0 ? Math.min(100, Math.round((filteredRealized / safeDiv) * 100)) : 0;
@@ -2379,45 +2618,19 @@ function getBookingTripExpensesTotal(b) {
     + Math.max(0, Number(b.otherExpense) || 0);
 }
 
-function buildWebExpenseSlices(bList, pList, maintCost, isMonthly) {
-  const tripFuel = bList.reduce((s, b) => s + Math.max(0, Number(b.fuelExpense) || 0), 0);
-  const tripDriverBata = bList.reduce((s, b) => s + Math.max(0, Number(b.driverBata) || 0), 0);
-  const tripTollsAndParking = bList.reduce(
-    (s, b) => s + Math.max(0, Number(b.tollExpense) || 0) + Math.max(0, Number(b.parkingExpense) || 0),
-    0
-  );
-  const tripOther = bList.reduce((s, b) => s + Math.max(0, Number(b.otherExpense) || 0), 0);
-
-  const salaries = pList
-    .filter(p => /salar|driver/i.test(p.paymentCategory || ''))
-    .reduce((s, p) => s + (Number(p.amount) || 0), 0);
-  const maintPay = pList
-    .filter(p => /maint|emi/i.test(p.paymentCategory || ''))
-    .reduce((s, p) => s + (Number(p.amount) || 0), 0);
-  const otherPay = pList
-    .filter(p => !/salar|driver|maint|emi/i.test(p.paymentCategory || ''))
-    .reduce((s, p) => s + (Number(p.amount) || 0), 0);
-
-  const fuelAmt = tripFuel;
-  const driverAmt = salaries + tripDriverBata;
-  const thirdAmt = isMonthly ? (maintCost + maintPay) : tripTollsAndParking;
-  const fourthAmt = isMonthly ? (tripTollsAndParking + tripOther + otherPay) : (tripOther + otherPay + maintCost + maintPay);
-  const total = fuelAmt + driverAmt + thirdAmt + fourthAmt;
+function buildWebExpenseSlices(summary) {
+  const tripAmt = summary.tripExpenses.total;
+  const emiAmt = summary.emiExpenses;
+  const payAmt = summary.paymentsTotal;
+  const otherAmt = summary.otherExpensesTotal;
+  const total = tripAmt + emiAmt + payAmt + otherAmt;
   const pct = v => (total > 0 ? Math.round((v / total) * 100) : 0);
 
-  if (isMonthly) {
-    return [
-      { label: 'Fuel', amount: fuelAmt, pct: pct(fuelAmt), color: '#28527A' },
-      { label: 'Driver Wages', amount: driverAmt, pct: pct(driverAmt), color: '#4981B2' },
-      { label: 'Fleet & Maint', amount: thirdAmt, pct: pct(thirdAmt), color: '#83B1D3' },
-      { label: 'Tolls/Permits', amount: fourthAmt, pct: pct(fourthAmt), color: '#A2CEBE' }
-    ];
-  }
   return [
-    { label: 'Fuel', amount: fuelAmt, pct: pct(fuelAmt), color: '#28527A' },
-    { label: 'Driver Wages', amount: driverAmt, pct: pct(driverAmt), color: '#4981B2' },
-    { label: 'Tolls & Permits', amount: thirdAmt, pct: pct(thirdAmt), color: '#83B1D3' },
-    { label: 'Misc', amount: fourthAmt, pct: pct(fourthAmt), color: '#B3C3CE' }
+    { label: 'Trip Expenses', amount: tripAmt, pct: pct(tripAmt), color: '#EA580C' },
+    { label: 'EMI Expenses', amount: emiAmt, pct: pct(emiAmt), color: '#7C3AED' },
+    { label: 'Payments', amount: payAmt, pct: pct(payAmt), color: '#1D63B8' },
+    { label: 'Other Expenses', amount: otherAmt, pct: pct(otherAmt), color: '#0D9488' }
   ];
 }
 
@@ -2425,22 +2638,28 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
   const now = new Date();
   const td = parseReportDate(todayStr) || { d: now.getDate(), m: now.getMonth() + 1, y: now.getFullYear(), dow: (now.getDay() + 6) % 7 };
   const bDates = validBookings.map(b => ({ b, dt: parseReportDate(b.tripDate) }));
-  const pDates = payments.map(p => ({ p, dt: parseReportDate(p.paymentDate) }));
-  const totalMaint = vehicles.reduce((s, v) => s + (Number(v.maintenanceCost) || 0), 0);
+  const pDates = (payments || []).map(p => ({ p, dt: parseReportDate(p.paymentDate) }));
+  const overallSummary = computeCategoryFinancialSummaryWeb(validBookings, payments || [], vehicles || [], state.bookings || validBookings);
 
   const calcMargin = (net, rev) => (rev > 0 ? ((net / rev) * 100).toFixed(1) : '0.0');
   const calcGrowth = (curr, prev) => {
     const val = prev > 0 ? ((curr - prev) / prev) * 100 : (curr > 0 ? 100 : 0);
     return `${val > 0 ? '+' : ''}${val.toFixed(1)}%`;
   };
+  const miniCatLine = s =>
+    `Trip: ${formatCompactInrWeb(s.tripExpenses.total, true)} • EMI: ${formatCompactInrWeb(s.emiExpenses, true)} • Pay: ${formatCompactInrWeb(s.paymentsTotal, true)} • Other: ${formatCompactInrWeb(s.otherExpensesTotal, true)}`;
 
-  // Daily
+  // Daily (strict category engine)
   const dailyB = bDates.filter(x => x.dt && x.dt.d === td.d && x.dt.m === td.m && x.dt.y === td.y).map(x => x.b);
   const dailyP = pDates.filter(x => x.dt && x.dt.d === td.d && x.dt.m === td.m && x.dt.y === td.y).map(x => x.p);
-  const dailyRev = dailyB.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
-  const dailyExp = dailyB.reduce((s, b) => s + getBookingTripExpensesTotal(b), 0)
-    + dailyP.reduce((s, p) => s + (Number(p.amount) || 0), 0);
-  const dailyNet = dailyRev - dailyExp;
+  const dailyV = (vehicles || []).filter(v => {
+    const sd = parseReportDate(v.serviceDate);
+    return sd && sd.d === td.d && sd.m === td.m && sd.y === td.y;
+  });
+  const dailySummary = computeCategoryFinancialSummaryWeb(dailyB, dailyP, dailyV, state.bookings || validBookings);
+  const dailyRev = dailySummary.totalTripRevenue;
+  const dailyExp = dailySummary.totalExpenses;
+  const dailyNet = dailySummary.netProfit;
   const prevDay = new Date(td.y, td.m - 1, td.d - 1);
   const prevDayRev = bDates.filter(x => x.dt && x.dt.d === prevDay.getDate() && x.dt.m === prevDay.getMonth() + 1 && x.dt.y === prevDay.getFullYear())
     .reduce((s, x) => s + (Number(x.b.totalAmount) || 0), 0);
@@ -2467,28 +2686,28 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
     `;
   }).join('');
 
-  const dailySlices = buildWebExpenseSlices(dailyB, dailyP, 0, false);
+  const dailySlices = buildWebExpenseSlices(dailySummary);
   const dailyExpBarsHtml = dailySlices.map(sl => `
     <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
-      <span style="width:82px; font-size:11px; color:#334155; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${sl.label}</span>
+      <span style="width:94px; font-size:11px; color:#334155; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${sl.label}</span>
       <div style="flex:1; height:10px; background:#E5EDF2; border-radius:999px; overflow:hidden;">
         <div style="width:${sl.pct > 0 ? Math.max(8, sl.pct) : 0}%; height:100%; background:${sl.color}; border-radius:999px;"></div>
       </div>
-      <span style="width:32px; text-align:right; font-size:11px; font-weight:800; color:#0F172A;">${sl.pct}%</span>
+      <span style="min-width:74px; text-align:right; font-size:10.5px; font-weight:800; color:#0F172A;">${formatCompactInrWeb(sl.amount, true)} (${sl.pct}%)</span>
     </div>
   `).join('');
 
-  // Monthly
+  // Monthly (strict category engine)
   const monthlyB = bDates.filter(x => x.dt && x.dt.m === td.m && x.dt.y === td.y).map(x => x.b);
   const monthlyP = pDates.filter(x => x.dt && x.dt.m === td.m && x.dt.y === td.y).map(x => x.p);
-  const monthlyMaint = vehicles.filter(v => {
+  const monthlyV = (vehicles || []).filter(v => {
     const sd = parseReportDate(v.serviceDate);
     return sd && sd.m === td.m && sd.y === td.y;
-  }).reduce((s, v) => s + (Number(v.maintenanceCost) || 0), 0);
-  const monthlyRev = monthlyB.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
-  const monthlyExp = monthlyB.reduce((s, b) => s + getBookingTripExpensesTotal(b), 0)
-    + monthlyP.reduce((s, p) => s + (Number(p.amount) || 0), 0) + monthlyMaint;
-  const monthlyNet = monthlyRev - monthlyExp;
+  });
+  const monthlySummary = computeCategoryFinancialSummaryWeb(monthlyB, monthlyP, monthlyV, state.bookings || validBookings);
+  const monthlyRev = monthlySummary.totalTripRevenue;
+  const monthlyExp = monthlySummary.totalExpenses;
+  const monthlyNet = monthlySummary.netProfit;
   const prevMo = new Date(td.y, td.m - 2, 1);
   const prevMoRev = bDates.filter(x => x.dt && x.dt.m === prevMo.getMonth() + 1 && x.dt.y === prevMo.getFullYear())
     .reduce((s, x) => s + (Number(x.b.totalAmount) || 0), 0);
@@ -2518,7 +2737,7 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
     `<circle cx="${pt.x.toFixed(1)}" cy="${Math.max(8, pt.y).toFixed(1)}" r="2.6" fill="#285685" />`
   ).join('');
 
-  const monthlySlices = buildWebExpenseSlices(monthlyB, monthlyP, monthlyMaint, true);
+  const monthlySlices = buildWebExpenseSlices(monthlySummary);
   const pieTotal = monthlySlices.reduce((s, x) => s + x.amount, 0);
   let pieAcc = 0;
   const pieGradientStops = pieTotal > 0
@@ -2530,19 +2749,19 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
       }).join(', ')
     : '#E5EDF2 0% 100%';
   const pieLegendHtml = monthlySlices.map(sl => `
-    <div style="display:flex; align-items:center; gap:6px; font-size:11px; font-weight:700; color:#1E293B; margin-bottom:4px;">
-      <span style="width:9px; height:9px; border-radius:50%; background:${sl.color}; display:inline-block;"></span>
-      <span>${sl.label}: ${sl.pct}%</span>
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:11px; font-weight:700; color:#1E293B; margin-bottom:4px;">
+      <span style="display:flex; align-items:center; gap:6px;"><span style="width:9px; height:9px; border-radius:50%; background:${sl.color}; display:inline-block;"></span>${sl.label}</span>
+      <span>${formatCompactInrWeb(sl.amount, true)} (${sl.pct}%)</span>
     </div>
   `).join('');
 
-  // Yearly
+  // Yearly (strict category engine)
   const yearlyB = bDates.filter(x => !x.dt || x.dt.y === td.y).map(x => x.b);
   const yearlyP = pDates.filter(x => !x.dt || x.dt.y === td.y).map(x => x.p);
-  const yearlyRev = yearlyB.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
-  const yearlyExp = yearlyB.reduce((s, b) => s + getBookingTripExpensesTotal(b), 0)
-    + yearlyP.reduce((s, p) => s + (Number(p.amount) || 0), 0) + totalMaint;
-  const yearlyNet = yearlyRev - yearlyExp;
+  const yearlySummary = computeCategoryFinancialSummaryWeb(yearlyB, yearlyP, vehicles || [], state.bookings || validBookings);
+  const yearlyRev = yearlySummary.totalTripRevenue;
+  const yearlyExp = yearlySummary.totalExpenses;
+  const yearlyNet = yearlySummary.netProfit;
   const prevYrRev = bDates.filter(x => x.dt && x.dt.y === td.y - 1).reduce((s, x) => s + (Number(x.b.totalAmount) || 0), 0);
 
   let segOut = 0, segAir = 0, segLoc = 0, segCorp = 0;
@@ -2626,6 +2845,76 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
     </div>
   `;
 
+  const paymentCatChipsHtml = overallSummary.paymentCategoryBreakdown.length === 0
+    ? '<span style="font-size:11px; color:#64748B;">No categorized payment entries recorded yet.</span>'
+    : overallSummary.paymentCategoryBreakdown.map(pc => `
+        <span style="display:inline-flex; align-items:center; gap:5px; padding:4px 9px; border-radius:8px; background:#EFF6FF; border:1px solid #BFDBFE; font-size:11px; font-weight:700; color:#1E40AF;">
+          ${escapeHtml(pc.category)} (${pc.count}): <strong>${formatInr(pc.amount)}</strong>
+        </span>
+      `).join('');
+
+  const categoryBreakdownCardHtml = `
+    <div class="crm-white-card" style="padding:0; overflow:hidden; border:1.5px solid #CBD9F3;">
+      ${bandHeader('&#128202;', 'CATEGORY-WISE TRAVEL REVENUE PERFORMANCE BREAKDOWN', '#E8F1FD', '#1D63B8')}
+      <div style="padding:16px;">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(185px, 1fr)); gap:10px; margin-bottom:14px;">
+          <div style="background:#EFF6FF; border:1px solid #BFDBFE; border-radius:12px; padding:12px;">
+            <div style="font-size:11px; font-weight:700; color:#1E40AF;">Total Trip Revenue</div>
+            <div style="font-size:19px; font-weight:900; color:#0F172A; margin-top:3px;">${formatInr(overallSummary.totalTripRevenue)}</div>
+            <div style="font-size:10.5px; color:#475569; margin-top:2px;">${overallSummary.validBookingsCount} Trips &bull; Paid: ${formatCompactInrWeb(overallSummary.realizedRevenue, true)}</div>
+          </div>
+          <div style="background:#FFF7ED; border:1px solid #FDBA74; border-radius:12px; padding:12px;">
+            <div style="font-size:11px; font-weight:700; color:#C2410C;">Trip Expenses</div>
+            <div style="font-size:19px; font-weight:900; color:#EA580C; margin-top:3px;">${formatInr(overallSummary.tripExpenses.total)}</div>
+            <div style="font-size:10.5px; color:#64748B; margin-top:2px;">Toll, Driver Bata, Parking, Fuel &amp; Other</div>
+          </div>
+          <div style="background:#F5F3FF; border:1px solid #DDD6FE; border-radius:12px; padding:12px;">
+            <div style="font-size:11px; font-weight:700; color:#6D28D9;">EMI Expenses</div>
+            <div style="font-size:19px; font-weight:900; color:#7C3AED; margin-top:3px;">${formatInr(overallSummary.emiExpenses)}</div>
+            <div style="font-size:10.5px; color:#64748B; margin-top:2px;">${overallSummary.emiCount} EMI Entries</div>
+          </div>
+          <div style="background:#EEF2FF; border:1px solid #C7D2FE; border-radius:12px; padding:12px;">
+            <div style="font-size:11px; font-weight:700; color:#3730A3;">Total Payments</div>
+            <div style="font-size:19px; font-weight:900; color:#1D63B8; margin-top:3px;">${formatInr(overallSummary.paymentsTotal)}</div>
+            <div style="font-size:10.5px; color:#64748B; margin-top:2px;">${overallSummary.paymentsCount} Payment Entries</div>
+          </div>
+          <div style="background:#F0FDFA; border:1px solid #99F6E4; border-radius:12px; padding:12px;">
+            <div style="font-size:11px; font-weight:700; color:#0F766E;">Other Expenses</div>
+            <div style="font-size:19px; font-weight:900; color:#0D9488; margin-top:3px;">${formatInr(overallSummary.otherExpensesTotal)}</div>
+            <div style="font-size:10.5px; color:#64748B; margin-top:2px;">Operational: ${formatCompactInrWeb(overallSummary.otherPaymentExpenses, true)} &bull; Maint: ${formatCompactInrWeb(overallSummary.vehicleMaintenanceExpenses, true)}</div>
+          </div>
+          <div style="background:#FEF2F2; border:1px solid #FECACA; border-radius:12px; padding:12px;">
+            <div style="font-size:11px; font-weight:700; color:#B91C1C;">Total Expenses</div>
+            <div style="font-size:19px; font-weight:900; color:#DC2626; margin-top:3px;">${formatInr(overallSummary.totalExpenses)}</div>
+            <div style="font-size:10.5px; color:#64748B; margin-top:2px;">Trip + EMI + Payments + Other</div>
+          </div>
+          <div style="background:${overallSummary.netProfit >= 0 ? '#ECFDF5' : '#FEF2F2'}; border:1.5px solid ${overallSummary.netProfit >= 0 ? '#6EE7B7' : '#FCA5A5'}; border-radius:12px; padding:12px;">
+            <div style="font-size:11px; font-weight:800; color:${overallSummary.netProfit >= 0 ? '#047857' : '#B91C1C'};">Net Profit</div>
+            <div style="font-size:19px; font-weight:900; color:${overallSummary.netProfit >= 0 ? '#059669' : '#DC2626'}; margin-top:3px;">${formatInr(overallSummary.netProfit)}</div>
+            <div style="font-size:10.5px; color:#475569; margin-top:2px;">Margin: ${calcMargin(overallSummary.netProfit, overallSummary.totalTripRevenue)}%${overallSummary.totalGstCollected > 0 ? ` &bull; GST: ${formatCompactInrWeb(overallSummary.totalGstCollected, true)}` : ''}</div>
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px;">
+          <div style="background:#FFFBF5; border:1px solid #FED7AA; border-radius:10px; padding:12px;">
+            <div style="font-size:12px; font-weight:800; color:#C2410C; margin-bottom:8px;">Trip Expenses Breakdown (Exact Entered Amounts)</div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+              <span style="padding:4px 9px; border-radius:8px; background:#FFEDD5; font-size:11px; font-weight:700; color:#9A3412;">Toll Gate: <strong>${formatInr(overallSummary.tripExpenses.tollGate)}</strong></span>
+              <span style="padding:4px 9px; border-radius:8px; background:#FFEDD5; font-size:11px; font-weight:700; color:#9A3412;">Driver Bata: <strong>${formatInr(overallSummary.tripExpenses.driverBata)}</strong></span>
+              <span style="padding:4px 9px; border-radius:8px; background:#FFEDD5; font-size:11px; font-weight:700; color:#9A3412;">Parking: <strong>${formatInr(overallSummary.tripExpenses.parking)}</strong></span>
+              <span style="padding:4px 9px; border-radius:8px; background:#FFEDD5; font-size:11px; font-weight:700; color:#9A3412;">Fuel: <strong>${formatInr(overallSummary.tripExpenses.fuel)}</strong></span>
+              <span style="padding:4px 9px; border-radius:8px; background:#FFEDD5; font-size:11px; font-weight:700; color:#9A3412;">Other Trip: <strong>${formatInr(overallSummary.tripExpenses.otherTrip)}</strong></span>
+            </div>
+          </div>
+          <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:12px;">
+            <div style="font-size:12px; font-weight:800; color:#1D63B8; margin-bottom:8px;">Payments by Category (Separate from EMI &amp; Trip Expenses)</div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">${paymentCatChipsHtml}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
   return `
     <div id="revenue-performance-report" style="display:flex; flex-direction:column; gap:16px; margin-top:16px;">
       <!-- Report Header -->
@@ -2635,7 +2924,7 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
             DAILY, MONTHLY &amp; YEARLY TRAVEL REVENUE &amp; PERFORMANCE REPORT
           </div>
           <div style="font-size:12px; color:#475569; margin-top:4px; font-weight:600;">
-            Travel Agency &amp; Fleet Operations &bull; Performance Analytics &bull; FY ${td.y}
+            Category-Wise Travel Business Financial Analytics &bull; Zero Expense Mixing &bull; FY ${td.y}
           </div>
         </div>
         <div style="display:flex; gap:8px;">
@@ -2644,6 +2933,8 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
         </div>
       </div>
 
+      ${categoryBreakdownCardHtml}
+
       <!-- 1) DAILY BAND (Mint-Teal) -->
       <div class="crm-white-card" style="padding:0; overflow:hidden; border:1px solid #DCE5EC;">
         ${bandHeader('&#128197;', '1) DAILY BOOKINGS, REVENUE &amp; EXPENSES', '#E3F4F1', '#349890')}
@@ -2651,7 +2942,7 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
             ${metricBox('&#128652;', '#349890', '#F2F8F8', '#DFECEB', 'Daily Bookings', `${dailyB.length} Trips`, `Growth: ${calcGrowth(dailyRev, prevDayRev)} &bull; Local: ${dailyLocal}, Outstation: ${dailyOutstation}`)}
             ${metricBox('&#8377;', '#349890', '#F2F8F8', '#DFECEB', 'Daily Revenue', formatCompactInrWeb(dailyRev, false), 'Gross fare earnings')}
-            ${metricBox('&#129534;', '#349890', '#F2F8F8', '#DFECEB', 'Daily Expenses', formatCompactInrWeb(dailyExp, false), 'Fuel, driver allowance, tolls')}
+            ${metricBox('&#129534;', '#349890', '#F2F8F8', '#DFECEB', 'Daily Expenses', formatCompactInrWeb(dailyExp, false), miniCatLine(dailySummary))}
           </div>
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:12px;">
             ${profitBox('Daily Net Profit:', formatCompactInrWeb(dailyNet, false), calcMargin(dailyNet, dailyRev), '#EEF6F6', '#DFECEB', 'Margin')}
@@ -2660,7 +2951,7 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
               <div style="display:flex; gap:4px; align-items:flex-end;">${dailyBarsHtml}</div>
             </div>
             <div style="background:#FFF; border:1px solid #DCE5EC; border-radius:12px; padding:12px;">
-              <div style="font-size:12px; font-weight:800; color:#0F172A; margin-bottom:8px;">Daily Expenses:</div>
+              <div style="font-size:12px; font-weight:800; color:#0F172A; margin-bottom:8px;">Daily Expenses by Category:</div>
               ${dailyExpBarsHtml}
             </div>
           </div>
@@ -2674,7 +2965,7 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
             ${metricBox('&#128205;', '#4480B8', '#F2F6FB', '#DFEAF5', 'Monthly Bookings', `${monthlyB.length} Trips`, `${calcGrowth(monthlyRev, prevMoRev)} MoM &bull; Avg ${monthlyAvgDay} / day`)}
             ${metricBox('&#128202;', '#4480B8', '#F2F6FB', '#DFEAF5', 'Monthly Revenue', formatCompactInrWeb(monthlyRev, false), 'Avg. monthly gross')}
-            ${metricBox('&#128188;', '#4480B8', '#F2F6FB', '#DFEAF5', 'Monthly Expenses', formatCompactInrWeb(monthlyExp, false), 'Fleet maintenance, salaries, office')}
+            ${metricBox('&#128188;', '#4480B8', '#F2F6FB', '#DFEAF5', 'Monthly Expenses', formatCompactInrWeb(monthlyExp, false), miniCatLine(monthlySummary))}
           </div>
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:12px;">
             ${profitBox('Monthly Net Profit:', formatCompactInrWeb(monthlyNet, false), calcMargin(monthlyNet, monthlyRev), '#EEF4FA', '#DFEAF5', 'Margin')}
@@ -2690,7 +2981,7 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
               </div>
             </div>
             <div style="background:#FFF; border:1px solid #DCE5EC; border-radius:12px; padding:12px;">
-              <div style="font-size:12px; font-weight:800; color:#0F172A; margin-bottom:10px;">Monthly Expense Share</div>
+              <div style="font-size:12px; font-weight:800; color:#0F172A; margin-bottom:10px;">Monthly Expense Share by Category</div>
               <div style="display:flex; align-items:center; gap:14px;">
                 <div style="width:76px; height:76px; border-radius:50%; background:conic-gradient(${pieGradientStops}); border:2px solid #FFFFFF; box-shadow:0 0 0 1px #DCE5EC; flex-shrink:0;"></div>
                 <div style="flex:1;">${pieLegendHtml}</div>
@@ -2707,7 +2998,7 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
             ${metricBox('&#127941;', '#1D9A6C', '#F1F8F5', '#DDF0E7', 'Yearly Bookings', `${yearlyB.length} Trips`, `${calcGrowth(yearlyRev, prevYrRev)} YoY &bull; Outstation &amp; Local`)}
             ${metricBox('&#127942;', '#1D9A6C', '#F1F8F5', '#DDF0E7', 'Yearly Revenue', formatCompactInrWeb(yearlyRev, false), 'Total gross travel earnings')}
-            ${metricBox('&#128188;', '#DF6B52', '#F1F8F5', '#DDF0E7', 'Yearly Expenses', formatCompactInrWeb(yearlyExp, false), 'Total operating expenses')}
+            ${metricBox('&#128188;', '#DF6B52', '#F1F8F5', '#DDF0E7', 'Yearly Expenses', formatCompactInrWeb(yearlyExp, false), miniCatLine(yearlySummary))}
           </div>
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:12px;">
             ${profitBox('Yearly Net Profit:', formatCompactInrWeb(yearlyNet, false), calcMargin(yearlyNet, yearlyRev), '#EEF7F3', '#DDF0E7', 'Net Margin')}
@@ -2728,7 +3019,7 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
             </div>
           </div>
 
-          <!-- Summary Table (Light Slate Header + Tinted Rows matching uploaded image) -->
+          <!-- Summary Table -->
           <div style="margin-top:16px; overflow-x:auto; border:1px solid #DCE5EC; border-radius:10px;">
             <table style="width:100%; border-collapse:collapse; font-size:12px; min-width:540px;">
               <thead>
@@ -6177,89 +6468,90 @@ function renderReportsSection() {
     state.reportFromDate,
     state.reportToDate
   );
-  const bookingsById = new Map((state.bookings || []).map(b => [b.id, b]));
   const validPayments = filterPaymentsByReportDateRange(
     state.payments || [],
     state.reportFromDate,
     state.reportToDate
   );
-  const totalRevenue = valid.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
-  const sumFuel = valid.reduce((s, b) => s + Math.max(0, Number(b.fuelExpense) || 0), 0);
-  const sumBata = valid.reduce((s, b) => s + Math.max(0, Number(b.driverBata) || 0), 0);
-  const sumTollExp = valid.reduce((s, b) => s + Math.max(0, Number(b.tollExpense) || 0), 0);
-  const sumParkExp = valid.reduce((s, b) => s + Math.max(0, Number(b.parkingExpense) || 0), 0);
-  const sumOtherExp = valid.reduce((s, b) => s + Math.max(0, Number(b.otherExpense) || 0), 0);
-  const tripExpenses = valid.reduce((s, b) => s + getBookingTripExpensesTotal(b), 0);
-  const hasCatTotals = tripExpenses > 0;
-  const paymentExpenses = validPayments.reduce((s, p) => s + Math.max(0, Number(p.amount) || 0), 0);
-  const vehExpenses = state.vehicles.reduce((s, v) => s + (Number(v.maintenanceCost) || 0), 0);
-  const combinedExpenses = tripExpenses + paymentExpenses + vehExpenses;
-  const totalGst = valid.reduce((s, b) => s + (Number(b.gstAmount) || 0), 0);
-  const netProfit = totalRevenue - combinedExpenses - totalGst;
+  const summary = computeCategoryFinancialSummaryWeb(
+    valid,
+    validPayments,
+    state.vehicles || [],
+    state.bookings || []
+  );
   const hasDateFilter = Boolean(state.reportFromDate || state.reportToDate);
+  const activeFilter = state.selectedExpenseCategoryFilter || 'ALL';
 
-  const tripExpenseRowsHtml = valid.length === 0
-    ? `<div style="font-size:12.5px; color:var(--text-secondary); padding:8px 0;">No trip expense entries in this date range.</div>`
-    : valid.map((b, idx) => {
-        const tripExpVal = getBookingTripExpensesTotal(b);
-        const hasBreakdown = (Number(b.fuelExpense) || 0) > 0 || (Number(b.driverBata) || 0) > 0 || (Number(b.tollExpense) || 0) > 0 || (Number(b.parkingExpense) || 0) > 0 || (Number(b.otherExpense) || 0) > 0;
+  const bucketStyleMap = {
+    TRIP_EXPENSES: { bg: '#FFF7ED', border: '#FDBA74', badgeBg: '#FFEDD5', badgeFg: '#C2410C', amountColor: '#EA580C' },
+    EMI_EXPENSES: { bg: '#F5F3FF', border: '#DDD6FE', badgeBg: '#EDE9FE', badgeFg: '#6D28D9', amountColor: '#7C3AED' },
+    PAYMENTS: { bg: '#ECF3FF', border: '#BFDBFE', badgeBg: '#DBEAFE', badgeFg: '#1D63B8', amountColor: '#1D63B8' },
+    OTHER_EXPENSES: { bg: '#F0FDFA', border: '#99F6E4', badgeBg: '#CCFBF1', badgeFg: '#0F766E', amountColor: '#0D9488' }
+  };
+
+  const countByBucket = bucket => summary.historyItems.filter(it => it.bucket === bucket).length;
+  const filterOptions = [
+    { key: 'ALL', label: `All (${summary.historyItems.length})` },
+    { key: 'TRIP_EXPENSES', label: `Trip Expenses (${countByBucket('TRIP_EXPENSES')})` },
+    { key: 'EMI_EXPENSES', label: `EMI Expenses (${countByBucket('EMI_EXPENSES')})` },
+    { key: 'PAYMENTS', label: `Payments (${countByBucket('PAYMENTS')})` },
+    { key: 'OTHER_EXPENSES', label: `Other Expenses (${countByBucket('OTHER_EXPENSES')})` }
+  ];
+
+  const filteredHistory = activeFilter === 'ALL'
+    ? summary.historyItems
+    : summary.historyItems.filter(it => it.bucket === activeFilter);
+  const filteredTotal = filteredHistory.reduce((s, it) => s + (Number(it.amount) || 0), 0);
+
+  const filterChipsHtml = filterOptions.map(opt => {
+    const isSelected = activeFilter === opt.key;
+    return `
+      <button
+        type="button"
+        onclick="setExpenseCategoryFilter('${opt.key}')"
+        style="padding:6px 12px; border-radius:999px; font-size:12px; font-weight:800; cursor:pointer; border:1.5px solid ${isSelected ? '#1D63B8' : '#CBD5E1'}; background:${isSelected ? '#1D63B8' : '#FFFFFF'}; color:${isSelected ? '#FFFFFF' : '#334155'};"
+      >${opt.label}</button>
+    `;
+  }).join('');
+
+  const historyRowsHtml = filteredHistory.length === 0
+    ? `<div style="font-size:12.5px; color:var(--text-secondary); padding:10px 0;">No expense transactions in this category for the selected date range.</div>`
+    : filteredHistory.map((item, idx) => {
+        const st = bucketStyleMap[item.bucket] || bucketStyleMap.OTHER_EXPENSES;
+        const p = item.sourcePayment;
+        const metaParts = [`Date: ${escapeHtml(item.date)}`];
+        if (item.paymentMode) metaParts.push(`Mode: ${escapeHtml(item.paymentMode)}`);
+        if (item.paymentStatus) metaParts.push(`Status: ${escapeHtml(item.paymentStatus)}`);
+        if (item.referenceNumber) metaParts.push(`Ref: ${escapeHtml(item.referenceNumber)}`);
+
         return `
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding:10px 12px; border-radius:10px; background:#FFF7ED; border:1px solid #FDBA74; margin-bottom:8px; flex-wrap:wrap;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:11px 13px; border-radius:10px; background:${st.bg}; border:1px solid ${st.border}; margin-bottom:8px; flex-wrap:wrap;">
             <div style="flex:1; min-width:220px;">
-              <div style="font-weight:800; font-size:13px; color:#0F172A;">
-                ${idx + 1}. ${escapeHtml(b.customerName || 'Customer')} &bull; ${escapeHtml(b.pickupLocation || '')} &rarr; ${escapeHtml(b.dropLocation || '')}
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span style="display:inline-block; font-size:10px; font-weight:800; color:${st.badgeFg}; background:${st.badgeBg}; padding:2px 8px; border-radius:6px; text-transform:uppercase;">${escapeHtml(item.categoryLabel)}</span>
+                <span style="font-weight:800; font-size:13px; color:#0F172A;">${idx + 1}. ${escapeHtml(item.title)}</span>
               </div>
-              <div style="font-size:11.5px; color:#475569; margin-top:2px;">
-                Date: ${escapeHtml(isoDateToDdMmYyyy(b.tripDate) || b.tripDate || '-')} &bull; Driver: ${escapeHtml(b.driverName || 'N/A')} &bull; Vehicle: ${escapeHtml(b.vehicleNumber || 'N/A')}
-              </div>
-              ${hasBreakdown ? `<div style="font-size:11px; color:#64748B; margin-top:2px;">Fuel: ${formatInr(b.fuelExpense || 0)} &bull; Bata: ${formatInr(b.driverBata || 0)} &bull; Toll: ${formatInr(b.tollExpense || 0)} &bull; Parking: ${formatInr(b.parkingExpense || 0)} &bull; Other: ${formatInr(b.otherExpense || 0)}</div>` : ''}
+              <div style="font-size:11.5px; color:#475569; margin-top:4px;">${metaParts.join(' &bull; ')}</div>
+              <div style="font-size:11.5px; color:#334155; margin-top:2px;">${escapeHtml(item.description)}</div>
+              ${item.linkedTripLabel && item.bucket !== 'TRIP_EXPENSES' ? `<div style="font-size:11.5px; color:#1D63B8; font-weight:700; margin-top:2px;">Linked Booking / Trip: ${escapeHtml(item.linkedTripLabel)}</div>` : ''}
+              ${p ? `
+                <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn-outlined" style="padding:4px 10px; font-size:11px;" onclick="openPaymentEditor('${p.id}')">&#9998; Edit Payment</button>
+                  <button type="button" class="btn-outlined danger" style="padding:4px 10px; font-size:11px;" onclick="deleteStandalonePayment('${p.id}')">&#128465; Delete</button>
+                </div>
+              ` : ''}
             </div>
             <div style="text-align:right;">
-              <div style="font-weight:900; font-size:14px; color:#EA580C;">${formatInr(tripExpVal)}</div>
-              <span style="display:inline-block; font-size:10px; font-weight:800; color:#C2410C; background:#FFEDD5; padding:2px 7px; border-radius:6px;">TRIP EXPENSE</span>
+              <div style="font-weight:900; font-size:15px; color:${st.amountColor};">${formatInr(item.amount)}</div>
+              <div style="font-size:10.5px; color:#64748B; margin-top:2px;">${escapeHtml(item.date)}</div>
             </div>
           </div>
         `;
       }).join('');
 
-  const paymentExpenseRowsHtml = validPayments.length === 0
-    ? `<div style="font-size:12.5px; color:var(--text-secondary); padding:8px 0;">No payments recorded for this period. Payments added in the Payments section appear here automatically.</div>`
-    : validPayments.map((p, idx) => {
-        const isPaid = p.paymentStatus === 'Paid';
-        const linkedBooking = p.bookingId ? bookingsById.get(p.bookingId) : null;
-        const desc = [p.paymentCategory, p.paidTo, p.paymentNotes].filter(Boolean).join(' • ') || 'Payment';
-        return `
-          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:10px 12px; border-radius:10px; background:#ECF3FF; border:1px solid #BFDBFE; margin-bottom:8px; flex-wrap:wrap;">
-            <div style="flex:1; min-width:220px;">
-              <div style="font-weight:800; font-size:13px; color:#0F172A;">
-                ${idx + 1}. ${escapeHtml(desc)}
-              </div>
-              <div style="font-size:11.5px; color:#475569; margin-top:2px;">
-                Date: ${escapeHtml(p.paymentDate || '-')} &bull; Mode: ${escapeHtml(p.paymentChannel || 'UPI')} &bull; Status: ${escapeHtml(p.paymentStatus || 'Paid')}
-                ${p.referenceNumber ? ` &bull; Ref: ${escapeHtml(p.referenceNumber)}` : ''}
-              </div>
-              <div style="font-size:11.5px; color:${linkedBooking ? '#1D63B8' : '#64748B'}; font-weight:${linkedBooking ? '700' : '500'}; margin-top:2px;">
-                ${linkedBooking ? `Linked Booking / Trip: ${escapeHtml(formatLinkedTripLabel(linkedBooking))}` : 'General Business Payment'}
-              </div>
-              <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
-                <button type="button" class="btn-outlined" style="padding:4px 10px; font-size:11px;" onclick="openPaymentEditor('${p.id}')">&#9998; Edit Payment</button>
-                <button type="button" class="btn-outlined danger" style="padding:4px 10px; font-size:11px;" onclick="deleteStandalonePayment('${p.id}')">&#128465; Delete</button>
-              </div>
-            </div>
-            <div style="text-align:right;">
-              <div style="font-weight:900; font-size:14px; color:${isPaid ? '#1D63B8' : '#D97706'};">${formatInr(p.amount || 0)}</div>
-              <span style="display:inline-block; font-size:10px; font-weight:800; color:${isPaid ? '#15803D' : '#B45309'}; background:${isPaid ? '#DCFCE7' : '#FEF3C7'}; padding:2px 7px; border-radius:6px;">PAYMENT &bull; ${escapeHtml((p.paymentStatus || 'Paid').toUpperCase())}</span>
-            </div>
-          </div>
-        `;
-      }).join('');
-
-  const vehMaintRowsHtml = state.vehicles.filter(v => (Number(v.maintenanceCost) || 0) > 0).map(v => `
-    <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-radius:8px; background:#F8FAFC; border:1px solid #E2E8F0; margin-bottom:6px; font-size:12.5px;">
-      <span>${escapeHtml(v.modelName || 'Vehicle')} (${escapeHtml(v.registrationNumber || 'N/A')})</span>
-      <strong style="color:#EA580C;">${formatInr(v.maintenanceCost || 0)}</strong>
-    </div>
-  `).join('');
+  const paymentCatLine = summary.paymentCategoryBreakdown.length > 0
+    ? `<div class="icy-breakdown-text">${summary.paymentCategoryBreakdown.map(pc => `${escapeHtml(pc.category)} (${pc.count}): ${formatInr(pc.amount)}`).join(' &bull; ')}</div>`
+    : '';
 
   return header + `
     <div class="crm-white-card" style="margin-bottom:14px; border:1.5px solid #CBD9F3;">
@@ -6286,15 +6578,25 @@ function renderReportsSection() {
     </div>
 
     <div class="crm-white-card" style="margin-bottom:14px;">
-      <div class="card-main-heading" style="margin-bottom:10px;">Complete Revenue, Expenses &amp; Net Operating Profit Summary (${valid.length} Trips &bull; ${validPayments.length} Payments)</div>
+      <div class="card-main-heading" style="margin-bottom:10px;">Travel Revenue Performance Summary (${summary.validBookingsCount} Trips &bull; ${summary.emiCount} EMI &bull; ${summary.paymentsCount} Payments)</div>
       <div class="icy-summary-box">
-        <div>Gross Billed Revenue: ${formatInr(totalRevenue)}</div>
-        <div>Trip Operating Expenses (${valid.length} Trips): ${formatInr(tripExpenses)}${hasCatTotals ? `<div class="icy-breakdown-text">Trip Breakdown — Fuel: ${formatInr(sumFuel)} • Driver Bata: ${formatInr(sumBata)} • Toll Gate: ${formatInr(sumTollExp)} • Parking: ${formatInr(sumParkExp)} • Other: ${formatInr(sumOtherExp)}</div>` : ''}</div>
-        <div>Payments Included in Expenses (${validPayments.length} Entries): ${formatInr(paymentExpenses)}</div>
-        ${vehExpenses > 0 ? `<div>Vehicle Maintenance Expenses: ${formatInr(vehExpenses)}</div>` : ''}
-        <div style="font-weight:800; color:#DC2626;">Combined Total Expenses: ${formatInr(combinedExpenses)}</div>
-        <div>GST Collected: ${formatInr(totalGst)}</div>
-        <div class="icy-total-text" style="color:${netProfit >= 0 ? 'var(--kpi-green-icon)' : '#DC2626'};">Net Profit: ${formatInr(netProfit)}</div>
+        <div><strong>Total Trip Revenue:</strong> ${formatInr(summary.totalTripRevenue)} <span style="font-size:11.5px; color:#475569;">(Paid: ${formatInr(summary.realizedRevenue)} &bull; Pending: ${formatInr(summary.pendingRevenue)})</span></div>
+        <div>
+          <strong>Trip Expenses (${summary.validBookingsCount} Trips):</strong> <span style="color:#EA580C; font-weight:800;">${formatInr(summary.tripExpenses.total)}</span>
+          ${summary.tripExpenses.total > 0 ? `<div class="icy-breakdown-text">Toll Gate: ${formatInr(summary.tripExpenses.tollGate)} &bull; Driver Bata: ${formatInr(summary.tripExpenses.driverBata)} &bull; Parking: ${formatInr(summary.tripExpenses.parking)} &bull; Fuel: ${formatInr(summary.tripExpenses.fuel)} &bull; Other Trip: ${formatInr(summary.tripExpenses.otherTrip)}</div>` : ''}
+        </div>
+        <div><strong>EMI Expenses (${summary.emiCount} Entries):</strong> <span style="color:#7C3AED; font-weight:800;">${formatInr(summary.emiExpenses)}</span></div>
+        <div>
+          <strong>Total Payments (${summary.paymentsCount} Entries):</strong> <span style="color:#1D63B8; font-weight:800;">${formatInr(summary.paymentsTotal)}</span>
+          ${paymentCatLine}
+        </div>
+        <div>
+          <strong>Other Expenses:</strong> <span style="color:#0D9488; font-weight:800;">${formatInr(summary.otherExpensesTotal)}</span>
+          ${(summary.otherPaymentExpenses > 0 || summary.vehicleMaintenanceExpenses > 0) ? `<div class="icy-breakdown-text">Other Operational (${summary.otherPaymentCount}): ${formatInr(summary.otherPaymentExpenses)} &bull; Vehicle Maintenance (${summary.vehicleMaintenanceCount}): ${formatInr(summary.vehicleMaintenanceExpenses)}</div>` : ''}
+        </div>
+        <div style="font-weight:800; color:#DC2626; padding-top:4px; border-top:1px dashed #CBD5E1;">Total Expenses (Trip + EMI + Payments + Other): ${formatInr(summary.totalExpenses)}</div>
+        ${summary.totalGstCollected > 0 ? `<div>GST Collected: ${formatInr(summary.totalGstCollected)}</div>` : ''}
+        <div class="icy-total-text" style="color:${summary.netProfit >= 0 ? 'var(--kpi-green-icon)' : '#DC2626'};">Net Profit: ${formatInr(summary.netProfit)}</div>
       </div>
       <div class="card-actions-row">
         <button class="btn-blue-filled" onclick="downloadFinancialReportDoc('ALL')">&#11015; Download Complete Report</button>
@@ -6305,27 +6607,14 @@ function renderReportsSection() {
     </div>
 
     <div class="crm-white-card">
-      <div class="card-main-heading" style="margin-bottom:12px;">Expenses History (Trip Expenses &amp; Payments)</div>
-
-      <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
-        <span style="font-size:10.5px; font-weight:800; color:#C2410C; background:#FFEDD5; padding:3px 8px; border-radius:6px;">TRIP EXPENSES</span>
-        <strong style="font-size:13.5px; color:#EA580C;">Trip Operating Expenses (${valid.length} Trips &mdash; ${formatInr(tripExpenses)})</strong>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <div class="card-main-heading" style="margin:0;">Category-Wise Expense History (${filteredHistory.length} Transactions)</div>
+        <div style="font-size:13px; font-weight:900; color:#DC2626;">Filtered Total: ${formatInr(filteredTotal)}</div>
       </div>
-      ${tripExpenseRowsHtml}
-
-      <div style="border-top:1px solid #E2E8F0; margin:14px 0 10px;"></div>
-
-      <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
-        <span style="font-size:10.5px; font-weight:800; color:#1D63B8; background:#DBEAFE; padding:3px 8px; border-radius:6px;">PAYMENTS</span>
-        <strong style="font-size:13.5px; color:#1D63B8;">Payments Included in Expenses (${validPayments.length} Entries &mdash; ${formatInr(paymentExpenses)})</strong>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+        ${filterChipsHtml}
       </div>
-      ${paymentExpenseRowsHtml}
-
-      ${vehMaintRowsHtml ? `
-        <div style="border-top:1px solid #E2E8F0; margin:14px 0 10px;"></div>
-        <div style="font-size:13px; font-weight:800; color:#EA580C; margin-bottom:8px;">Vehicle Maintenance Expenses (${formatInr(vehExpenses)})</div>
-        ${vehMaintRowsHtml}
-      ` : ''}
+      ${historyRowsHtml}
     </div>
   `;
 }
@@ -7334,37 +7623,27 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
     state.reportFromDate,
     state.reportToDate
   );
-  const bookingsById = new Map((state.bookings || []).map(b => [b.id, b]));
   const validPayments = filterPaymentsByReportDateRange(
     state.payments || [],
     state.reportFromDate,
     state.reportToDate
   );
-  const totalRevenue = validBookings.reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
-  const paidRevenue = validBookings.filter(b => b.paymentStatus === 'Paid').reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
-  const pendingRevenue = validBookings.filter(b => b.paymentStatus !== 'Paid').reduce((s, b) => s + (Number(b.totalAmount) || 0), 0);
-  const sumFuelExp = validBookings.reduce((s, b) => s + Math.max(0, Number(b.fuelExpense) || 0), 0);
-  const sumBataExp = validBookings.reduce((s, b) => s + Math.max(0, Number(b.driverBata) || 0), 0);
-  const sumTollExp = validBookings.reduce((s, b) => s + Math.max(0, Number(b.tollExpense) || 0), 0);
-  const sumParkExp = validBookings.reduce((s, b) => s + Math.max(0, Number(b.parkingExpense) || 0), 0);
-  const sumOtherExp = validBookings.reduce((s, b) => s + Math.max(0, Number(b.otherExpense) || 0), 0);
-  const tripExpenses = validBookings.reduce((s, b) => s + getBookingTripExpensesTotal(b), 0);
-  const hasExpCatTotals = tripExpenses > 0;
-  const paymentExpenses = validPayments.reduce((s, p) => s + Math.max(0, Number(p.amount) || 0), 0);
-  const maintenanceExpenses = state.vehicles.reduce((s, v) => s + (Number(v.maintenanceCost) || 0), 0);
-  const totalExpenses = tripExpenses + paymentExpenses + maintenanceExpenses;
-  const totalGst = validBookings.reduce((s, b) => s + (Number(b.gstAmount) || 0), 0);
-  const netProfit = totalRevenue - totalExpenses - totalGst;
+  const summary = computeCategoryFinancialSummaryWeb(
+    validBookings,
+    validPayments,
+    state.vehicles || [],
+    state.bookings || []
+  );
 
   const displayAgency = (state.settings.agencyName || '').trim() || 'APEX CABS';
   const displayGstin = getConfiguredAgencyGstin();
   const headerTitle = reportType === 'REVENUE'
     ? 'Revenue History Report'
     : reportType === 'EXPENSES'
-    ? 'Expenses History Report'
+    ? 'Category-Wise Expenses History Report'
     : reportType === 'PROFITS'
-    ? 'Profits History Report'
-    : 'Revenue, Expenses & Profits History Report';
+    ? 'Profits & Performance Report'
+    : 'Travel Revenue Performance & Category Report';
 
   const periodSuffix = (state.reportFromDate || state.reportToDate)
     ? ` &nbsp;|&nbsp; Period: ${escapeHtml(state.reportFromDate || 'Start')} to ${escapeHtml(state.reportToDate || 'Today')}`
@@ -7373,10 +7652,19 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
   const ledgerRows = validBookings.map(b => {
     const tripExpVal = getBookingTripExpensesTotal(b);
     const tripProfit = (Number(b.totalAmount) || 0) - tripExpVal - (Number(b.gstAmount) || 0);
+    const parts = [];
+    if ((Number(b.tollExpense) || 0) > 0) parts.push(`Toll: ${formatInr(b.tollExpense)}`);
+    if ((Number(b.driverBata) || 0) > 0) parts.push(`Driver Bata: ${formatInr(b.driverBata)}`);
+    if ((Number(b.parkingExpense) || 0) > 0) parts.push(`Parking: ${formatInr(b.parkingExpense)}`);
+    if ((Number(b.fuelExpense) || 0) > 0) parts.push(`Fuel: ${formatInr(b.fuelExpense)}`);
+    if ((Number(b.otherExpense) || 0) > 0) parts.push(`Other Trip: ${formatInr(b.otherExpense)}`);
     return `
       <tr>
         <td>${escapeHtml(isoDateToDdMmYyyy(b.tripDate))}</td>
-        <td>${escapeHtml(b.customerName || 'Customer')}</td>
+        <td>
+          <strong>${escapeHtml(b.customerName || 'Customer')}</strong>
+          ${parts.length > 0 ? `<div style="font-size:11px; color:#475569;">${parts.join(' • ')}</div>` : ''}
+        </td>
         <td style="text-align:right; font-weight:800;">${formatRsDecimal(b.totalAmount)}</td>
         <td style="text-align:right;">${formatRsDecimal(tripExpVal)}</td>
         <td style="text-align:right; font-weight:800; color:#15803D;">${formatRsDecimal(tripProfit)}</td>
@@ -7384,43 +7672,51 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
     `;
   }).join('');
 
-  const paymentLedgerRows = validPayments.map(p => {
-    const linkedBooking = p.bookingId ? bookingsById.get(p.bookingId) : null;
-    const desc = [p.paymentCategory, p.paidTo, p.paymentNotes].filter(Boolean).join(' • ') || 'Payment';
-    const tripNote = linkedBooking ? `Linked Trip: ${formatLinkedTripLabel(linkedBooking)}` : 'General Business Payment';
+  const nonTripHistory = summary.historyItems.filter(it => it.bucket !== 'TRIP_EXPENSES');
+  const categoryLedgerRows = nonTripHistory.map(item => {
+    const subParts = [];
+    if (item.description && item.description !== item.title) subParts.push(item.description);
+    if (item.linkedTripLabel) subParts.push(`Linked Trip: ${item.linkedTripLabel}`);
     return `
       <tr>
-        <td>${escapeHtml(p.paymentDate || '-')}</td>
+        <td>${escapeHtml(item.date || '-')}</td>
+        <td><strong>${escapeHtml(item.categoryLabel)}</strong></td>
         <td>
-          <strong>${escapeHtml(desc)}</strong>
-          <div style="font-size:11px; color:#475569;">${escapeHtml(tripNote)}${p.referenceNumber ? ' | Ref: ' + escapeHtml(p.referenceNumber) : ''}</div>
+          <strong>${escapeHtml(item.title)}</strong>
+          ${subParts.length > 0 ? `<div style="font-size:11px; color:#475569;">${escapeHtml(subParts.join(' | '))}</div>` : ''}
         </td>
-        <td>${escapeHtml(p.paymentChannel || 'UPI')}</td>
-        <td>${escapeHtml(p.paymentStatus || 'Paid')}</td>
-        <td style="text-align:right; font-weight:800; color:#1D63B8;">${formatRsDecimal(p.amount || 0)}</td>
+        <td>${escapeHtml(item.paymentMode || '-')}</td>
+        <td style="text-align:right; font-weight:800; color:#1D63B8;">${formatRsDecimal(item.amount || 0)}</td>
       </tr>
     `;
   }).join('');
 
-  const paymentsTableBlock = reportType === 'REVENUE' ? '' : `
-      <div class="ati-info-box-label" style="margin:16px 0 6px; color:#4338CA;">PAYMENTS INCLUDED IN EXPENSES HISTORY (${validPayments.length} ENTRIES)</div>
+  const nonTripTableBlock = reportType === 'REVENUE' ? '' : `
+      <div class="ati-info-box-label" style="margin:16px 0 6px; color:#4338CA;">CATEGORY-WISE EXPENSE HISTORY — EMI, PAYMENTS &amp; OTHER (${nonTripHistory.length} ENTRIES)</div>
       <div class="ati-table-wrap">
         <table class="ati-table">
           <thead>
             <tr style="background:#4338CA;">
               <th>DATE</th>
+              <th>CATEGORY</th>
               <th>DESCRIPTION &amp; LINKED TRIP</th>
               <th>MODE</th>
-              <th>STATUS</th>
               <th style="text-align:right;">AMOUNT</th>
             </tr>
           </thead>
           <tbody>
-            ${paymentLedgerRows || '<tr><td colspan="5" style="text-align:center; padding:14px;">No payments recorded for this period.</td></tr>'}
+            ${categoryLedgerRows || '<tr><td colspan="5" style="text-align:center; padding:14px;">No EMI, Payment, or Other expense records for this period.</td></tr>'}
           </tbody>
         </table>
       </div>
   `;
+
+  const payCatSummarySub = summary.paymentCategoryBreakdown.length > 0
+    ? `<br/><span style="font-size:11px; color:#475569; font-weight:600;">${summary.paymentCategoryBreakdown.map(pc => `${escapeHtml(pc.category)} (${pc.count}): ${formatInr(pc.amount)}`).join(' | ')}</span>`
+    : '';
+  const otherSummarySub = (summary.otherPaymentExpenses > 0 || summary.vehicleMaintenanceExpenses > 0)
+    ? `<br/><span style="font-size:11px; color:#475569; font-weight:600;">Other Operational (${summary.otherPaymentCount}): ${formatInr(summary.otherPaymentExpenses)} | Vehicle Maintenance (${summary.vehicleMaintenanceCount}): ${formatInr(summary.vehicleMaintenanceExpenses)}</span>`
+    : '';
 
   const sheetHtml = `
     <div class="android-tax-invoice-sheet">
@@ -7430,53 +7726,62 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
           <div>
             <div class="ati-agency-name">${headerTitle}</div>
             <div class="ati-agency-sub">${escapeHtml(displayAgency)}${displayGstin ? ' &nbsp;|&nbsp; GSTIN: ' + escapeHtml(displayGstin) : ''}</div>
-            <div class="ati-agency-sub">Saved Trips: ${validBookings.length} &nbsp;|&nbsp; Payments: ${validPayments.length} &nbsp;|&nbsp; Saved Vehicles: ${state.vehicles.length}${periodSuffix}</div>
+            <div class="ati-agency-sub">Trips: ${summary.validBookingsCount} &nbsp;|&nbsp; EMI: ${summary.emiCount} &nbsp;|&nbsp; Payments: ${summary.paymentsCount} &nbsp;|&nbsp; Vehicles: ${state.vehicles.length}${periodSuffix}</div>
           </div>
         </div>
         <div class="ati-header-right">
-          <span class="ati-yellow-badge">FINANCIAL REPORT</span>
+          <span class="ati-yellow-badge">PERFORMANCE REPORT</span>
           <div class="ati-inv-date">Date: ${todayDdMmYyyy()}</div>
         </div>
       </div>
 
       <div class="ati-info-box" style="margin-bottom:12px;">
-        <div class="ati-info-box-label">FINANCIAL HISTORY SUMMARY</div>
+        <div class="ati-info-box-label">TRAVEL REVENUE PERFORMANCE — CATEGORY-WISE SUMMARY</div>
         <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
-          <span>Total Gross Revenue (Paid: ${formatRsDecimal(paidRevenue)} | Pending: ${formatRsDecimal(pendingRevenue)})</span>
-          <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(totalRevenue)}</span>
+          <span>Total Trip Revenue (Paid: ${formatRsDecimal(summary.realizedRevenue)} | Pending: ${formatRsDecimal(summary.pendingRevenue)})</span>
+          <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(summary.totalTripRevenue)}</span>
         </div>
         <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
-          <span>Total Trip Operating Expenses (${validBookings.length} Trips)${hasExpCatTotals ? `<br/><span style="font-size:11px; color:#475569; font-weight:600;">Fuel: ${formatInr(sumFuelExp)} | Driver Bata: ${formatInr(sumBataExp)} | Toll Gate: ${formatInr(sumTollExp)} | Parking: ${formatInr(sumParkExp)} | Other: ${formatInr(sumOtherExp)}</span>` : ''}</span>
-          <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(tripExpenses)}</span>
+          <span>Trip Expenses (${summary.validBookingsCount} Trips)${summary.tripExpenses.total > 0 ? `<br/><span style="font-size:11px; color:#475569; font-weight:600;">Toll Gate: ${formatInr(summary.tripExpenses.tollGate)} | Driver Bata: ${formatInr(summary.tripExpenses.driverBata)} | Parking: ${formatInr(summary.tripExpenses.parking)} | Fuel: ${formatInr(summary.tripExpenses.fuel)} | Other Trip: ${formatInr(summary.tripExpenses.otherTrip)}</span>` : ''}</span>
+          <span style="color:#EA580C; font-weight:800;">${formatRsDecimal(summary.tripExpenses.total)}</span>
         </div>
         <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
-          <span>Total Payments (${validPayments.length} Entries)</span>
-          <span style="color:#1D63B8; font-weight:800;">${formatRsDecimal(paymentExpenses)}</span>
+          <span>EMI Expenses (${summary.emiCount} Entries)</span>
+          <span style="color:#7C3AED; font-weight:800;">${formatRsDecimal(summary.emiExpenses)}</span>
         </div>
         <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
-          <span>Total Vehicle Maintenance Expenses (${state.vehicles.length} Vehicles)</span>
-          <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(maintenanceExpenses)}</span>
+          <span>Total Payments (${summary.paymentsCount} Entries)${payCatSummarySub}</span>
+          <span style="color:#1D63B8; font-weight:800;">${formatRsDecimal(summary.paymentsTotal)}</span>
         </div>
         <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
-          <span>Combined Total Expenses (Trips + Payments + Maintenance)</span>
-          <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(totalExpenses)}</span>
+          <span>Other Expenses (Operational &amp; Fleet Maintenance)${otherSummarySub}</span>
+          <span style="color:#0D9488; font-weight:800;">${formatRsDecimal(summary.otherExpensesTotal)}</span>
         </div>
+        <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
+          <span><strong>Total Expenses (Trip + EMI + Payments + Other)</strong></span>
+          <span style="color:#DC2626; font-weight:900;">${formatRsDecimal(summary.totalExpenses)}</span>
+        </div>
+        ${summary.totalGstCollected > 0 ? `
+        <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
+          <span>GST Collected</span>
+          <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(summary.totalGstCollected)}</span>
+        </div>` : ''}
         <div class="ati-grand-total-bar" style="margin-top:8px;">
-          <span>NET OPERATING PROFIT (Revenue - Combined Expenses - GST)</span>
-          <span>${formatRsDecimal(netProfit)}</span>
+          <span>NET PROFIT (Total Trip Revenue - Total Expenses${summary.totalGstCollected > 0 ? ' - GST' : ''})</span>
+          <span>${formatRsDecimal(summary.netProfit)}</span>
         </div>
       </div>
 
-      <div class="ati-info-box-label" style="margin:10px 0 6px;">TRIP EXPENSES &amp; FINANCIAL LEDGER (${validBookings.length} TRIPS)</div>
+      <div class="ati-info-box-label" style="margin:10px 0 6px;">TRIP REVENUE &amp; TRIP EXPENSES LEDGER (${validBookings.length} TRIPS)</div>
       <div class="ati-table-wrap">
         <table class="ati-table">
           <thead>
             <tr>
               <th>DATE</th>
-              <th>CUSTOMER / BOOKING</th>
+              <th>CUSTOMER / TRIP EXPENSE BREAKDOWN</th>
               <th style="text-align:right;">REVENUE</th>
               <th style="text-align:right;">TRIP EXP.</th>
-              <th style="text-align:right;">PROFIT</th>
+              <th style="text-align:right;">TRIP NET</th>
             </tr>
           </thead>
           <tbody>
@@ -7484,7 +7789,7 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
           </tbody>
         </table>
       </div>
-      ${paymentsTableBlock}
+      ${nonTripTableBlock}
     </div>
   `;
 

@@ -63,6 +63,7 @@ import com.example.data.Driver
 import com.example.data.InflowCategory
 import com.example.data.Vehicle
 import com.example.data.calculatedTripExpenses
+import com.example.data.computeCategoryFinancialSummary
 import com.example.ui.formatInr
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardSurface
@@ -144,13 +145,14 @@ fun DashboardOverviewContent(
     .filter { it.paymentStatus == "Pending" }
     .sumOf { it.totalAmount }
 
-  val totalGst = validBookings
-    .sumOf { it.gstAmount }
-
-  val totalRevenue = validBookings.sumOf { it.totalAmount }
-  val tripExpenses = validBookings.sumOf { it.calculatedTripExpenses() }
-  val maintExpenses = vehicles.sumOf { it.maintenanceCost }
-  val netProfit = totalRevenue - (tripExpenses + maintExpenses) - totalGst
+  val financialSummary = computeCategoryFinancialSummary(
+    bookings = validBookings,
+    payments = payments,
+    vehicles = vehicles,
+    allBookingsForLinking = bookings
+  )
+  val totalGst = financialSummary.totalGstCollected
+  val netProfit = financialSummary.netProfit
 
   val kpiCards = listOf(
     KpiCardSpec(

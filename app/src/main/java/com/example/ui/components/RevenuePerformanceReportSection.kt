@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.BarChart
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Card
@@ -68,9 +70,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.Booking
+import com.example.data.CategoryFinancialSummary
 import com.example.data.PaymentRecord
 import com.example.data.Vehicle
-import com.example.data.calculatedTripExpenses
+import com.example.data.computeCategoryFinancialSummary
 import com.example.data.formatToDdMmYyyy
 import com.example.ui.formatInr
 import java.util.Calendar
@@ -137,7 +140,12 @@ private data class ExpenseSlice(
 private data class PeriodMetrics(
   val bookingsCount: Int,
   val revenue: Long,
+  val tripExpenses: Long,
+  val emiExpenses: Long,
+  val paymentsTotal: Long,
+  val otherExpenses: Long,
   val expenses: Long,
+  val gstCollected: Long,
   val netProfit: Long,
   val marginPercent: Double,
   val growthPercent: Double,
@@ -148,6 +156,7 @@ private data class RevenuePerformanceSnapshot(
   val daily: PeriodMetrics,
   val monthly: PeriodMetrics,
   val yearly: PeriodMetrics,
+  val categorySummary: CategoryFinancialSummary,
   val expenseSlices: List<ExpenseSlice>,
   val totalExpenses: Long,
 )
@@ -223,71 +232,17 @@ private fun computeBookingGrowth(current: Int, previous: Int): Double {
   return ((current - previous).toDouble() / previous.toDouble()) * 100.0
 }
 
-private fun buildFiveCategoryExpenseSlices(
-  bookings: List<Booking>,
-  payments: List<PaymentRecord>,
-  maintenanceCost: Long,
+private fun buildCategoryExpenseSlices(
+  summary: CategoryFinancialSummary,
 ): Pair<List<ExpenseSlice>, Long> {
-  var tripFuel = 0L
-  var tripDriverBata = 0L
-  var tripTollAndParking = 0L
-  var tripOther = 0L
-
-  bookings.forEach { b ->
-    tripFuel += b.fuelExpense.coerceAtLeast(0L)
-    tripDriverBata += b.driverBata.coerceAtLeast(0L)
-    tripTollAndParking += b.tollExpense.coerceAtLeast(0L) + b.parkingExpense.coerceAtLeast(0L)
-    tripOther += b.otherExpense.coerceAtLeast(0L)
-  }
-
-  var fuelAndMaintPayments = 0L
-  var driverPayments = 0L
-  var marketingPayments = 0L
-  var permitsPayments = 0L
-  var officeMiscPayments = 0L
-
-  payments.forEach { p ->
-    val amt = p.amount.coerceAtLeast(0L)
-    val cat = p.paymentCategory.lowercase(Locale.ROOT)
-    when {
-      cat.contains("fuel") || cat.contains("diesel") || cat.contains("petrol") ||
-        cat.contains("maint") || cat.contains("repair") || cat.contains("service") ||
-        cat.contains("tyre") || cat.contains("emi") || cat.contains("fleet") -> {
-        fuelAndMaintPayments += amt
-      }
-      cat.contains("driver") || cat.contains("salar") || cat.contains("staff") ||
-        cat.contains("wage") || cat.contains("batta") || cat.contains("allowance") -> {
-        driverPayments += amt
-      }
-      cat.contains("market") || cat.contains("commiss") || cat.contains("agent") ||
-        cat.contains("promo") || cat.contains("ad") || cat.contains("broker") ||
-        cat.contains("referral") -> {
-        marketingPayments += amt
-      }
-      cat.contains("permit") || cat.contains("insur") || cat.contains("toll") ||
-        cat.contains("tax") || cat.contains("rto") || cat.contains("fastag") ||
-        cat.contains("park") -> {
-        permitsPayments += amt
-      }
-      else -> officeMiscPayments += amt
-    }
-  }
-
-  val fuelAndFleetAmt = tripFuel + maintenanceCost.coerceAtLeast(0L) + fuelAndMaintPayments
-  val driverStaffAmt = tripDriverBata + driverPayments
-  val marketingAmt = marketingPayments
-  val permitsTollsAmt = tripTollAndParking + permitsPayments
-  val officeMiscAmt = tripOther + officeMiscPayments
-
   val rawItems = listOf(
-    Triple("Fuel & Fleet Maintenance", fuelAndFleetAmt, Triple(SliceFuelRed, SliceFuelRedDark, Icons.Default.DirectionsCar)),
-    Triple("Driver Wages & Staff", driverStaffAmt, Triple(SliceDriverBlue, SliceDriverBlueDark, Icons.Default.Badge)),
-    Triple("Marketing & Commissions", marketingAmt, Triple(SliceMarketingSky, SliceMarketingSkyDark, Icons.Default.Campaign)),
-    Triple("Permits, Insurance & Tolls", permitsTollsAmt, Triple(SlicePermitsGreen, SlicePermitsGreenDark, Icons.Default.Description)),
-    Triple("Office & Misc", officeMiscAmt, Triple(SliceOfficeAmber, SliceOfficeAmberDark, Icons.Default.BusinessCenter)),
+    Triple("Trip Expenses", summary.tripExpenses.total, Triple(SliceFuelRed, SliceFuelRedDark, Icons.Default.DirectionsCar)),
+    Triple("EMI Expenses", summary.emiExpenses, Triple(SliceDriverBlue, SliceDriverBlueDark, Icons.Default.AccountBalance)),
+    Triple("Payments", summary.paymentsTotal, Triple(SlicePermitsGreen, SlicePermitsGreenDark, Icons.Default.Payments)),
+    Triple("Other Expenses", summary.otherExpensesTotal, Triple(SliceOfficeAmber, SliceOfficeAmberDark, Icons.Default.BusinessCenter)),
   )
 
-  val total = rawItems.sumOf { it.second }.coerceAtLeast(0L)
+  val total = summary.totalExpenses.coerceAtLeast(0L)
   val rawPcts = rawItems.map { (_, amt, _) ->
     if (total > 0L) ((amt * 100.0) / total).roundToInt() else 0
   }.toMutableList()
@@ -321,6 +276,9 @@ private fun computeRevenuePerformanceReport(
   todayDate: String,
 ): RevenuePerformanceSnapshot {
   val validBookings = bookings.filter { !it.tripStatus.equals("Cancelled", ignoreCase = true) }
+  val dedupPayments = payments.distinctBy {
+    it.id.ifBlank { "${it.paymentDate}_${it.paymentCategory}_${it.paidTo}_${it.amount}" }
+  }
   val nowCal = Calendar.getInstance()
   val todayParsed = parseDdMmYyyy(todayDate) ?: ParsedDate(
     day = nowCal.get(Calendar.DAY_OF_MONTH),
@@ -329,23 +287,25 @@ private fun computeRevenuePerformanceReport(
   )
 
   val bookingsWithDates = validBookings.map { it to parseDdMmYyyy(it.tripDate) }
-  val paymentsWithDates = payments.map { it to parseDdMmYyyy(it.paymentDate) }
-  val totalMaint = vehicles.sumOf { it.maintenanceCost.coerceAtLeast(0L) }
+  val paymentsWithDates = dedupPayments.map { it to parseDdMmYyyy(it.paymentDate) }
 
-  // Yearly total (current fiscal year, plus any bookings without a parseable date)
+  // Yearly total (current fiscal year, plus any records without a parseable date)
   val yearlyBookings = bookingsWithDates
     .filter { (_, d) -> d == null || d.year == todayParsed.year }
     .map { it.first }
   val yearlyPayments = paymentsWithDates
     .filter { (_, d) -> d == null || d.year == todayParsed.year }
     .map { it.first }
-  val yearlyRev = yearlyBookings.sumOf { it.totalAmount }
-  val yearlyExp = yearlyBookings.sumOf { it.calculatedTripExpenses() } +
-    yearlyPayments.sumOf { it.amount } + totalMaint
-  val yearlyNet = yearlyRev - yearlyExp
+
+  val yearlySummary = computeCategoryFinancialSummary(
+    bookings = yearlyBookings,
+    payments = yearlyPayments,
+    vehicles = vehicles,
+    allBookingsForLinking = bookings,
+  )
 
   val prevYearBookingsCount = bookingsWithDates.count { (_, d) -> d != null && d.year == todayParsed.year - 1 }
-  val yearlyGrowth = computeBookingGrowth(yearlyBookings.size, prevYearBookingsCount)
+  val yearlyGrowth = computeBookingGrowth(yearlySummary.validBookingsCount, prevYearBookingsCount)
 
   // Monthly metrics (current month, or average per active month if current month is empty)
   val currentMonthBookings = bookingsWithDates
@@ -354,10 +314,10 @@ private fun computeRevenuePerformanceReport(
   val currentMonthPayments = paymentsWithDates
     .filter { (_, d) -> d != null && d.month == todayParsed.month && d.year == todayParsed.year }
     .map { it.first }
-  val currentMonthMaint = vehicles.filter {
+  val currentMonthVehicles = vehicles.filter {
     val sd = parseDdMmYyyy(it.serviceDate)
     sd != null && sd.month == todayParsed.month && sd.year == todayParsed.year
-  }.sumOf { it.maintenanceCost.coerceAtLeast(0L) }
+  }
 
   val distinctActiveMonths = bookingsWithDates
     .mapNotNull { (_, d) -> if (d != null && d.year == todayParsed.year) d.month else null }
@@ -367,18 +327,38 @@ private fun computeRevenuePerformanceReport(
 
   val monthlyCount: Int
   val monthlyRev: Long
+  val monthlyTripExp: Long
+  val monthlyEmiExp: Long
+  val monthlyPayExp: Long
+  val monthlyOtherExp: Long
   val monthlyExp: Long
-  if (currentMonthBookings.isNotEmpty() || currentMonthPayments.isNotEmpty()) {
-    monthlyCount = currentMonthBookings.size
-    monthlyRev = currentMonthBookings.sumOf { it.totalAmount }
-    monthlyExp = currentMonthBookings.sumOf { it.calculatedTripExpenses() } +
-      currentMonthPayments.sumOf { it.amount } + currentMonthMaint
+  val monthlyGst: Long
+  if (currentMonthBookings.isNotEmpty() || currentMonthPayments.isNotEmpty() || currentMonthVehicles.any { it.maintenanceCost > 0L }) {
+    val mSum = computeCategoryFinancialSummary(
+      bookings = currentMonthBookings,
+      payments = currentMonthPayments,
+      vehicles = currentMonthVehicles,
+      allBookingsForLinking = bookings,
+    )
+    monthlyCount = mSum.validBookingsCount
+    monthlyRev = mSum.totalTripRevenue
+    monthlyTripExp = mSum.tripExpenses.total
+    monthlyEmiExp = mSum.emiExpenses
+    monthlyPayExp = mSum.paymentsTotal
+    monthlyOtherExp = mSum.otherExpensesTotal
+    monthlyExp = mSum.totalExpenses
+    monthlyGst = mSum.totalGstCollected
   } else {
-    monthlyCount = (yearlyBookings.size.toDouble() / distinctActiveMonths).roundToInt()
-    monthlyRev = yearlyRev / distinctActiveMonths
-    monthlyExp = yearlyExp / distinctActiveMonths
+    monthlyCount = (yearlySummary.validBookingsCount.toDouble() / distinctActiveMonths).roundToInt()
+    monthlyRev = yearlySummary.totalTripRevenue / distinctActiveMonths
+    monthlyTripExp = yearlySummary.tripExpenses.total / distinctActiveMonths
+    monthlyEmiExp = yearlySummary.emiExpenses / distinctActiveMonths
+    monthlyPayExp = yearlySummary.paymentsTotal / distinctActiveMonths
+    monthlyOtherExp = yearlySummary.otherExpensesTotal / distinctActiveMonths
+    monthlyExp = monthlyTripExp + monthlyEmiExp + monthlyPayExp + monthlyOtherExp
+    monthlyGst = yearlySummary.totalGstCollected / distinctActiveMonths
   }
-  val monthlyNet = monthlyRev - monthlyExp
+  val monthlyNet = monthlyRev - monthlyExp - monthlyGst
 
   val prevMonthCal = Calendar.getInstance().apply {
     set(todayParsed.year, todayParsed.month - 1, 1)
@@ -396,6 +376,10 @@ private fun computeRevenuePerformanceReport(
   val todayPayments = paymentsWithDates
     .filter { (_, d) -> d != null && d.day == todayParsed.day && d.month == todayParsed.month && d.year == todayParsed.year }
     .map { it.first }
+  val todayVehicles = vehicles.filter {
+    val sd = parseDdMmYyyy(it.serviceDate)
+    sd != null && sd.day == todayParsed.day && sd.month == todayParsed.month && sd.year == todayParsed.year
+  }
 
   val distinctActiveDaysInMonth = bookingsWithDates
     .mapNotNull { (_, d) -> if (d != null && d.year == todayParsed.year && d.month == todayParsed.month) d.day else null }
@@ -408,31 +392,61 @@ private fun computeRevenuePerformanceReport(
 
   val dailyCount: Int
   val dailyRev: Long
+  val dailyTripExp: Long
+  val dailyEmiExp: Long
+  val dailyPayExp: Long
+  val dailyOtherExp: Long
   val dailyExp: Long
+  val dailyGst: Long
   when {
-    todayBookings.isNotEmpty() || todayPayments.isNotEmpty() -> {
-      dailyCount = todayBookings.size
-      dailyRev = todayBookings.sumOf { it.totalAmount }
-      dailyExp = todayBookings.sumOf { it.calculatedTripExpenses() } +
-        todayPayments.sumOf { it.amount }
+    todayBookings.isNotEmpty() || todayPayments.isNotEmpty() || todayVehicles.any { it.maintenanceCost > 0L } -> {
+      val dSum = computeCategoryFinancialSummary(
+        bookings = todayBookings,
+        payments = todayPayments,
+        vehicles = todayVehicles,
+        allBookingsForLinking = bookings,
+      )
+      dailyCount = dSum.validBookingsCount
+      dailyRev = dSum.totalTripRevenue
+      dailyTripExp = dSum.tripExpenses.total
+      dailyEmiExp = dSum.emiExpenses
+      dailyPayExp = dSum.paymentsTotal
+      dailyOtherExp = dSum.otherExpensesTotal
+      dailyExp = dSum.totalExpenses
+      dailyGst = dSum.totalGstCollected
     }
     distinctActiveDaysInMonth > 0 -> {
       dailyCount = (currentMonthBookings.size.toDouble() / distinctActiveDaysInMonth).roundToInt()
       dailyRev = monthlyRev / distinctActiveDaysInMonth
-      dailyExp = monthlyExp / distinctActiveDaysInMonth
+      dailyTripExp = monthlyTripExp / distinctActiveDaysInMonth
+      dailyEmiExp = monthlyEmiExp / distinctActiveDaysInMonth
+      dailyPayExp = monthlyPayExp / distinctActiveDaysInMonth
+      dailyOtherExp = monthlyOtherExp / distinctActiveDaysInMonth
+      dailyExp = dailyTripExp + dailyEmiExp + dailyPayExp + dailyOtherExp
+      dailyGst = monthlyGst / distinctActiveDaysInMonth
     }
     distinctActiveDaysInYear > 0 -> {
-      dailyCount = (yearlyBookings.size.toDouble() / distinctActiveDaysInYear).roundToInt()
-      dailyRev = yearlyRev / distinctActiveDaysInYear
-      dailyExp = yearlyExp / distinctActiveDaysInYear
+      dailyCount = (yearlySummary.validBookingsCount.toDouble() / distinctActiveDaysInYear).roundToInt()
+      dailyRev = yearlySummary.totalTripRevenue / distinctActiveDaysInYear
+      dailyTripExp = yearlySummary.tripExpenses.total / distinctActiveDaysInYear
+      dailyEmiExp = yearlySummary.emiExpenses / distinctActiveDaysInYear
+      dailyPayExp = yearlySummary.paymentsTotal / distinctActiveDaysInYear
+      dailyOtherExp = yearlySummary.otherExpensesTotal / distinctActiveDaysInYear
+      dailyExp = dailyTripExp + dailyEmiExp + dailyPayExp + dailyOtherExp
+      dailyGst = yearlySummary.totalGstCollected / distinctActiveDaysInYear
     }
     else -> {
       dailyCount = 0
       dailyRev = 0L
+      dailyTripExp = 0L
+      dailyEmiExp = 0L
+      dailyPayExp = 0L
+      dailyOtherExp = 0L
       dailyExp = 0L
+      dailyGst = 0L
     }
   }
-  val dailyNet = dailyRev - dailyExp
+  val dailyNet = dailyRev - dailyExp - dailyGst
 
   val prevDayCal = Calendar.getInstance().apply {
     set(todayParsed.year, todayParsed.month - 1, todayParsed.day)
@@ -446,18 +460,19 @@ private fun computeRevenuePerformanceReport(
   }
   val dailyGrowth = computeBookingGrowth(todayBookings.size, prevDayCount)
 
-  val (expenseSlices, totalExpenses) = buildFiveCategoryExpenseSlices(
-    bookings = yearlyBookings,
-    payments = yearlyPayments,
-    maintenanceCost = totalMaint,
-  )
+  val (expenseSlices, totalExpenses) = buildCategoryExpenseSlices(yearlySummary)
 
   return RevenuePerformanceSnapshot(
     fiscalYear = todayParsed.year,
     daily = PeriodMetrics(
       bookingsCount = dailyCount,
       revenue = dailyRev,
+      tripExpenses = dailyTripExp,
+      emiExpenses = dailyEmiExp,
+      paymentsTotal = dailyPayExp,
+      otherExpenses = dailyOtherExp,
       expenses = dailyExp,
+      gstCollected = dailyGst,
       netProfit = dailyNet,
       marginPercent = computeMargin(dailyNet, dailyRev),
       growthPercent = dailyGrowth,
@@ -465,19 +480,30 @@ private fun computeRevenuePerformanceReport(
     monthly = PeriodMetrics(
       bookingsCount = monthlyCount,
       revenue = monthlyRev,
+      tripExpenses = monthlyTripExp,
+      emiExpenses = monthlyEmiExp,
+      paymentsTotal = monthlyPayExp,
+      otherExpenses = monthlyOtherExp,
       expenses = monthlyExp,
+      gstCollected = monthlyGst,
       netProfit = monthlyNet,
       marginPercent = computeMargin(monthlyNet, monthlyRev),
       growthPercent = monthlyGrowth,
     ),
     yearly = PeriodMetrics(
-      bookingsCount = yearlyBookings.size,
-      revenue = yearlyRev,
-      expenses = yearlyExp,
-      netProfit = yearlyNet,
-      marginPercent = computeMargin(yearlyNet, yearlyRev),
+      bookingsCount = yearlySummary.validBookingsCount,
+      revenue = yearlySummary.totalTripRevenue,
+      tripExpenses = yearlySummary.tripExpenses.total,
+      emiExpenses = yearlySummary.emiExpenses,
+      paymentsTotal = yearlySummary.paymentsTotal,
+      otherExpenses = yearlySummary.otherExpensesTotal,
+      expenses = yearlySummary.totalExpenses,
+      gstCollected = yearlySummary.totalGstCollected,
+      netProfit = yearlySummary.netProfit,
+      marginPercent = computeMargin(yearlySummary.netProfit, yearlySummary.totalTripRevenue),
       growthPercent = yearlyGrowth,
     ),
+    categorySummary = yearlySummary,
     expenseSlices = expenseSlices,
     totalExpenses = totalExpenses,
   )
@@ -614,6 +640,12 @@ fun RevenuePerformanceReportSection(
               )
             }
           }
+
+          // 2.5 Category-Wise Financial Breakdown (Strict Non-Overlapping Categories)
+          CategoryWisePerformanceBreakdownCard(
+            summary = report.categorySummary,
+            fiscalYear = report.fiscalYear,
+          )
 
           // 3. Middle Section: Key Travel Indicators (3 Elevated Cards)
           KeyTravelIndicatorsSection(
@@ -1421,22 +1453,280 @@ private fun TravelIndicatorCard(
         overflow = TextOverflow.Ellipsis,
       )
 
-      // 3 Bulleted Detail Lines
+      // Bulleted Detail Lines with independent category split
       Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         IndicatorBulletLine(
           label = revenueLabel,
           value = formatCompactInr(metrics.revenue),
         )
         IndicatorBulletLine(
-          label = "Expenses",
+          label = "Total Expenses",
           value = formatCompactInr(metrics.expenses),
         )
+        if (metrics.expenses > 0L) {
+          Text(
+            text = "Trip: ${formatCompactInr(metrics.tripExpenses, true)} • EMI: ${formatCompactInr(metrics.emiExpenses, true)} • Pay: ${formatCompactInr(metrics.paymentsTotal, true)} • Other: ${formatCompactInr(metrics.otherExpenses, true)}",
+            color = ReportMuted,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 13.sp,
+          )
+        }
         IndicatorBulletLine(
           label = "Net Profit",
           value = "${formatCompactInr(metrics.netProfit)} (${formatOneDecimal(metrics.marginPercent)}% Margin)",
         )
       }
     }
+  }
+}
+
+@Composable
+private fun CategoryWisePerformanceBreakdownCard(
+  summary: CategoryFinancialSummary,
+  fiscalYear: Int,
+) {
+  Card(
+    modifier = Modifier
+      .fillMaxWidth()
+      .testTag("category_wise_performance_breakdown"),
+    shape = RoundedCornerShape(16.dp),
+    colors = CardDefaults.cardColors(containerColor = Color.White),
+    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    border = BorderStroke(1.dp, Color(0xFFD5E5DE)),
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "Category-Wise Financial Breakdown ($fiscalYear)",
+          color = ReportNavy,
+          fontSize = 14.5.sp,
+          fontWeight = FontWeight.ExtraBold,
+        )
+        Surface(
+          color = Color(0xFFE7F7F0),
+          shape = RoundedCornerShape(8.dp),
+        ) {
+          Text(
+            text = "NO DUPLICATES",
+            color = TrendLegendGreen,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+          )
+        }
+      }
+
+      HorizontalDivider(color = ReportDivider)
+
+      // 1. Total Trip Revenue
+      PerformanceBreakdownRow(
+        label = "Total Trip Revenue (${summary.validBookingsCount} Trips)",
+        value = formatInr(summary.totalTripRevenue),
+        accent = TrendLegendGreen,
+        isBold = true,
+      )
+
+      HorizontalDivider(color = ReportDivider.copy(alpha = 0.6f))
+
+      // 2. Trip Expenses (Fuel, Driver Bata, Toll Gate, Parking, Other Trip)
+      PerformanceBreakdownRow(
+        label = "Trip Expenses",
+        value = formatInr(summary.tripExpenses.total),
+        accent = SliceFuelRed,
+        isBold = true,
+      )
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(10.dp))
+          .background(Color(0xFFFFF7F5))
+          .border(1.dp, SliceFuelRed.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
+          .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+      ) {
+        PerformanceSubRow("Toll Gate", formatInr(summary.tripExpenses.tollGate))
+        PerformanceSubRow("Driver Bata", formatInr(summary.tripExpenses.driverBata))
+        PerformanceSubRow("Parking", formatInr(summary.tripExpenses.parking))
+        PerformanceSubRow("Fuel / Diesel", formatInr(summary.tripExpenses.fuel))
+        PerformanceSubRow("Other Trip Expenses", formatInr(summary.tripExpenses.otherTrip))
+      }
+
+      // 3. EMI Expenses
+      PerformanceBreakdownRow(
+        label = "EMI Expenses (${summary.emiCount} Entries)",
+        value = formatInr(summary.emiExpenses),
+        accent = SliceDriverBlue,
+        isBold = true,
+      )
+
+      // 4. Total Payments (Category-wise, excluding EMI & Other)
+      PerformanceBreakdownRow(
+        label = "Total Payments (${summary.paymentsCount} Entries)",
+        value = formatInr(summary.paymentsTotal),
+        accent = SlicePermitsGreen,
+        isBold = true,
+      )
+      if (summary.paymentCategoryBreakdown.isNotEmpty()) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFFF0FDF4))
+            .border(1.dp, SlicePermitsGreen.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+          verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+          summary.paymentCategoryBreakdown.forEach { item ->
+            PerformanceSubRow("${item.category} (${item.count})", formatInr(item.amount))
+          }
+        }
+      }
+
+      // 5. Other Expenses (Other operational payments + Vehicle Maintenance)
+      PerformanceBreakdownRow(
+        label = "Other Expenses",
+        value = formatInr(summary.otherExpensesTotal),
+        accent = SliceOfficeAmberDark,
+        isBold = true,
+      )
+      if (summary.otherPaymentExpenses > 0L || summary.vehicleMaintenanceExpenses > 0L) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFFFFFBEB))
+            .border(1.dp, SliceOfficeAmber.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+          verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+          PerformanceSubRow("Other Business / Operational (${summary.otherPaymentCount})", formatInr(summary.otherPaymentExpenses))
+          PerformanceSubRow("Vehicle Fleet Maintenance (${summary.vehicleMaintenanceCount})", formatInr(summary.vehicleMaintenanceExpenses))
+        }
+      }
+
+      HorizontalDivider(color = ReportDivider)
+
+      // 6. Total Expenses
+      PerformanceBreakdownRow(
+        label = "Total Expenses (Trip + EMI + Payments + Other)",
+        value = formatInr(summary.totalExpenses),
+        accent = SliceFuelRedDark,
+        isBold = true,
+      )
+
+      if (summary.totalGstCollected > 0L) {
+        PerformanceBreakdownRow(
+          label = "Less: GST Collected",
+          value = formatInr(summary.totalGstCollected),
+          accent = ReportMuted,
+          isBold = false,
+        )
+      }
+
+      // 7. Net Profit
+      Surface(
+        color = if (summary.netProfit >= 0L) Color(0xFFE7F7F0) else Color(0xFFFEF2F2),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(
+          1.dp,
+          if (summary.netProfit >= 0L) TrendLegendGreen.copy(alpha = 0.35f) else SliceFuelRed.copy(alpha = 0.35f)
+        ),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Net Profit",
+              color = ReportNavy,
+              fontSize = 13.5.sp,
+              fontWeight = FontWeight.ExtraBold,
+            )
+            Text(
+              text = "${formatOneDecimal(summary.netMarginPercent)}% Margin",
+              color = ReportMuted,
+              fontSize = 10.5.sp,
+              fontWeight = FontWeight.SemiBold,
+            )
+          }
+          Text(
+            text = formatInr(summary.netProfit),
+            color = if (summary.netProfit >= 0L) TrendLegendGreen else SliceFuelRed,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.ExtraBold,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun PerformanceBreakdownRow(
+  label: String,
+  value: String,
+  accent: Color,
+  isBold: Boolean,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+      text = label,
+      color = ReportNavy,
+      fontSize = if (isBold) 12.5.sp else 12.sp,
+      fontWeight = if (isBold) FontWeight.Bold else FontWeight.Medium,
+      modifier = Modifier.weight(1f),
+    )
+    Spacer(modifier = Modifier.width(8.dp))
+    Text(
+      text = value,
+      color = accent,
+      fontSize = if (isBold) 13.5.sp else 12.5.sp,
+      fontWeight = if (isBold) FontWeight.ExtraBold else FontWeight.SemiBold,
+    )
+  }
+}
+
+@Composable
+private fun PerformanceSubRow(
+  label: String,
+  value: String,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+      text = "• $label",
+      color = ReportMuted,
+      fontSize = 11.5.sp,
+      fontWeight = FontWeight.Medium,
+    )
+    Text(
+      text = value,
+      color = ReportInk,
+      fontSize = 11.5.sp,
+      fontWeight = FontWeight.Bold,
+    )
   }
 }
 
