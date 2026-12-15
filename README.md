@@ -21,6 +21,19 @@ Once pushed to **`kittu1004/Travel-crm-`**, GitHub Actions automatically builds 
 
 ---
 
+## 🌐 Login Web Pages (GitHub Pages)
+
+After pushing to **`kittu1004/Travel-crm-`** and enabling **Settings → Pages → Source: GitHub Actions**, your live login web pages are available at:
+
+- **Tenant Login Page**:
+  👉 **[https://kittu1004.github.io/Travel-crm-/](https://kittu1004.github.io/Travel-crm-/)** (or **[https://kittu1004.github.io/Travel-crm-/travel-crm-website/](https://kittu1004.github.io/Travel-crm-/travel-crm-website/)**)
+- **Master Admin Login Page**:
+  👉 **[https://kittu1004.github.io/Travel-crm-/master-admin/](https://kittu1004.github.io/Travel-crm-/master-admin/)**
+- **GitHub Pages Deploy Workflow**:
+  👉 [https://github.com/kittu1004/Travel-crm-/actions/workflows/deploy-web-pages.yml](https://github.com/kittu1004/Travel-crm-/actions/workflows/deploy-web-pages.yml)
+
+---
+
 ## 🔧 How to Push & Trigger Your Build on `kittu1004/Travel-crm-`
 
 1. In Google AI Studio, open the **Settings / Export** menu and select **Push to GitHub** (targeting `kittu1004/Travel-crm-`).
