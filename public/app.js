@@ -1568,12 +1568,40 @@ function saveGoogleAccount(email, displayName) {
 
 function switchAuthTab(mode) {
   state.authMode = mode;
-  document.getElementById('tab-login').classList.toggle('active', mode === 'login');
-  document.getElementById('tab-register').classList.toggle('active', mode === 'register');
-  document.getElementById('confirm-password-group').style.display = mode === 'register' ? 'block' : 'none';
-  document.getElementById('forgot-password-row').style.display = mode === 'login' ? 'block' : 'none';
-  document.getElementById('auth-submit-btn').textContent = mode === 'login' ? 'Login' : 'Register & Login';
+  const tabLogin = document.getElementById('tab-login');
+  const tabReg = document.getElementById('tab-register');
+  if (tabLogin) tabLogin.classList.toggle('active', mode === 'login');
+  if (tabReg) tabReg.classList.toggle('active', mode === 'register');
+
+  const confirmGroup = document.getElementById('confirm-password-group');
+  if (confirmGroup) confirmGroup.style.display = mode === 'register' ? 'block' : 'none';
+
+  const forgotRow = document.getElementById('forgot-password-row');
+  if (forgotRow) forgotRow.style.display = mode === 'login' ? 'flex' : 'none';
+
+  const headingEl = document.getElementById('auth-panel-heading');
+  if (headingEl) headingEl.textContent = mode === 'login' ? 'Admin Login' : 'Agency Registration';
+
+  const submitLabel = document.getElementById('auth-submit-label');
+  if (submitLabel) {
+    submitLabel.textContent = mode === 'login' ? 'Sign in' : 'Create Account';
+  } else {
+    const submitBtn = document.getElementById('auth-submit-btn');
+    if (submitBtn) submitBtn.textContent = mode === 'login' ? 'Sign in' : 'Create Account';
+  }
   hideAuthAlert();
+}
+
+function toggleAuthPasswordVisibility(inputId, btnEl) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const reveal = input.type === 'password';
+  input.type = reveal ? 'text' : 'password';
+  if (btnEl) {
+    btnEl.innerHTML = reveal
+      ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`
+      : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
+  }
 }
 
 function showAuthAlert(msg, type = 'error') {
@@ -1593,6 +1621,7 @@ async function handleAuthSubmit(e) {
   const email = normalizeEmail(document.getElementById('auth-email').value);
   const password = document.getElementById('auth-password').value;
   const confirmPassword = document.getElementById('auth-confirm-password').value;
+  const rememberEl = document.getElementById('auth-remember-me');
 
   if (!isValidEmail(email)) {
     return showAuthAlert('Enter a valid email address.');
@@ -1601,13 +1630,21 @@ async function handleAuthSubmit(e) {
     return showAuthAlert('Password must be at least 6 characters.');
   }
 
+  try {
+    if (rememberEl && rememberEl.checked) {
+      localStorage.setItem('fleetcrm_remembered_email', email);
+    } else {
+      localStorage.removeItem('fleetcrm_remembered_email');
+    }
+  } catch (_) {}
+
   const accounts = getAccounts();
   if (state.authMode === 'register') {
     if (password !== confirmPassword) {
       return showAuthAlert('Passwords do not match.');
     }
     if (accounts[email]) {
-      return showAuthAlert('An account with this email already exists. Tap Login instead.');
+      return showAuthAlert('An account with this email already exists. Click Admin Sign in instead.');
     }
     const salt = generateWebSalt();
     const hash = await hashWebPassword(salt, password);
@@ -1617,7 +1654,7 @@ async function handleAuthSubmit(e) {
   } else {
     const entry = accounts[email];
     if (!entry) {
-      return showAuthAlert('Email not registered. Tap Register to create an account.');
+      return showAuthAlert('Email not registered. Click Create Agency Account to register.');
     }
     if (String(entry.status || 'Active').toLowerCase() === 'inactive') {
       return showAuthAlert('Your account is inactive. Please contact your Administrator.');
@@ -9162,6 +9199,12 @@ window.addEventListener('DOMContentLoaded', () => {
       }
     } catch (_) {}
   }
-  const hasAnyAccount = Object.keys(accounts).length > 0;
-  switchAuthTab(hasAnyAccount ? 'login' : 'register');
+  try {
+    const savedEmail = localStorage.getItem('fleetcrm_remembered_email');
+    const emailInput = document.getElementById('auth-email');
+    if (savedEmail && emailInput && !emailInput.value) {
+      emailInput.value = savedEmail;
+    }
+  } catch (_) {}
+  switchAuthTab('login');
 });

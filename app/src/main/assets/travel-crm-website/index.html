@@ -2674,72 +2674,835 @@ body.desktop-webpage-mode .kpi-wave-card {
   min-height: 104px;
 }
 
+/* ==========================================================================
+   TRAVELCRM TENANT LOGIN SPLIT-SCREEN DESIGN (MATCHING UPLOADED MOCKUP)
+   ========================================================================== */
+.auth-split-shell {
+  width: 100%;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  background: #0047B3;
+  overflow: hidden;
+  position: relative;
+}
+
+/* LEFT HERO PANEL — SCENIC FLEET HIGHWAY + HEADLINE + 5 FEATURE ICONS */
+.auth-hero-panel {
+  position: relative;
+  flex: 1 1 59%;
+  min-width: 0;
+  min-height: 100vh;
+  background-color: #0047B3;
+  background-image:
+    linear-gradient(180deg, rgba(0, 56, 158, 0.80) 0%, rgba(0, 82, 204, 0.52) 34%, rgba(0, 82, 204, 0.08) 56%, rgba(0, 0, 0, 0.0) 72%),
+    url('./assets/login-fleet-hero.jpg');
+  background-size: cover;
+  background-position: left bottom;
+  background-repeat: no-repeat;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 46px 72px 110px 48px;
+  overflow: hidden;
+}
+
+.auth-hero-content {
+  position: relative;
+  z-index: 4;
+  max-width: 720px;
+}
+
+.auth-hero-headline {
+  font-size: clamp(30px, 3.6vw, 52px);
+  line-height: 1.12;
+  font-weight: 800 !important;
+  font-style: italic;
+  color: #FFFFFF;
+  text-shadow: 0 4px 18px rgba(0, 24, 74, 0.45);
+  margin-bottom: 10px;
+  letter-spacing: -0.3px;
+}
+
+.auth-hero-gold {
+  color: #FFD000;
+}
+
+.auth-hero-title-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.auth-gold-swoosh {
+  width: clamp(140px, 16vw, 220px);
+  height: auto;
+  display: inline-block;
+  flex-shrink: 0;
+  margin-top: 6px;
+}
+
+.auth-hero-features {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0;
+  margin-top: 22px;
+  flex-wrap: nowrap;
+}
+
+.auth-hero-feature-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 18px;
+  position: relative;
+}
+
+.auth-hero-feature-item:first-child {
+  padding-left: 0;
+}
+
+.auth-hero-feature-item + .auth-hero-feature-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 10px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.36);
+}
+
+.auth-feature-icon-box {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1.5px solid rgba(255, 255, 255, 0.48);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  box-shadow: 0 8px 20px rgba(0, 28, 88, 0.22);
+}
+
+.auth-feature-label {
+  color: #FFFFFF;
+  font-size: 13.5px;
+  font-weight: 700 !important;
+  text-shadow: 0 2px 8px rgba(0, 20, 65, 0.55);
+  white-space: nowrap;
+}
+
+.auth-hero-bottom-ribbon {
+  position: absolute;
+  left: 0;
+  right: -40px;
+  bottom: 0;
+  width: calc(100% + 40px);
+  height: 112px;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* RIGHT WHITE CURVED LOGIN PANEL */
+.auth-form-panel {
+  position: relative;
+  flex: 0 0 42%;
+  max-width: 560px;
+  min-width: 400px;
+  min-height: 100vh;
+  background: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 36px 40px 30px 44px;
+  z-index: 6;
+}
+
+.auth-curve-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -82px;
+  width: 86px;
+  height: 100%;
+  pointer-events: none;
+  z-index: 7;
+}
+
+.auth-form-inner {
+  width: 100%;
+  max-width: 392px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* TOP BRAND LOCKUP: CAR + GOLDEN ARC + TravelCRM SaaS Platform */
+.auth-tcrm-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.auth-tcrm-car-svg {
+  width: 96px;
+  height: auto;
+  flex-shrink: 0;
+}
+
+.auth-tcrm-wordmark-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.05;
+}
+
+.auth-tcrm-wordmark {
+  font-size: 32px;
+  font-weight: 900 !important;
+  font-style: italic;
+  letter-spacing: -0.5px;
+}
+
+.auth-tcrm-word-dark {
+  color: #0B1F4B;
+}
+
+.auth-tcrm-word-blue {
+  color: #0D6EFD;
+}
+
+.auth-tcrm-sub {
+  font-size: 13.5px;
+  font-weight: 700 !important;
+  color: #1E293B;
+  margin-top: 2px;
+  letter-spacing: 0.2px;
+}
+
+/* GOLD-BORDERED TRAVEL AGENCY PILL */
+.auth-agency-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 8px 26px;
+  border-radius: 999px;
+  border: 2px solid #F5B800;
+  background: #FFFDF7;
+  color: #0B1F4B;
+  font-size: 16px;
+  font-weight: 800 !important;
+  box-shadow: 0 4px 14px rgba(245, 184, 0, 0.14);
+  margin-bottom: 14px;
+}
+
+/* ADMIN LOGIN HEADING + SHORT BLUE ACCENT LINE */
+.auth-panel-heading {
+  font-size: 31px;
+  font-weight: 800 !important;
+  color: #0B1F4B;
+  text-align: center;
+  letter-spacing: -0.3px;
+  margin-bottom: 10px;
+}
+
+.auth-heading-bar {
+  width: 68px;
+  height: 4px;
+  border-radius: 999px;
+  background: #0D6EFD;
+  margin: 0 auto 22px;
+}
+
+/* FORM FIELDS */
+.auth-split-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.auth-pill-input {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 52px;
+  background: #F8FAFD;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 14px;
+  padding: 0 14px;
+  gap: 11px;
+  transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.auth-pill-input:focus-within {
+  border-color: #0D6EFD;
+  background: #FFFFFF;
+  box-shadow: 0 0 0 3.5px rgba(13, 110, 253, 0.14);
+}
+
+.auth-pill-icon {
+  color: #0B1F4B;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.auth-pill-input input {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 14.5px;
+  font-weight: 600 !important;
+  color: #0F172A;
+}
+
+.auth-pill-input input::placeholder {
+  color: #64748B;
+  font-weight: 500 !important;
+}
+
+.auth-eye-btn {
+  background: transparent;
+  border: none;
+  color: #0B1F4B;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.auth-eye-btn:hover {
+  background: #E8F1FF;
+  color: #0D6EFD;
+}
+
+/* REMEMBER ME & FORGOT PASSWORD ROW */
+.auth-options-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 2px;
+  margin-bottom: 4px;
+}
+
+.auth-remember-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 700 !important;
+  color: #0F172A;
+  cursor: pointer;
+  user-select: none;
+}
+
+.auth-remember-label input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #0D6EFD;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.auth-forgot-link {
+  background: none;
+  border: none;
+  color: #0D6EFD;
+  font-size: 13.5px;
+  font-weight: 700 !important;
+  cursor: pointer;
+  padding: 4px 2px;
+}
+
+.auth-forgot-link:hover {
+  text-decoration: underline;
+}
+
+/* FULL-WIDTH PILL GRADIENT SIGN IN BUTTON */
+.auth-pill-submit-btn {
+  width: 100%;
+  height: 54px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #1E88FF 0%, #0558E0 100%);
+  color: #FFFFFF;
+  font-size: 17px;
+  font-weight: 800 !important;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-shadow: 0 10px 24px rgba(10, 102, 238, 0.34);
+  transition: transform 0.14s ease, box-shadow 0.16s ease, filter 0.16s ease;
+  margin-top: 2px;
+}
+
+.auth-pill-submit-btn:hover {
+  filter: brightness(1.04);
+  box-shadow: 0 12px 28px rgba(10, 102, 238, 0.42);
+  transform: translateY(-1px);
+}
+
+.auth-pill-submit-btn:active {
+  transform: translateY(0);
+}
+
+/* SECONDARY CLOUD SYNC & REGISTER SWITCHER */
+.auth-secondary-actions {
+  width: 100%;
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-google-pill-btn {
+  width: 100%;
+  height: 44px;
+  border-radius: 999px;
+  border: 1.5px solid #D5E1F7;
+  background: #F8FBFF;
+  color: #0F172A;
+  font-size: 13.5px;
+  font-weight: 700 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.auth-google-pill-btn:hover {
+  background: #EEF5FF;
+  border-color: #93C5FD;
+}
+
+.auth-mode-switch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.auth-mode-link-btn {
+  background: transparent;
+  border: none;
+  color: #64748B;
+  font-size: 12.5px;
+  font-weight: 700 !important;
+  cursor: pointer;
+  padding: 4px 10px;
+  border-radius: 999px;
+  transition: all 0.15s ease;
+}
+
+.auth-mode-link-btn.active {
+  background: #EAF2FF;
+  color: #0D6EFD;
+}
+
+/* BOTTOM 3 TRUST BADGES */
+.auth-trust-row {
+  width: 100%;
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid #E2E8F0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+}
+
+.auth-trust-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 6px;
+  color: #0B1F4B;
+  text-align: center;
+  position: relative;
+}
+
+.auth-trust-item + .auth-trust-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 1px;
+  background: #CBD5E1;
+}
+
+.auth-trust-label {
+  font-size: 12px;
+  font-weight: 700 !important;
+  color: #0B1F4B;
+  white-space: nowrap;
+}
+
+/* RESPONSIVE TABLET & MOBILE STACKING */
+@media (max-width: 960px) {
+  .auth-split-shell {
+    flex-direction: column;
+    background: #FFFFFF;
+    overflow-y: auto;
+  }
+
+  .auth-hero-panel {
+    flex: 0 0 auto;
+    min-height: 295px;
+    padding: 24px 18px 88px;
+    background-position: center bottom;
+  }
+
+  .auth-hero-headline {
+    font-size: 26px;
+  }
+
+  .auth-gold-swoosh {
+    width: 120px;
+  }
+
+  .auth-hero-features {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    width: 100%;
+    margin-top: 14px;
+  }
+
+  .auth-hero-feature-item {
+    padding: 0 4px;
+    gap: 5px;
+  }
+
+  .auth-hero-feature-item + .auth-hero-feature-item::before {
+    display: none;
+  }
+
+  .auth-feature-icon-box {
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+  }
+
+  .auth-feature-label {
+    font-size: 11px;
+  }
+
+  .auth-hero-bottom-ribbon {
+    height: 60px;
+  }
+
+  .auth-form-panel {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: auto;
+    margin-top: -24px;
+    border-radius: 26px 26px 0 0;
+    border-top: 4px solid #0D6EFD;
+    padding: 26px 20px 32px;
+    box-shadow: 0 -10px 28px rgba(0, 40, 120, 0.14);
+  }
+
+  .auth-curve-divider {
+    display: none;
+  }
+
+  .auth-tcrm-car-svg {
+    width: 78px;
+  }
+
+  .auth-tcrm-wordmark {
+    font-size: 27px;
+  }
+
+  .auth-panel-heading {
+    font-size: 26px;
+  }
+}
+
+
 
 </style>
 </head>
 <body>
   <!-- ====================================================================
-       1. GOOGLE ACCOUNT OR EMAIL + PASSWORD AUTHENTICATION VIEW
+       1. TRAVEL AGENCY ADMIN LOGIN (SPLIT-SCREEN DESIGN MATCHING MOCKUP)
        ==================================================================== -->
-  <div id="auth-view" class="auth-wrapper">
-    <div class="auth-wave-header">
-      <div class="auth-logo-box">&#128663;</div>
-      <div class="auth-brand-title">FleetCRM</div>
-    </div>
+  <div id="auth-view" class="auth-split-shell">
+    <!-- Left Scenic Fleet Hero Panel -->
+    <section class="auth-hero-panel" aria-label="TravelCRM Overview">
+      <div class="auth-hero-content">
+        <h2 class="auth-hero-headline">
+          Complete <span class="auth-hero-gold">Travel Agency</span><br />
+          <span class="auth-hero-title-row">
+            <span>CRM Solution</span>
+            <svg class="auth-gold-swoosh" viewBox="0 0 220 28" fill="none" aria-hidden="true">
+              <path d="M4 22C62 5 148 2 216 14C152 10 74 15 18 26L4 22Z" fill="#FFD000" />
+            </svg>
+          </span>
+        </h2>
 
-    <div class="auth-card">
-      <button type="button" id="google-signin-btn" class="google-signin-btn" onclick="openGoogleSignInFlow()">
-        <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
-          <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-          <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-          <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-          <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-        </svg>
-        <span>Continue with Google</span>
-      </button>
-      <div style="text-align:center; font-size:11.5px; color:#0A66EE; margin-top:6px; margin-bottom:2px;">&#9729;&#65039; Real-Time Two-Way Cloud Sync with FleetCRM Android App</div>
+        <div class="auth-hero-features" role="list">
+          <div class="auth-hero-feature-item" role="listitem">
+            <div class="auth-feature-icon-box" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="17" rx="3" />
+                <line x1="16" y1="2" x2="16" y2="6" />
+                <line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+                <circle cx="8" cy="14" r="1" fill="currentColor" />
+                <circle cx="12" cy="14" r="1" fill="currentColor" />
+                <circle cx="16" cy="14" r="1" fill="currentColor" />
+                <circle cx="8" cy="18" r="1" fill="currentColor" />
+                <circle cx="12" cy="18" r="1" fill="currentColor" />
+              </svg>
+            </div>
+            <span class="auth-feature-label">Bookings</span>
+          </div>
 
-      <div class="auth-divider">or continue with email</div>
+          <div class="auth-hero-feature-item" role="listitem">
+            <div class="auth-feature-icon-box" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2" />
+                <circle cx="10" cy="7" r="3.5" />
+                <path d="M22 21v-2a3.5 3.5 0 0 0-3-3.4" />
+                <path d="M16 3.5a3.5 3.5 0 0 1 0 6.8" />
+              </svg>
+            </div>
+            <span class="auth-feature-label">Customers</span>
+          </div>
 
-      <div class="segmented-tabs">
-        <button id="tab-login" class="segmented-tab-btn active" onclick="switchAuthTab('login')">Login</button>
-        <button id="tab-register" class="segmented-tab-btn" onclick="switchAuthTab('register')">Register</button>
+          <div class="auth-hero-feature-item" role="listitem">
+            <div class="auth-feature-icon-box" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 17h14v-5l-2-5H7l-2 5v5z" />
+                <circle cx="7.5" cy="17.5" r="1.8" fill="currentColor" />
+                <circle cx="16.5" cy="17.5" r="1.8" fill="currentColor" />
+                <path d="M6.5 11.5h11" />
+              </svg>
+            </div>
+            <span class="auth-feature-label">Fleet</span>
+          </div>
+
+          <div class="auth-hero-feature-item" role="listitem">
+            <div class="auth-feature-icon-box" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <ellipse cx="10" cy="6" rx="6" ry="2.5" />
+                <path d="M4 6v4c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V6" />
+                <path d="M4 10v4c0 1.4 2.7 2.5 6 2.5 1 0 1.9-.1 2.7-.3" />
+                <path d="M4 14v4c0 1.4 2.7 2.5 6 2.5 1.2 0 2.3-.2 3.2-.4" />
+                <circle cx="17.5" cy="16.5" r="3.5" />
+                <path d="M16.2 16.5h2.6M17.5 15.2v2.6" />
+              </svg>
+            </div>
+            <span class="auth-feature-label">Finance</span>
+          </div>
+
+          <div class="auth-hero-feature-item" role="listitem">
+            <div class="auth-feature-icon-box" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="13" width="3.5" height="7" rx="1" fill="currentColor" stroke="none" />
+                <rect x="10.25" y="9" width="3.5" height="11" rx="1" fill="currentColor" stroke="none" />
+                <rect x="16.5" y="4" width="3.5" height="16" rx="1" fill="currentColor" stroke="none" />
+              </svg>
+            </div>
+            <span class="auth-feature-label">Reports</span>
+          </div>
+        </div>
       </div>
 
-      <div id="auth-alert" class="alert-banner" style="display:none;"></div>
+      <!-- Sweeping Yellow & Royal Blue Bottom Wave Ribbon -->
+      <svg class="auth-hero-bottom-ribbon" viewBox="0 0 900 120" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 120 C210 66, 470 98, 900 32 L900 120 Z" fill="#FFC700" />
+        <path d="M120 120 C350 86, 610 88, 900 8 L900 120 Z" fill="#007BFF" />
+        <path d="M360 120 C560 98, 740 82, 900 42 L900 120 Z" fill="#004EC4" />
+      </svg>
+    </section>
 
-      <form id="auth-form" autocomplete="off" onsubmit="handleAuthSubmit(event)">
-        <div class="field-group">
-          <label class="field-label">Email Address</label>
-          <div class="input-box">
-            <span class="input-icon">&#9993;</span>
-            <input type="email" id="auth-email" autocomplete="email" placeholder="name@company.com" required />
+    <!-- Right Curved White Admin Login Panel -->
+    <section class="auth-form-panel" aria-label="Travel Agency Admin Login">
+      <!-- Smooth Convex Curve & Royal Blue Accent Trim -->
+      <svg class="auth-curve-divider" viewBox="0 0 90 1000" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M90 0 L68 0 C14 140, 2 330, 2 500 C2 670, 14 860, 68 1000 L90 1000 Z" fill="#0D6EFD" />
+        <path d="M90 0 L82 0 C28 140, 16 330, 16 500 C16 670, 28 860, 82 1000 L90 1000 Z" fill="#FFFFFF" />
+      </svg>
+
+      <div class="auth-form-inner">
+        <!-- TravelCRM SaaS Platform Logo -->
+        <div class="auth-tcrm-brand">
+          <svg class="auth-tcrm-car-svg" viewBox="0 0 120 74" fill="none" aria-hidden="true">
+            <path d="M10 34 C26 6, 72 2, 114 12 C86 12, 46 16, 20 38 Z" fill="#FFC400" />
+            <path d="M22 36 C38 22, 68 18, 92 26 L98 37 L102 41 L102 55 C102 58 99 60 96 60 L90 60 L90 54 C90 48 82 48 82 54 L82 60 L38 60 L38 54 C38 48 30 48 30 54 L30 60 L20 60 C16 60 14 58 14 54 L14 44 C14 40 18 37 22 36 Z" fill="#0B1F4B" />
+            <path d="M32 36 L44 26 L70 26 L80 36 Z" fill="#FFFFFF" />
+            <path d="M48 26 L68 26 L77 36 L52 36 Z" fill="#0D6EFD" opacity="0.22" />
+            <rect x="20" y="44" width="14" height="5" rx="2.5" fill="#FFFFFF" />
+            <rect x="38" y="45" width="22" height="4" rx="2" fill="#93C5FD" />
+            <circle cx="34" cy="59" r="8" fill="#0B1F4B" stroke="#FFFFFF" stroke-width="2.5" />
+            <circle cx="34" cy="59" r="3" fill="#FFFFFF" />
+            <circle cx="86" cy="59" r="8" fill="#0B1F4B" stroke="#FFFFFF" stroke-width="2.5" />
+            <circle cx="86" cy="59" r="3" fill="#FFFFFF" />
+            <path d="M64 20 C76 18, 89 21, 98 28 L93 32 C84 26, 74 24, 64 24 Z" fill="#0D6EFD" />
+          </svg>
+          <div class="auth-tcrm-wordmark-wrap">
+            <div class="auth-tcrm-wordmark"><span class="auth-tcrm-word-dark">Travel</span><span class="auth-tcrm-word-blue">CRM</span></div>
+            <div class="auth-tcrm-sub">SaaS Platform</div>
           </div>
         </div>
 
-        <div class="field-group">
-          <label class="field-label">Password</label>
-          <div class="input-box">
-            <span class="input-icon">&#128274;</span>
-            <input type="password" id="auth-password" autocomplete="current-password" placeholder="Enter password (min 6 chars)" required />
+        <!-- Gold-Bordered Travel Agency Badge -->
+        <div class="auth-agency-pill">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 3L2 8v2h20V8L12 3zm-7 9v7H3v2h18v-2h-2v-7h-2v7h-3v-7h-4v7H7v-7H5z" />
+          </svg>
+          <span>Travel Agency</span>
+        </div>
+
+        <!-- Admin Login Heading + Short Blue Bar -->
+        <h1 id="auth-panel-heading" class="auth-panel-heading">Admin Login</h1>
+        <div class="auth-heading-bar"></div>
+
+        <!-- Alert Banner -->
+        <div id="auth-alert" class="alert-banner" style="display:none; width:100%;"></div>
+
+        <!-- Login / Register Form -->
+        <form id="auth-form" class="auth-split-form" autocomplete="off" onsubmit="handleAuthSubmit(event)">
+          <div class="auth-pill-input">
+            <span class="auth-pill-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="5" width="18" height="14" rx="2.5" />
+                <polyline points="3 7 12 13 21 7" />
+              </svg>
+            </span>
+            <input type="email" id="auth-email" autocomplete="email" placeholder="Email Address" required />
+          </div>
+
+          <div class="auth-pill-input">
+            <span class="auth-pill-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="5" y="11" width="14" height="10" rx="2.5" />
+                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                <circle cx="12" cy="16" r="1" fill="currentColor" />
+              </svg>
+            </span>
+            <input type="password" id="auth-password" autocomplete="current-password" placeholder="Password" required />
+            <button type="button" class="auth-eye-btn" onclick="toggleAuthPasswordVisibility('auth-password', this)" aria-label="Toggle password visibility">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                <line x1="1" y1="1" x2="23" y2="23" />
+              </svg>
+            </button>
+          </div>
+
+          <div id="confirm-password-group" style="display:none;">
+            <div class="auth-pill-input">
+              <span class="auth-pill-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="5" y="11" width="14" height="10" rx="2.5" />
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                </svg>
+              </span>
+              <input type="password" id="auth-confirm-password" autocomplete="new-password" placeholder="Confirm Password" />
+              <button type="button" class="auth-eye-btn" onclick="toggleAuthPasswordVisibility('auth-confirm-password', this)" aria-label="Toggle confirm password visibility">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                  <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                  <line x1="1" y1="1" x2="23" y2="23" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="forgot-password-row" class="auth-options-row">
+            <label class="auth-remember-label">
+              <input type="checkbox" id="auth-remember-me" checked />
+              <span>Remember me</span>
+            </label>
+            <button type="button" class="auth-forgot-link" onclick="openResetPasswordModal()">Forgot password?</button>
+          </div>
+
+          <button type="submit" id="auth-submit-btn" class="auth-pill-submit-btn">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+              <polyline points="10 17 15 12 10 7" />
+              <line x1="15" y1="12" x2="3" y2="12" />
+            </svg>
+            <span id="auth-submit-label">Sign in</span>
+          </button>
+        </form>
+
+        <!-- Compact Cloud Sync & Account Mode Controls -->
+        <div class="auth-secondary-actions">
+          <button type="button" id="google-signin-btn" class="auth-google-pill-btn" onclick="openGoogleSignInFlow()">
+            <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+              <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+              <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+            </svg>
+            <span>Continue with Google (Cloud Sync)</span>
+          </button>
+
+          <div class="auth-mode-switch-bar">
+            <button type="button" id="tab-login" class="auth-mode-link-btn active" onclick="switchAuthTab('login')">Admin Sign in</button>
+            <span style="color:#CBD5E1;">|</span>
+            <button type="button" id="tab-register" class="auth-mode-link-btn" onclick="switchAuthTab('register')">Create Agency Account</button>
           </div>
         </div>
 
-        <div id="confirm-password-group" class="field-group" style="display:none;">
-          <label class="field-label">Confirm Password</label>
-          <div class="input-box">
-            <span class="input-icon">&#128274;</span>
-            <input type="password" id="auth-confirm-password" autocomplete="new-password" placeholder="Re-enter password" />
+        <!-- Bottom 3 Trust Badges -->
+        <div class="auth-trust-row">
+          <div class="auth-trust-item">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <polyline points="9 12 11 14 15 10" />
+            </svg>
+            <span class="auth-trust-label">Secure Login</span>
+          </div>
+
+          <div class="auth-trust-item">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="5" y="11" width="14" height="10" rx="2.5" />
+              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
+            <span class="auth-trust-label">Data Protected</span>
+          </div>
+
+          <div class="auth-trust-item">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" />
+            </svg>
+            <span class="auth-trust-label">Reliable &amp; Fast</span>
           </div>
         </div>
-
-        <div id="forgot-password-row" style="overflow:hidden;">
-          <button type="button" class="text-link-btn" onclick="openResetPasswordModal()">Forgot Password?</button>
-        </div>
-
-        <button type="submit" id="auth-submit-btn" class="primary-submit-btn">Login</button>
-      </form>
-    </div>
+      </div>
+    </section>
   </div>
 
   <!-- ====================================================================
@@ -4363,12 +5126,40 @@ function saveGoogleAccount(email, displayName) {
 
 function switchAuthTab(mode) {
   state.authMode = mode;
-  document.getElementById('tab-login').classList.toggle('active', mode === 'login');
-  document.getElementById('tab-register').classList.toggle('active', mode === 'register');
-  document.getElementById('confirm-password-group').style.display = mode === 'register' ? 'block' : 'none';
-  document.getElementById('forgot-password-row').style.display = mode === 'login' ? 'block' : 'none';
-  document.getElementById('auth-submit-btn').textContent = mode === 'login' ? 'Login' : 'Register & Login';
+  const tabLogin = document.getElementById('tab-login');
+  const tabReg = document.getElementById('tab-register');
+  if (tabLogin) tabLogin.classList.toggle('active', mode === 'login');
+  if (tabReg) tabReg.classList.toggle('active', mode === 'register');
+
+  const confirmGroup = document.getElementById('confirm-password-group');
+  if (confirmGroup) confirmGroup.style.display = mode === 'register' ? 'block' : 'none';
+
+  const forgotRow = document.getElementById('forgot-password-row');
+  if (forgotRow) forgotRow.style.display = mode === 'login' ? 'flex' : 'none';
+
+  const headingEl = document.getElementById('auth-panel-heading');
+  if (headingEl) headingEl.textContent = mode === 'login' ? 'Admin Login' : 'Agency Registration';
+
+  const submitLabel = document.getElementById('auth-submit-label');
+  if (submitLabel) {
+    submitLabel.textContent = mode === 'login' ? 'Sign in' : 'Create Account';
+  } else {
+    const submitBtn = document.getElementById('auth-submit-btn');
+    if (submitBtn) submitBtn.textContent = mode === 'login' ? 'Sign in' : 'Create Account';
+  }
   hideAuthAlert();
+}
+
+function toggleAuthPasswordVisibility(inputId, btnEl) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const reveal = input.type === 'password';
+  input.type = reveal ? 'text' : 'password';
+  if (btnEl) {
+    btnEl.innerHTML = reveal
+      ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`
+      : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
+  }
 }
 
 function showAuthAlert(msg, type = 'error') {
@@ -4388,6 +5179,7 @@ async function handleAuthSubmit(e) {
   const email = normalizeEmail(document.getElementById('auth-email').value);
   const password = document.getElementById('auth-password').value;
   const confirmPassword = document.getElementById('auth-confirm-password').value;
+  const rememberEl = document.getElementById('auth-remember-me');
 
   if (!isValidEmail(email)) {
     return showAuthAlert('Enter a valid email address.');
@@ -4396,13 +5188,21 @@ async function handleAuthSubmit(e) {
     return showAuthAlert('Password must be at least 6 characters.');
   }
 
+  try {
+    if (rememberEl && rememberEl.checked) {
+      localStorage.setItem('fleetcrm_remembered_email', email);
+    } else {
+      localStorage.removeItem('fleetcrm_remembered_email');
+    }
+  } catch (_) {}
+
   const accounts = getAccounts();
   if (state.authMode === 'register') {
     if (password !== confirmPassword) {
       return showAuthAlert('Passwords do not match.');
     }
     if (accounts[email]) {
-      return showAuthAlert('An account with this email already exists. Tap Login instead.');
+      return showAuthAlert('An account with this email already exists. Click Admin Sign in instead.');
     }
     const salt = generateWebSalt();
     const hash = await hashWebPassword(salt, password);
@@ -4412,7 +5212,7 @@ async function handleAuthSubmit(e) {
   } else {
     const entry = accounts[email];
     if (!entry) {
-      return showAuthAlert('Email not registered. Tap Register to create an account.');
+      return showAuthAlert('Email not registered. Click Create Agency Account to register.');
     }
     if (String(entry.status || 'Active').toLowerCase() === 'inactive') {
       return showAuthAlert('Your account is inactive. Please contact your Administrator.');
@@ -11957,8 +12757,14 @@ window.addEventListener('DOMContentLoaded', () => {
       }
     } catch (_) {}
   }
-  const hasAnyAccount = Object.keys(accounts).length > 0;
-  switchAuthTab(hasAnyAccount ? 'login' : 'register');
+  try {
+    const savedEmail = localStorage.getItem('fleetcrm_remembered_email');
+    const emailInput = document.getElementById('auth-email');
+    if (savedEmail && emailInput && !emailInput.value) {
+      emailInput.value = savedEmail;
+    }
+  } catch (_) {}
+  switchAuthTab('login');
 });
 
   </script>

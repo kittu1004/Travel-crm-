@@ -88,6 +88,11 @@ const state = {
   }
 };
 
+const REMEMBERED_EMAIL_KEY = 'master_admin_remembered_email';
+
+const EYE_OFF_SVG = `<svg class="ma-eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" /><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" /><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" /><line x1="2" y1="2" x2="22" y2="22" /></svg>`;
+const EYE_OPEN_SVG = `<svg class="ma-eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>`;
+
 const els = {
   authShell: document.getElementById('auth-shell'),
   appShell: document.getElementById('app-shell'),
@@ -97,7 +102,6 @@ const els = {
   authError: document.getElementById('auth-error'),
   authInfo: document.getElementById('auth-info'),
   authForm: document.getElementById('master-auth-form'),
-  tabMasterLogin: document.getElementById('tab-master-login'),
   setupNameGroup: document.getElementById('setup-name-group'),
   setupConfirmGroup: document.getElementById('setup-confirm-group'),
   authName: document.getElementById('auth-name'),
@@ -105,6 +109,12 @@ const els = {
   authPassword: document.getElementById('auth-password'),
   authConfirm: document.getElementById('auth-confirm-password'),
   authSubmitBtn: document.getElementById('auth-submit-btn'),
+  authSubmitLabel: document.getElementById('auth-submit-label'),
+  maOptionsRow: document.getElementById('ma-options-row'),
+  maRememberMe: document.getElementById('ma-remember-me'),
+  maForgotBtn: document.getElementById('ma-forgot-password-btn'),
+  toggleAuthPasswordBtn: document.getElementById('toggle-auth-password-btn'),
+  toggleAuthConfirmBtn: document.getElementById('toggle-auth-confirm-btn'),
   sidebar: document.getElementById('sidebar'),
   sidebarOverlay: document.getElementById('sidebar-overlay'),
   sidebarNav: document.getElementById('sidebar-nav'),
@@ -120,6 +130,43 @@ const els = {
   modalBody: document.getElementById('modal-body'),
   toastContainer: document.getElementById('toast-container')
 };
+
+function bindPasswordToggle(buttonEl, inputEl, showLabel, hideLabel) {
+  if (!buttonEl || !inputEl) return;
+  buttonEl.addEventListener('click', () => {
+    const revealing = inputEl.type === 'password';
+    inputEl.type = revealing ? 'text' : 'password';
+    buttonEl.innerHTML = revealing ? EYE_OPEN_SVG : EYE_OFF_SVG;
+    buttonEl.setAttribute('aria-label', revealing ? hideLabel : showLabel);
+    buttonEl.setAttribute('aria-pressed', revealing ? 'true' : 'false');
+    inputEl.focus();
+  });
+}
+
+bindPasswordToggle(els.toggleAuthPasswordBtn, els.authPassword, 'Show password', 'Hide password');
+bindPasswordToggle(els.toggleAuthConfirmBtn, els.authConfirm, 'Show confirm password', 'Hide confirm password');
+
+if (els.maForgotBtn) {
+  els.maForgotBtn.addEventListener('click', () => {
+    openModal(
+      'Master Admin Password Recovery',
+      `
+        <div class="detail-list" style="margin-bottom:16px;">
+          <p style="font-size:13.5px; color:var(--text-primary); line-height:1.55; margin-bottom:10px;">
+            For platform security, Master Admin passwords cannot be reset publicly from the sign-in screen.
+          </p>
+          <ul style="padding-left:18px; font-size:13px; color:var(--text-secondary); line-height:1.65;">
+            <li><strong>Server / Production Mode:</strong> Ask another active Super Admin to update credentials under <em>Settings &rarr; Admin Credentials</em> or <em>RBAC Admins</em>, or run a server-side credential reset.</li>
+            <li><strong>Local Browser Mode:</strong> If running directly from static hosting without a Master Admin backend, clearing this site's browser storage lets you re-run first-time Super Admin setup.</li>
+          </ul>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary" data-action="close-modal">Got it</button>
+        </div>
+      `
+    );
+  });
+}
 
 function showToast(message, type = 'success') {
   const el = document.createElement('div');
@@ -158,45 +205,62 @@ function setMobileSidebar(open) {
 // ===========================================================================
 // AUTHENTICATION BOOTSTRAP & LOGIN
 // ===========================================================================
+function setAuthSubmitText(text) {
+  if (els.authSubmitLabel) {
+    els.authSubmitLabel.textContent = text;
+  } else if (els.authSubmitBtn) {
+    els.authSubmitBtn.textContent = text;
+  }
+}
+
 async function initAuthScreen() {
   els.authError.style.display = 'none';
   els.authInfo.style.display = 'none';
+
+  try {
+    const savedEmail = localStorage.getItem(REMEMBERED_EMAIL_KEY);
+    if (savedEmail && !els.authEmail.value) {
+      els.authEmail.value = savedEmail;
+      if (els.maRememberMe) els.maRememberMe.checked = true;
+    }
+  } catch (_) {}
+
   try {
     const status = await apiRequest('/api/master-admin/auth/status');
     state.needsInitialSetup = Boolean(status.needsInitialSetup);
     const isLocalMode = Boolean(status.localMode);
     if (state.needsInitialSetup) {
-      if (els.tabMasterLogin) els.tabMasterLogin.textContent = 'Super Admin Setup';
       els.authModeBadge.textContent = isLocalMode
-        ? 'LOCAL PC MODE — FIRST-RUN SETUP'
+        ? 'LOCAL MODE — FIRST-RUN SETUP'
         : 'FIRST-RUN SUPER ADMIN SETUP';
-      els.authHeading.textContent = 'Claim Master Admin Account';
+      els.authModeBadge.style.display = 'inline-block';
+      els.authHeading.textContent = 'Super Admin Setup';
       els.authSubtitle.textContent = isLocalMode
-        ? 'Running directly from your local PC drive. Create your Super Admin email & password below to unlock the Master Admin Dashboard.'
-        : 'Create the initial Super Admin account for your Travel CRM SaaS platform. Password is securely hashed with scrypt.';
+        ? 'Create your Super Admin email & password below to unlock the Master Admin Dashboard.'
+        : 'Create the initial Super Admin account for your Travel CRM SaaS platform.';
+      els.authSubtitle.style.display = 'block';
       els.setupNameGroup.style.display = 'block';
       els.setupConfirmGroup.style.display = 'block';
+      if (els.maOptionsRow) els.maOptionsRow.style.display = 'none';
       els.authName.required = true;
       els.authConfirm.required = true;
-      els.authSubmitBtn.textContent = 'Create Super Admin & Open Dashboard';
+      setAuthSubmitText('Create Super Admin');
       els.authInfo.textContent = isLocalMode
-        ? 'Local PC Mode: your Super Admin credentials and saved Master Admin data are stored securely in this browser.'
+        ? 'Local Mode: Super Admin credentials and saved data are stored securely in this browser.'
         : 'One-time setup: once created, public registration closes automatically.';
       els.authInfo.style.display = 'block';
     } else {
-      if (els.tabMasterLogin) els.tabMasterLogin.textContent = 'Master Admin Login';
-      els.authModeBadge.textContent = isLocalMode
-        ? 'LOCAL PC MODE — MASTER ADMIN'
-        : 'SECURE SUPER ADMIN PORTAL';
-      els.authHeading.textContent = 'Master Admin Sign In';
-      els.authSubtitle.textContent = 'Sign in with your Master Admin credentials to manage the Travel CRM SaaS platform.';
+      els.authModeBadge.style.display = 'none';
+      els.authHeading.textContent = 'Admin Login';
+      els.authSubtitle.style.display = 'none';
       els.setupNameGroup.style.display = 'none';
       els.setupConfirmGroup.style.display = 'none';
+      if (els.maOptionsRow) els.maOptionsRow.style.display = 'flex';
       els.authName.required = false;
       els.authConfirm.required = false;
-      els.authSubmitBtn.textContent = 'Login';
+      setAuthSubmitText('Sign in');
       if (isLocalMode) {
-        els.authInfo.textContent = 'Local PC Mode active — signing in with your locally saved Super Admin account.';
+        els.authInfo.textContent = 'Local Mode active — sign in with your saved Super Admin credentials.';
         els.authInfo.style.display = 'block';
       }
     }
@@ -236,6 +300,14 @@ els.authForm.addEventListener('submit', async (e) => {
         body: { email, password }
       });
     }
+
+    try {
+      if (!els.maRememberMe || els.maRememberMe.checked) {
+        localStorage.setItem(REMEMBERED_EMAIL_KEY, email);
+      } else {
+        localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+      }
+    } catch (_) {}
 
     setSessionTokens(result.token, result.csrfToken);
     state.admin = result.admin;
