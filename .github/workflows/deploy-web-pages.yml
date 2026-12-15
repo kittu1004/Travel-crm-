@@ -28,15 +28,21 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Prepare Clean Web Artifact
+        run: |
+          rm -rf _pages_dist
+          mkdir -p _pages_dist
+          cp -r public/* _pages_dist/
+          rm -rf _pages_dist/assets/aistudio _pages_dist/travel-crm-website.zip
+          touch _pages_dist/.nojekyll
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
-      - name: Upload public directory artifact
+      - name: Upload Pages Artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: public
+          path: _pages_dist
 
       - name: Deploy to GitHub Pages
         id: deployment
