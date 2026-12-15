@@ -230,6 +230,8 @@
         "paymentDate": { "type": "string", "description": "Payment date" },
         "referenceNumber": { "type": "string", "description": "UTR or receipt reference" },
         "bookingId": { "type": "string", "description": "Optional linked booking/trip ID" },
+        "version": { "type": "integer", "description": "Monotonic optimistic concurrency version for conflict resolution" },
+        "clientUpdatedAtMs": { "type": "integer", "description": "Client update timestamp in epoch milliseconds" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
       },
@@ -244,9 +246,46 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "WorkspaceProfile": {
+      "title": "WorkspaceProfile",
+      "description": "Company registration, agency settings, GST defaults, and subscription status synced across Chrome and Android.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner user UID" },
+        "agencyName": { "type": "string", "description": "Travel agency name" },
+        "agencyGstin": { "type": "string", "description": "Travel agency GSTIN" },
+        "defaultGstPercent": { "type": "integer", "description": "Default GST percentage slab" },
+        "companyName": { "type": "string", "description": "Registered travel company name" },
+        "ownerName": { "type": "string", "description": "Company owner name" },
+        "invoicePrefix": { "type": "string", "description": "Custom invoice prefix" },
+        "subPlanId": { "type": "string", "description": "Active subscription or trial plan ID" },
+        "subPlanName": { "type": "string", "description": "Active subscription or trial plan display name" },
+        "subPriceInr": { "type": "integer", "description": "Plan price in INR" },
+        "subIsTrial": { "type": "boolean", "description": "Whether current plan is a trial" },
+        "subCouponCode": { "type": "string", "description": "Redeemed coupon code" },
+        "subActivatedAtMillis": { "type": "integer", "description": "Activation epoch ms" },
+        "subExpiresAtMillis": { "type": "integer", "description": "Expiry epoch ms" },
+        "version": { "type": "integer", "description": "Optimistic concurrency version" },
+        "clientUpdatedAtMs": { "type": "integer", "description": "Client update timestamp in epoch ms" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": [
+        "userId",
+        "agencyName",
+        "agencyGstin",
+        "defaultGstPercent",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
+    "/users/{userId}/workspace/{docId}": {
+      "schema": { "$ref": "#/entities/WorkspaceProfile" },
+      "description": "User-scoped company profile, settings, and subscription state (docId: profile)"
+    },
     "/users/{userId}/bookings/{bookingId}": {
       "schema": { "$ref": "#/entities/Booking" },
       "description": "User-scoped travel bookings, trip expenses, and GST invoices"

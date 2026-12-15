@@ -213,6 +213,13 @@ object SubscriptionStore {
     return status
   }
 
+  fun saveStatusFromCloud(context: Context, userId: String, status: SubscriptionStatus) {
+    val existing = getStatus(context, userId)
+    if (existing == null || status.expiresAtMillis >= existing.expiresAtMillis) {
+      saveStatus(context, userId, status)
+    }
+  }
+
   private fun saveStatus(context: Context, userId: String, status: SubscriptionStatus) {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     prefs.edit()

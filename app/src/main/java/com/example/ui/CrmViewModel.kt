@@ -1,9 +1,13 @@
 package com.example.ui
 
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.auth.CompanyRegistration
+import com.example.auth.SubscriptionStatus
 import com.example.data.Booking
+import com.example.data.CloudSyncStatus
 import com.example.data.CrmRepository
 import com.example.data.CrmSection
 import com.example.data.Customer
@@ -13,6 +17,7 @@ import com.example.data.Lead
 import com.example.data.PaymentRecord
 import com.example.data.UiState
 import com.example.data.Vehicle
+import com.example.data.WorkspaceProfile
 import com.example.data.bookingMatchesCustomer
 import com.example.data.findMatchingCustomer
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -59,9 +64,76 @@ class CrmViewModel(
   private val _defaultGstPercent = MutableStateFlow(0)
   val defaultGstPercent: StateFlow<Int> = _defaultGstPercent.asStateFlow()
 
+  val syncStatus: StateFlow<CloudSyncStatus> = repository.syncStatus
+
+  val workspaceProfileState: StateFlow<WorkspaceProfile?> =
+    repository.observeWorkspaceProfile(currentUserId)
+      .stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = null
+      )
+
   init {
     viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
       repository.purgeLegacyDefaultData(currentUserId)
+    }
+  }
+
+  fun triggerLocalToCloudMigration(context: Context, userEmail: String) {
+    if (!repository.isCloudMode) return
+    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+      repository.migrateLocalRoomDataToCloud(context, currentUserId, userEmail)
+    }
+  }
+
+  fun syncWorkspaceProfileToCloud(
+    agencyName: String,
+    agencyGstin: String,
+    defaultGstPercent: Int,
+    companyReg: CompanyRegistration?,
+    subscription: SubscriptionStatus?,
+  ) {
+    if (!repository.isCloudMode) return
+    val currentCloud = workspaceProfileState.value
+    val nextProfile = WorkspaceProfile(
+      userId = currentUserId,
+      agencyName = agencyName.trim().ifBlank { companyReg?.companyName.orEmpty().trim() },
+      agencyGstin = agencyGstin.trim().ifBlank { companyReg?.gstin.orEmpty().trim() },
+      defaultGstPercent = defaultGstPercent.coerceIn(0, 28).toLong(),
+      companyName = companyReg?.companyName?.trim().orEmpty().ifBlank { agencyName.trim() },
+      businessType = companyReg?.businessType?.trim().orEmpty().ifBlank { "Tours & Travels" },
+      fleetSize = companyReg?.fleetSize?.trim().orEmpty(),
+      website = companyReg?.website?.trim().orEmpty(),
+      ownerName = companyReg?.ownerName?.trim().orEmpty(),
+      ownerDesignation = companyReg?.ownerDesignation?.trim().orEmpty().ifBlank { "Proprietor" },
+      ownerPhone = companyReg?.ownerPhone?.trim().orEmpty(),
+      companyAddress = companyReg?.companyAddress?.trim().orEmpty(),
+      city = companyReg?.city?.trim().orEmpty(),
+      state = companyReg?.state?.trim().orEmpty(),
+      pincode = companyReg?.pincode?.trim().orEmpty(),
+      cityState = companyReg?.formattedCityState().orEmpty(),
+      mobileNumber = companyReg?.mobileNumber?.trim().orEmpty(),
+      alternatePhone = companyReg?.alternatePhone?.trim().orEmpty(),
+      businessEmail = companyReg?.businessEmail?.trim().orEmpty(),
+      whatsappNumber = companyReg?.whatsappNumber?.trim().orEmpty(),
+      panNumber = companyReg?.panNumber?.trim().orEmpty(),
+      invoicePrefix = companyReg?.invoicePrefix?.trim().orEmpty().ifBlank { "INV" },
+      paymentMethod = companyReg?.paymentMethod?.trim().orEmpty().ifBlank { "UPI" },
+      selectedPlanId = companyReg?.selectedPlanId?.trim().orEmpty().ifBlank { "MONTHLY_99" },
+      registeredAtMillis = companyReg?.registeredAtMillis ?: currentCloud?.registeredAtMillis ?: 0L,
+      subPlanId = subscription?.planId.orEmpty(),
+      subPlanName = subscription?.planName.orEmpty(),
+      subPriceInr = (subscription?.priceInr ?: 0).toLong(),
+      subIsTrial = subscription?.isTrial == true,
+      subCouponCode = subscription?.couponCode.orEmpty(),
+      subActivatedAtMillis = subscription?.activatedAtMillis ?: 0L,
+      subExpiresAtMillis = subscription?.expiresAtMillis ?: 0L,
+      version = currentCloud?.version ?: 1L,
+      clientUpdatedAtMs = System.currentTimeMillis(),
+    )
+    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+      repository.saveWorkspaceProfile(nextProfile)
     }
   }
 
@@ -240,6 +312,7 @@ class CrmViewModel(
     parkingExpense: Long = existingBooking?.parkingExpense ?: 0L,
     otherExpense: Long = existingBooking?.otherExpense ?: 0L,
     expenseNotes: String = existingBooking?.expenseNotes ?: "",
+    pickupTime: String = existingBooking?.pickupTime ?: "",
     onSaved: ((Booking) -> Unit)? = null,
   ) {
     val safeBase = baseAmount.coerceAtLeast(0L)
@@ -289,9 +362,10 @@ class CrmViewModel(
           expenseNotes = expenseNotes.trim(),
           distanceKm = distanceKm.coerceAtLeast(0L),
           tripDate = tripDate.trim().ifBlank { todayDateString() },
+          pickupTime = pickupTime.trim(),
         )
 
-      val isEdit = existingBooking != null && existingBooking.id.isNotBlank() && existingBooking.createdAt != null
+      val isEdit = existingBooking != null && existingBooking.id.isNotBlank()
       // Before saving the booking, resolve & link existing customer (Conditions 1, 2, 3) or create a new one
       val bookingPayload = resolveAndSyncCustomerBeforeBooking(
         bookingPayload = rawBookingPayload,
@@ -377,7 +451,7 @@ class CrmViewModel(
         .sumOf { it.totalAmount }
         .coerceAtLeast(0L)
 
-      if (existingCust.id.isNotBlank() && existingCust.createdAt != null) {
+      if (existingCust.id.isNotBlank()) {
         repository.updateCustomer(
           updatedCustomerRef.copy(
             totalBookings = computedTrips,
@@ -563,7 +637,7 @@ class CrmViewModel(
         tripsCompleted = tripsCompleted.coerceAtLeast(0L),
         earningsTotal = earningsTotal.coerceAtLeast(0L),
       )
-      if (existingDriver != null && existingDriver.id.isNotBlank() && existingDriver.createdAt != null) {
+      if (existingDriver != null && existingDriver.id.isNotBlank()) {
         repository.updateDriver(payload)
       } else {
         repository.addDriver(payload)
@@ -652,7 +726,7 @@ class CrmViewModel(
         pollutionExpiryDate = pollutionExpiryDate.trim(),
         serviceNotes = serviceNotes.trim(),
       )
-      if (existingVehicle != null && existingVehicle.id.isNotBlank() && existingVehicle.createdAt != null) {
+      if (existingVehicle != null && existingVehicle.id.isNotBlank()) {
         repository.updateVehicle(payload)
       } else {
         repository.addVehicle(payload)
@@ -759,7 +833,7 @@ class CrmViewModel(
         commissionStatus = commissionStatus.ifBlank { "None (No Commission)" },
         referenceNotes = referenceNotes.trim(),
       )
-      val isExisting = existingLead != null && existingLead.id.isNotBlank() && existingLead.createdAt != null
+      val isExisting = existingLead != null && existingLead.id.isNotBlank()
       val dateTimeChanged = isExisting && existingLead!!.travelDateTime.trim() != payload.travelDateTime.trim()
       if (isExisting) {
         repository.updateLead(payload).onSuccess {
@@ -795,7 +869,7 @@ class CrmViewModel(
 
   fun convertLeadToBooking(lead: Lead) {
     viewModelScope.launch {
-      if (lead.createdAt != null) {
+      if (lead.id.isNotBlank()) {
         repository.updateLead(lead.copy(status = "Confirmed / Converted"))
       }
       val base = lead.quotedAmount.coerceAtLeast(0L)
@@ -891,7 +965,7 @@ class CrmViewModel(
         totalBilled = totalBilled.coerceAtLeast(baseCustomer?.totalBilled ?: 0L),
         pendingBalance = pendingBalance.coerceAtLeast(0L),
       )
-      if (baseCustomer != null && baseCustomer.id.isNotBlank() && baseCustomer.createdAt != null) {
+      if (baseCustomer != null && baseCustomer.id.isNotBlank()) {
         repository.updateCustomer(payload)
       } else {
         repository.addCustomer(payload)
@@ -921,7 +995,7 @@ class CrmViewModel(
 
   fun settleCustomerBalance(customer: Customer) {
     viewModelScope.launch {
-      if (customer.createdAt != null) {
+      if (customer.id.isNotBlank()) {
         repository.updateCustomer(customer.copy(pendingBalance = 0L))
       }
     }
@@ -953,7 +1027,7 @@ class CrmViewModel(
         referenceNumber = referenceNumber.trim(),
         bookingId = bookingId.trim(),
       )
-      if (existingPayment != null && existingPayment.id.isNotBlank() && existingPayment.createdAt != null) {
+      if (existingPayment != null && existingPayment.id.isNotBlank()) {
         repository.updatePayment(payload)
       } else {
         repository.addPayment(payload)

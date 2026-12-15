@@ -300,3 +300,130 @@ test("Payments booking link: allows optional bookingId on create and update with
   );
 });
 
+test("Cross-platform Web sync-core payloads: all 6 CRM collections + workspace/profile pass rules for create and update", async () => {
+  const syncCore = require("./public/travel-crm-website/sync-core.js");
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const now = new Date();
+  const nowMs = Date.now();
+
+  // 1. Booking from Web sync-core
+  const bkCreate = {
+    ...syncCore.toFirestoreBooking({
+      id: "web_bk_1",
+      customerName: "Srinivas Rao",
+      customerPhone: "+91 98450 55443",
+      pickupLocation: "Bengaluru",
+      dropLocation: "Mysore",
+      vehicleCategory: "SUVs",
+      tripStatus: "Completed",
+      paymentStatus: "Paid",
+      baseAmount: 4500,
+      gstAmount: 225,
+      gstPercent: 5,
+      totalAmount: 4725,
+      tollExpense: 320,
+      driverBata: 0,
+      parkingExpense: 0,
+      tripDate: "15-12-2026",
+      pickupTime: "07:00 AM",
+    }, ALICE_UID, 1, nowMs),
+    createdAt: now,
+    updatedAt: now,
+  };
+  const bkRef = aliceDb.collection("users").doc(ALICE_UID).collection("bookings").doc("web_bk_1");
+  await assertSucceeds(bkRef.set(bkCreate));
+
+  const bkUpdate = {
+    ...syncCore.toFirestoreBooking({
+      customerName: "Srinivas Rao",
+      customerPhone: "+91 98450 55443",
+      pickupLocation: "Bengaluru",
+      dropLocation: "Coorg",
+      vehicleCategory: "SUVs",
+      tripStatus: "Completed",
+      paymentStatus: "Paid",
+      baseAmount: 6000,
+      gstAmount: 300,
+      gstPercent: 5,
+      totalAmount: 6300,
+      tollExpense: 420,
+      tripDate: "15-12-2026",
+      pickupTime: "07:30 AM",
+    }, ALICE_UID, 2, nowMs + 1000),
+    updatedAt: new Date(),
+  };
+  delete bkUpdate.userId;
+  await assertSucceeds(bkRef.update(bkUpdate));
+
+  // Reject ghost "id" field inside document payload
+  await assertFails(bkRef.set({ ...bkCreate, id: "web_bk_1" }));
+
+  // 2. Driver, Vehicle, Lead, Customer, Payment from Web sync-core
+  const drvRef = aliceDb.collection("users").doc(ALICE_UID).collection("drivers").doc("web_drv_1");
+  await assertSucceeds(drvRef.set({
+    ...syncCore.toFirestoreDriver({ name: "Mahesh", phone: "9845011111", licenseNumber: "KA0120201111" }, ALICE_UID, 1, nowMs),
+    createdAt: now,
+    updatedAt: now,
+  }));
+
+  const vehRef = aliceDb.collection("users").doc(ALICE_UID).collection("vehicles").doc("web_veh_1");
+  await assertSucceeds(vehRef.set({
+    ...syncCore.toFirestoreVehicle({ registrationNumber: "KA-01-XY-1234", modelName: "Innova Hycross", category: "SUVs" }, ALICE_UID, 1, nowMs),
+    createdAt: now,
+    updatedAt: now,
+  }));
+
+  const leadRef = aliceDb.collection("users").doc(ALICE_UID).collection("leads").doc("web_lead_1");
+  await assertSucceeds(leadRef.set({
+    ...syncCore.toFirestoreLead({ clientName: "Anita", clientPhone: "9900112233", routeSummary: "Airport Drop" }, ALICE_UID, 1, nowMs),
+    createdAt: now,
+    updatedAt: now,
+  }));
+
+  const custRef = aliceDb.collection("users").doc(ALICE_UID).collection("customers").doc("web_cust_1");
+  await assertSucceeds(custRef.set({
+    ...syncCore.toFirestoreCustomer({ name: "Srinivas Rao", phone: "9845055443" }, ALICE_UID, 1, nowMs),
+    createdAt: now,
+    updatedAt: now,
+  }));
+
+  const payRef = aliceDb.collection("users").doc(ALICE_UID).collection("payments").doc("web_pay_1");
+  await assertSucceeds(payRef.set({
+    ...syncCore.toFirestorePayment({ paymentCategory: "EMI Payment", amount: 18500, paidTo: "SBI Auto Loan", paymentDate: "15-12-2026" }, ALICE_UID, 1, nowMs),
+    createdAt: now,
+    updatedAt: now,
+  }));
+
+  // 3. Workspace Profile sync (create, get, update, deny delete, deny wrong docId, deny Bob)
+  const profileRef = aliceDb.collection("users").doc(ALICE_UID).collection("workspace").doc("profile");
+  const profileCreate = {
+    ...syncCore.toFirestoreWorkspaceProfile(
+      { agencyName: "Royal Travels", agencyGstin: "29ABCDE1234F1Z5", defaultGstPercent: 5 },
+      { companyName: "Royal Travels", ownerName: "Alice", city: "Bengaluru", state: "Karnataka", invoicePrefix: "RT" },
+      { planId: "MONTHLY_99", planName: "Monthly Plan", priceInr: 99, isTrial: false, activatedAt: nowMs, expiresAt: nowMs + 86400000 },
+      ALICE_UID,
+      1,
+      nowMs
+    ),
+    createdAt: now,
+    updatedAt: now,
+  };
+  await assertSucceeds(profileRef.set(profileCreate));
+  await assertSucceeds(profileRef.get());
+
+  const profileUpd = { agencyName: "Royal Travels Updated", version: 2, clientUpdatedAtMs: nowMs + 2000, updatedAt: new Date() };
+  await assertSucceeds(profileRef.update(profileUpd));
+  await assertFails(profileRef.delete());
+
+  // Non-'profile' workspace docId must be rejected
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("workspace").doc("other").set(profileCreate)
+  );
+
+  // Cross-user isolation on workspace/profile
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("workspace").doc("profile").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("workspace").doc("profile").update({ agencyName: "Hacked", updatedAt: new Date() }));
+});
+
+

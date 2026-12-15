@@ -178,11 +178,26 @@ let state = {
     agencyName: '',
     agencyGstin: '',
     defaultGstPercent: 5
+  },
+  cloudUid: '',
+  cloudMode: false,
+  pendingRemoteRender: false,
+  cloudSyncStatus: {
+    mode: 'local_only',
+    hasPendingWrites: false,
+    isFromCache: false,
+    migratedCount: 0,
+    lastError: ''
   }
 };
 
 const PAYMENT_CATEGORIES = [
   'EMI Payment',
+  'Other Payments',
+  'Vehicle Expenses',
+  'Maintenance Expenses',
+  'Office / Business Expenses',
+  'Other Operational Expenses',
   'Salaries',
   'Rent',
   'Maintenance',
@@ -278,25 +293,128 @@ function formatLinkedTripLabel(booking) {
   return `${booking.customerName || 'Customer'} • ${route}${dt ? ` (${dt})` : ''}`;
 }
 
-function classifyPaymentBucketWeb(payment) {
+function isIncomingCustomerReceiptWeb(payment) {
   const cat = String((payment && payment.paymentCategory) || '').trim().toLowerCase();
-  if (cat === 'emi payment' || cat === 'emi' || cat.includes('emi')) {
-    return 'EMI_EXPENSES';
+  if (!cat) return false;
+  return (
+    cat === 'customer receipt' ||
+    cat === 'customer receipts' ||
+    cat === 'customer payment' ||
+    cat === 'customer payments' ||
+    cat === 'incoming payment' ||
+    cat === 'incoming payments' ||
+    cat === 'incoming receipt' ||
+    cat === 'booking receipt' ||
+    cat === 'trip receipt' ||
+    cat === 'advance received' ||
+    cat === 'customer advance' ||
+    cat === 'payment received' ||
+    cat === 'client receipt' ||
+    cat === 'receipt' ||
+    cat === 'collection' ||
+    cat === 'inflow' ||
+    cat.includes('customer receipt') ||
+    cat.includes('incoming payment') ||
+    cat.includes('booking receipt') ||
+    cat.includes('advance received') ||
+    cat.includes('payment received')
+  );
+}
+
+function classifyPaymentExpenseWeb(payment) {
+  if (isIncomingCustomerReceiptWeb(payment)) return null;
+  const cat = String((payment && payment.paymentCategory) || '').trim().toLowerCase();
+
+  if (cat === 'emi payment' || cat === 'emi' || cat === 'emi payments' || cat.includes('emi')) {
+    return { bucket: 'EMI_EXPENSES', operationalSubCategory: null };
   }
+
+  if (
+    cat === 'vehicle expense' ||
+    cat === 'vehicle expenses' ||
+    cat === 'vehicle' ||
+    cat === 'vehicle insurance' ||
+    cat === 'insurance' ||
+    cat === 'permit' ||
+    cat === 'road tax' ||
+    cat === 'tyre' ||
+    cat === 'tyres' ||
+    cat === 'battery' ||
+    cat.includes('vehicle expense')
+  ) {
+    return { bucket: 'OPERATIONAL_EXPENSES', operationalSubCategory: 'VEHICLE_EXPENSES' };
+  }
+
+  if (
+    cat === 'maintenance' ||
+    cat === 'maintenance expense' ||
+    cat === 'maintenance expenses' ||
+    cat === 'vehicle maintenance' ||
+    cat === 'service' ||
+    cat === 'repair' ||
+    cat === 'repairs' ||
+    cat === 'workshop' ||
+    cat === 'spare parts' ||
+    cat.includes('maintenance')
+  ) {
+    return { bucket: 'OPERATIONAL_EXPENSES', operationalSubCategory: 'MAINTENANCE_EXPENSES' };
+  }
+
+  if (
+    cat === 'office / business expenses' ||
+    cat === 'office/business expenses' ||
+    cat === 'office & business expenses' ||
+    cat === 'office expense' ||
+    cat === 'office expenses' ||
+    cat === 'business expense' ||
+    cat === 'business expenses' ||
+    cat === 'office' ||
+    cat === 'office & misc' ||
+    cat === 'salaries' ||
+    cat === 'salary' ||
+    cat === 'staff salary' ||
+    cat === 'rent' ||
+    cat === 'office rent' ||
+    cat === 'food & beverages' ||
+    cat === 'food' ||
+    cat === 'utilities' ||
+    cat === 'electricity' ||
+    cat === 'internet' ||
+    cat === 'marketing' ||
+    cat === 'stationery' ||
+    cat.includes('office') ||
+    cat.includes('business expense')
+  ) {
+    return { bucket: 'OPERATIONAL_EXPENSES', operationalSubCategory: 'OFFICE_BUSINESS_EXPENSES' };
+  }
+
   if (
     !cat ||
     cat === 'other' ||
     cat === 'other expense' ||
     cat === 'other expenses' ||
+    cat === 'other operational' ||
+    cat === 'other operational expense' ||
+    cat === 'other operational expenses' ||
+    cat === 'operational' ||
+    cat === 'operational expense' ||
+    cat === 'operational expenses' ||
     cat === 'misc' ||
     cat === 'miscellaneous' ||
-    cat === 'office' ||
-    cat === 'office & misc'
+    cat === 'general'
   ) {
-    return 'OTHER_EXPENSES';
+    return { bucket: 'OPERATIONAL_EXPENSES', operationalSubCategory: 'OTHER_OPERATIONAL_EXPENSES' };
   }
-  return 'PAYMENTS';
+
+  return { bucket: 'OTHER_PAYMENTS', operationalSubCategory: null };
 }
+
+const OPERATIONAL_SUB_LABELS = {
+  VEHICLE_EXPENSES: 'Vehicle Expenses',
+  MAINTENANCE_EXPENSES: 'Maintenance Expenses',
+  OFFICE_BUSINESS_EXPENSES: 'Office / Business Expenses',
+  OTHER_OPERATIONAL_EXPENSES: 'Other Operational Expenses'
+};
 
 function computeCategoryFinancialSummaryWeb(bookingsList, paymentsList, vehiclesList = [], allBookingsForLinking = null) {
   const seenBookings = new Set();
@@ -373,15 +491,17 @@ function computeCategoryFinancialSummaryWeb(bookingsList, paymentsList, vehicles
 
     historyItems.push({
       id: `trip_${b.id || `${dateStr}_${b.customerName}`}`,
+      mainGroup: 'TRIP_EXPENSES',
       bucket: 'TRIP_EXPENSES',
-      categoryLabel: 'Trip Expense',
+      operationalSubCategory: null,
+      categoryLabel: 'Trip Expenses',
       date: dateStr,
       dateMs: parseDdMmYyyyToMs(b.tripDate) || 0,
       title: `${b.customerName || 'Customer'} • ${b.pickupLocation || ''} → ${b.dropLocation || ''}`,
       description: descParts.join(' | '),
       breakdownText: breakdownParts.join(' • '),
-      paymentMode: '',
-      paymentStatus: '',
+      paymentMode: b.paymentChannel || 'Trip Form',
+      paymentStatus: b.tripStatus || 'Completed',
       referenceNumber: '',
       linkedTripLabel: formatLinkedTripLabel(b),
       amount: tripTotal,
@@ -401,26 +521,48 @@ function computeCategoryFinancialSummaryWeb(bookingsList, paymentsList, vehicles
   };
 
   let emiExpenses = 0, emiCount = 0;
-  let paymentsTotal = 0, paymentsCount = 0;
-  const paymentCategoryMap = new Map();
-  let otherPaymentExpenses = 0, otherPaymentCount = 0;
+  let otherPaymentsTotal = 0, otherPaymentsCount = 0;
+  const otherPaymentCategoryMap = new Map();
+  let vehicleExpenses = 0, vehicleExpensesCount = 0;
+  let maintenancePaymentExpenses = 0, maintenancePaymentCount = 0;
+  let officeBusinessExpenses = 0, officeBusinessCount = 0;
+  let otherOperationalExpenses = 0, otherOperationalCount = 0;
+  let excludedReceiptsTotal = 0, excludedReceiptsCount = 0;
 
   dedupPayments.forEach(p => {
     const amt = Math.max(0, Number(p.amount) || 0);
-    const bucket = classifyPaymentBucketWeb(p);
-    const cleanCat = String(p.paymentCategory || '').trim() || 'Other';
+    const classification = classifyPaymentExpenseWeb(p);
+    if (!classification) {
+      excludedReceiptsTotal += amt;
+      excludedReceiptsCount += 1;
+      return;
+    }
+
+    const { bucket, operationalSubCategory } = classification;
+    const cleanCat = String(p.paymentCategory || '').trim() || 'Other Operational Expenses';
 
     if (bucket === 'EMI_EXPENSES') {
       emiExpenses += amt;
       emiCount += 1;
-    } else if (bucket === 'PAYMENTS') {
-      paymentsTotal += amt;
-      paymentsCount += 1;
-      const prev = paymentCategoryMap.get(cleanCat) || { count: 0, amount: 0 };
-      paymentCategoryMap.set(cleanCat, { count: prev.count + 1, amount: prev.amount + amt });
-    } else {
-      otherPaymentExpenses += amt;
-      otherPaymentCount += 1;
+    } else if (bucket === 'OTHER_PAYMENTS') {
+      otherPaymentsTotal += amt;
+      otherPaymentsCount += 1;
+      const prev = otherPaymentCategoryMap.get(cleanCat) || { count: 0, amount: 0 };
+      otherPaymentCategoryMap.set(cleanCat, { count: prev.count + 1, amount: prev.amount + amt });
+    } else if (bucket === 'OPERATIONAL_EXPENSES') {
+      if (operationalSubCategory === 'VEHICLE_EXPENSES') {
+        vehicleExpenses += amt;
+        vehicleExpensesCount += 1;
+      } else if (operationalSubCategory === 'MAINTENANCE_EXPENSES') {
+        maintenancePaymentExpenses += amt;
+        maintenancePaymentCount += 1;
+      } else if (operationalSubCategory === 'OFFICE_BUSINESS_EXPENSES') {
+        officeBusinessExpenses += amt;
+        officeBusinessCount += 1;
+      } else {
+        otherOperationalExpenses += amt;
+        otherOperationalCount += 1;
+      }
     }
 
     const linkedBooking = p.bookingId ? bookingsById.get(p.bookingId) : null;
@@ -428,15 +570,24 @@ function computeCategoryFinancialSummaryWeb(bookingsList, paymentsList, vehicles
     const descPieces = [];
     if (p.paymentNotes && String(p.paymentNotes).trim()) descPieces.push(String(p.paymentNotes).trim());
     if (p.referenceNumber && String(p.referenceNumber).trim()) descPieces.push(`Ref: ${String(p.referenceNumber).trim()}`);
-    const catBadge = bucket === 'EMI_EXPENSES'
-      ? 'EMI Expense'
-      : bucket === 'OTHER_EXPENSES'
-      ? 'Other Expense'
-      : `Payment • ${cleanCat}`;
+
+    const subLabel = operationalSubCategory ? OPERATIONAL_SUB_LABELS[operationalSubCategory] : '';
+    let catBadge = 'Other Expenses';
+    if (bucket === 'EMI_EXPENSES') {
+      catBadge = 'Other Expenses • EMI Payments';
+    } else if (bucket === 'OTHER_PAYMENTS') {
+      catBadge = `Other Expenses • Other Payments (${cleanCat})`;
+    } else if (bucket === 'OPERATIONAL_EXPENSES') {
+      catBadge = cleanCat.toLowerCase() === subLabel.toLowerCase()
+        ? `Other Expenses • ${subLabel}`
+        : `Other Expenses • ${subLabel} (${cleanCat})`;
+    }
 
     historyItems.push({
       id: `pay_${p.id || `${p.paymentDate}_${amt}_${cleanCat}`}`,
+      mainGroup: 'OTHER_EXPENSES',
       bucket,
+      operationalSubCategory,
       categoryLabel: catBadge,
       date: isoDateToDdMmYyyy(p.paymentDate) || p.paymentDate || '-',
       dateMs: parseDdMmYyyyToMs(p.paymentDate) || 0,
@@ -462,15 +613,17 @@ function computeCategoryFinancialSummaryWeb(bookingsList, paymentsList, vehicles
       vehicleMaintenanceCount += 1;
       historyItems.push({
         id: `veh_${v.id || v.registrationNumber}`,
-        bucket: 'OTHER_EXPENSES',
-        categoryLabel: 'Other Expense • Vehicle Maintenance',
+        mainGroup: 'OTHER_EXPENSES',
+        bucket: 'OPERATIONAL_EXPENSES',
+        operationalSubCategory: 'MAINTENANCE_EXPENSES',
+        categoryLabel: 'Other Expenses • Maintenance Expenses (Fleet)',
         date: isoDateToDdMmYyyy(v.serviceDate) || v.serviceDate || '-',
         dateMs: parseDdMmYyyyToMs(v.serviceDate) || 0,
         title: `${v.modelName || 'Vehicle'} (${v.registrationNumber || 'N/A'})`,
         description: String(v.serviceNotes || '').trim() || 'Fleet vehicle maintenance & service cost',
         breakdownText: '',
-        paymentMode: '',
-        paymentStatus: '',
+        paymentMode: 'Fleet Record',
+        paymentStatus: 'Recorded',
         referenceNumber: '',
         linkedTripLabel: '',
         amount: mCost,
@@ -481,13 +634,18 @@ function computeCategoryFinancialSummaryWeb(bookingsList, paymentsList, vehicles
     }
   });
 
-  const paymentCategoryBreakdown = Array.from(paymentCategoryMap.entries())
+  const otherPaymentCategoryBreakdown = Array.from(otherPaymentCategoryMap.entries())
     .map(([category, val]) => ({ category, count: val.count, amount: val.amount }))
     .sort((a, b) => b.amount - a.amount);
 
-  const otherExpensesTotal = otherPaymentExpenses + vehicleMaintenanceExpenses;
-  const totalExpenses = tripExpenses.total + emiExpenses + paymentsTotal + otherExpensesTotal;
-  const netProfit = totalTripRevenue - totalExpenses - totalGstCollected;
+  const maintenanceExpensesTotal = maintenancePaymentExpenses + vehicleMaintenanceExpenses;
+  const maintenanceTotalCount = maintenancePaymentCount + vehicleMaintenanceCount;
+  const operationalExpensesTotal = vehicleExpenses + maintenanceExpensesTotal + officeBusinessExpenses + otherOperationalExpenses;
+  const operationalExpensesCount = vehicleExpensesCount + maintenanceTotalCount + officeBusinessCount + otherOperationalCount;
+  const totalOtherExpenses = emiExpenses + otherPaymentsTotal + operationalExpensesTotal;
+  const totalTripExpenses = tripExpenses.total;
+  const grandTotalExpenses = totalTripExpenses + totalOtherExpenses;
+  const netProfit = totalTripRevenue - grandTotalExpenses - totalGstCollected;
 
   historyItems.sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0));
 
@@ -498,17 +656,31 @@ function computeCategoryFinancialSummaryWeb(bookingsList, paymentsList, vehicles
     pendingRevenue,
     totalGstCollected,
     tripExpenses,
+    totalTripExpenses,
     emiExpenses,
     emiCount,
-    paymentsTotal,
-    paymentsCount,
-    paymentCategoryBreakdown,
-    otherPaymentExpenses,
-    otherPaymentCount,
+    otherPaymentsTotal,
+    otherPaymentsCount,
+    otherPaymentCategoryBreakdown,
+    vehicleExpenses,
+    vehicleExpensesCount,
+    maintenancePaymentExpenses,
+    maintenancePaymentCount,
     vehicleMaintenanceExpenses,
     vehicleMaintenanceCount,
-    otherExpensesTotal,
-    totalExpenses,
+    maintenanceExpensesTotal,
+    maintenanceTotalCount,
+    officeBusinessExpenses,
+    officeBusinessCount,
+    otherOperationalExpenses,
+    otherOperationalCount,
+    operationalExpensesTotal,
+    operationalExpensesCount,
+    totalOtherExpenses,
+    grandTotalExpenses,
+    totalExpenses: grandTotalExpenses,
+    excludedReceiptsTotal,
+    excludedReceiptsCount,
     netProfit,
     historyItems
   };
@@ -1609,89 +1781,351 @@ async function submitMandatoryPasswordChange(e) {
   showStatusBanner('Password updated securely! Welcome to the CRM Dashboard.');
 }
 
-function selectSavedGoogleAccount(idx) {
-  const list = getGoogleAccounts();
-  const acct = list[idx];
-  if (acct && acct.email) {
-    completeGoogleAccountLogin(acct.email, acct.displayName || '');
-  }
+function isUserActivelyEditingForm() {
+  const modalOpen = Boolean(document.getElementById('modal-backdrop')?.classList.contains('open'));
+  if (state.isFormOpen || modalOpen) return true;
+  const activeEl = document.activeElement;
+  if (!activeEl) return false;
+  const tag = String(activeEl.tagName || '').toUpperCase();
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 }
 
-function openGoogleSignInFlow() {
-  hideAuthAlert();
-  const savedGoogle = getGoogleAccounts();
-  const savedListHtml = savedGoogle.length > 0
-    ? `
-      <div style="margin-bottom:14px;">
-        <div class="field-label" style="margin-bottom:8px;">Choose a Google Account</div>
-        ${savedGoogle.map((a, idx) => `
-          <button type="button" class="google-acct-option" onclick="selectSavedGoogleAccount(${idx})">
-            <div class="google-acct-avatar">${escapeHtml((a.displayName || a.email || 'G')[0].toUpperCase())}</div>
-            <div>
-              <div style="font-size:14px; font-weight:800; color:var(--text-primary);">${escapeHtml(a.displayName)}</div>
-              <div style="font-size:12px; color:var(--text-secondary);">${escapeHtml(a.email)}</div>
-            </div>
-          </button>
-        `).join('')}
-      </div>
-      <div class="auth-divider">or sign in with another Google account</div>
-    `
-    : '';
+function renderCloudSyncStatusBadge() {
+  const slot = document.getElementById('cloud-sync-status-slot');
+  if (!slot) return;
+  const st = state.cloudSyncStatus || { mode: 'local_only' };
+  const isCloud = Boolean(state.cloudMode && state.cloudUid);
 
-  openModal(`
-    <div class="modal-wave-header">
-      <div>
-        <div class="modal-badge-pill">GOOGLE ACCOUNT SIGN-IN</div>
-        <div class="modal-title">Sign in with Google</div>
-      </div>
-      <button class="back-white-btn" onclick="closeModal()">&#10005;</button>
-    </div>
-    <form onsubmit="submitGoogleAccountModal(event)" autocomplete="off">
-      <div class="modal-body-scroll">
-        <div class="step-card">
-          <div class="step-card-body">
-            ${savedListHtml}
-            <div class="field-group">
-              <label class="field-label">Google Email Address</label>
-              <div class="input-box">
-                <span class="input-icon">&#9993;</span>
-                <input type="email" id="google-signin-email" placeholder="yourname@gmail.com" required />
-              </div>
-            </div>
-            <div class="field-group">
-              <label class="field-label">Account Name (Optional)</label>
-              <div class="input-box">
-                <input type="text" id="google-signin-name" placeholder="Your Full Name" />
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="modal-footer-bar">
-        <button type="submit" class="btn-save-green">Continue with Google</button>
-        <button type="button" class="btn-cancel-outline" onclick="closeModal()">Cancel</button>
-      </div>
-    </form>
-  `);
-}
-
-function submitGoogleAccountModal(e) {
-  e.preventDefault();
-  const email = normalizeEmail(document.getElementById('google-signin-email').value);
-  const name = (document.getElementById('google-signin-name').value || '').trim();
-  if (!isValidEmail(email)) {
-    alert('Enter a valid Google email address.');
+  if (!isCloud) {
+    slot.innerHTML = `
+      <button type="button" id="cloud-sync-connect-pill" onclick="connectGoogleCloudSyncFromApp()" title="Sign in with Google to enable real-time two-way sync with Android" style="display:inline-flex; align-items:center; gap:6px; padding:6px 11px; border-radius:999px; border:1px solid #F59E0B; background:#FFFBEB; color:#B45309; font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap;">
+        <span style="width:8px; height:8px; border-radius:50%; background:#F59E0B; display:inline-block;"></span>
+        <span>Local Only &bull; Enable Cloud Sync</span>
+      </button>
+    `;
     return;
   }
-  completeGoogleAccountLogin(email, name);
+
+  let dot = '#16A34A';
+  let bg = '#ECFDF5';
+  let border = '#86EFAC';
+  let fg = '#15803D';
+  let label = 'Cloud Live';
+
+  if (st.mode === 'offline') {
+    dot = '#D97706';
+    bg = '#FFFBEB';
+    border = '#FCD34D';
+    fg = '#B45309';
+    label = st.hasPendingWrites ? 'Offline \u2022 Queued' : 'Offline Cache';
+  } else if (st.mode === 'syncing' || st.mode === 'connecting' || st.hasPendingWrites) {
+    dot = '#0A66EE';
+    bg = '#EFF6FF';
+    border = '#93C5FD';
+    fg = '#1D4ED8';
+    label = 'Syncing...';
+  } else if (st.mode === 'error') {
+    dot = '#DC2626';
+    bg = '#FEF2F2';
+    border = '#FCA5A5';
+    fg = '#B91C1C';
+    label = 'Sync Retry';
+  }
+
+  const pendingNote = state.pendingRemoteRender
+    ? `<button type="button" onclick="flushPendingRemoteRender()" style="margin-left:4px; padding:2px 7px; border-radius:999px; border:none; background:#0A66EE; color:#FFFFFF; font-size:10.5px; font-weight:800; cursor:pointer;">Refresh</button>`
+    : '';
+
+  slot.innerHTML = `
+    <div id="cloud-sync-live-pill" title="Two-way real-time sync active with FleetCRM Android (${escapeHtml(state.activeEmail)})" style="display:inline-flex; align-items:center; gap:6px; padding:6px 11px; border-radius:999px; border:1px solid ${border}; background:${bg}; color:${fg}; font-size:11.5px; font-weight:800; white-space:nowrap;">
+      <span style="width:8px; height:8px; border-radius:50%; background:${dot}; display:inline-block;"></span>
+      <span>${escapeHtml(label)}</span>
+      ${pendingNote}
+    </div>
+  `;
 }
 
-function completeGoogleAccountLogin(email, displayName) {
-  const cleanEmail = normalizeEmail(email);
-  saveGoogleAccount(cleanEmail, displayName || cleanEmail.split('@')[0]);
-  closeModal();
-  completeAccountLogin(cleanEmail, 'google');
+function flushPendingRemoteRender() {
+  state.pendingRemoteRender = false;
+  if (state.activeEmail) {
+    renderApp();
+  }
 }
+
+function collectLocalMigrationCandidates(email, uid) {
+  const keys = new Set();
+  const cleanEmail = normalizeEmail(email);
+  if (cleanEmail) keys.add(cleanEmail);
+  if (state.workspaceKey) keys.add(normalizeEmail(state.workspaceKey));
+  if (uid) keys.add(uid);
+
+  const merged = {
+    bookings: [],
+    customers: [],
+    drivers: [],
+    vehicles: [],
+    leads: [],
+    payments: [],
+    settings: null,
+    companyRegistration: null,
+    subscription: null
+  };
+
+  keys.forEach(k => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.DATA_PREFIX + k);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      ['bookings', 'customers', 'drivers', 'vehicles', 'leads', 'payments'].forEach(col => {
+        if (Array.isArray(parsed[col])) {
+          merged[col].push(...parsed[col]);
+        }
+      });
+      if (!merged.settings && parsed.settings && parsed.settings.agencyName) {
+        merged.settings = parsed.settings;
+      }
+      if (!merged.companyRegistration && parsed.companyRegistration && parsed.companyRegistration.companyName) {
+        merged.companyRegistration = parsed.companyRegistration;
+      }
+      if (parsed.subscription && Number(parsed.subscription.expiresAt || 0) > Number(merged.subscription?.expiresAt || 0)) {
+        merged.subscription = parsed.subscription;
+      }
+    } catch (_) {}
+  });
+
+  // Include current in-memory state if user upgraded from local email session to Google Cloud Sync
+  ['bookings', 'customers', 'drivers', 'vehicles', 'leads', 'payments'].forEach(col => {
+    if (Array.isArray(state[col]) && state[col].length > 0) {
+      merged[col].push(...state[col]);
+    }
+  });
+  if (!merged.settings && state.settings && state.settings.agencyName) {
+    merged.settings = state.settings;
+  }
+  if (!merged.companyRegistration && state.companyRegistration) {
+    merged.companyRegistration = state.companyRegistration;
+  }
+  if (state.subscription && Number(state.subscription.expiresAt || 0) > Number(merged.subscription?.expiresAt || 0)) {
+    merged.subscription = state.subscription;
+  }
+
+  return merged;
+}
+
+function persistLocalCacheOnly() {
+  const key = state.workspaceKey || state.activeEmail || state.activeMobile;
+  if (!key) return;
+  const payload = {
+    bookings: state.bookings,
+    drivers: state.drivers,
+    vehicles: state.vehicles,
+    leads: state.leads,
+    customers: state.customers,
+    payments: state.payments,
+    teamUsers: state.teamUsers || [],
+    subscription: state.subscription,
+    companyRegistration: state.companyRegistration,
+    settings: state.settings
+  };
+  try {
+    localStorage.setItem(STORAGE_KEYS.DATA_PREFIX + key, JSON.stringify(payload));
+  } catch (_) {}
+}
+
+function applyRemoteCloudUpdate(event) {
+  if (!event || !state.cloudMode) return;
+
+  if (event.type === 'collection' && Array.isArray(event.records)) {
+    const col = event.collectionName;
+    if (['bookings', 'customers', 'drivers', 'vehicles', 'leads', 'payments'].includes(col)) {
+      state[col] = event.records;
+      persistLocalCacheOnly();
+      if (isUserActivelyEditingForm()) {
+        state.pendingRemoteRender = true;
+        renderCloudSyncStatusBadge();
+      } else {
+        state.pendingRemoteRender = false;
+        renderApp();
+      }
+    }
+    return;
+  }
+
+  if (event.type === 'profile' && event.profile) {
+    const p = event.profile;
+    const hadActiveSub = hasActiveSubscriptionAccess();
+
+    if (p.settings) {
+      state.settings = {
+        agencyName: p.settings.agencyName || state.settings.agencyName || '',
+        agencyGstin: p.settings.agencyGstin || state.settings.agencyGstin || '',
+        defaultGstPercent: Number.isFinite(Number(p.settings.defaultGstPercent))
+          ? Number(p.settings.defaultGstPercent)
+          : (Number(state.settings.defaultGstPercent) || 5)
+      };
+      state.activeFormGstRate = Number(state.settings.defaultGstPercent) || 0;
+    }
+
+    if (p.companyRegistration) {
+      state.companyRegistration = {
+        ...(state.companyRegistration || {}),
+        ...p.companyRegistration
+      };
+      if (p.companyRegistration.selectedPlanId) {
+        state.selectedSubscriptionPlanId = p.companyRegistration.selectedPlanId;
+      }
+      if (p.companyRegistration.paymentMethod) {
+        state.selectedPaymentMethod = p.companyRegistration.paymentMethod;
+      }
+    }
+
+    if (p.subscription) {
+      const localExp = Number(state.subscription?.expiresAt || 0);
+      const cloudExp = Number(p.subscription.expiresAt || 0);
+      if (cloudExp >= localExp) {
+        state.subscription = { ...p.subscription };
+      }
+    }
+
+    persistLocalCacheOnly();
+    const nowHasActiveSub = hasActiveSubscriptionAccess();
+    if (!hadActiveSub && nowHasActiveSub && state.selectedSection === 'SUBSCRIPTION') {
+      state.selectedSection = 'DASHBOARD';
+      state.pendingRemoteRender = false;
+      renderApp();
+      return;
+    }
+
+    if (isUserActivelyEditingForm()) {
+      state.pendingRemoteRender = true;
+      renderCloudSyncStatusBadge();
+    } else {
+      state.pendingRemoteRender = false;
+      renderApp();
+    }
+  }
+}
+
+async function completeCloudGoogleLogin(firebaseUser) {
+  if (!firebaseUser || !firebaseUser.uid) return;
+  const cleanEmail = normalizeEmail(firebaseUser.email || `${firebaseUser.uid}@google.fleetcrm`);
+  const displayName = firebaseUser.displayName || cleanEmail.split('@')[0];
+  saveGoogleAccount(cleanEmail, displayName);
+  closeModal();
+
+  // Capture any pre-existing local browser records before switching to cloud snapshot stream
+  const localCandidates = collectLocalMigrationCandidates(cleanEmail, firebaseUser.uid);
+
+  state.cloudUid = firebaseUser.uid;
+  state.cloudMode = true;
+  completeAccountLogin(cleanEmail, 'google');
+
+  if (window.FleetCrmCloudSync) {
+    window.FleetCrmCloudSync.startRealtimeSync(firebaseUser.uid, cleanEmail, {
+      getCurrentState: () => state,
+      onRemoteApply: applyRemoteCloudUpdate
+    });
+
+    try {
+      const migrated = await window.FleetCrmCloudSync.migrateLocalDataToCloud(
+        firebaseUser.uid,
+        cleanEmail,
+        () => localCandidates
+      );
+      if (migrated > 0) {
+        showStatusBanner(`Synced ${migrated} local record${migrated === 1 ? '' : 's'} safely to Cloud Database.`);
+      }
+    } catch (_) {}
+  }
+}
+
+async function openGoogleSignInFlow() {
+  hideAuthAlert();
+  if (!window.FleetCrmCloudSync) {
+    showAuthAlert('Cloud Sync SDK is still loading. Please wait a second and tap Continue with Google again.');
+    return;
+  }
+
+  const btn = document.getElementById('google-signin-btn');
+  const prevHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span>Connecting Google Cloud Sync...</span>';
+  }
+
+  try {
+    const user = await window.FleetCrmCloudSync.signInWithGoogle();
+    if (user) {
+      await completeCloudGoogleLogin(user);
+    }
+  } catch (err) {
+    const code = err && err.code ? String(err.code) : '';
+    let msg = 'Google Sign-In could not be completed. Please try again.';
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      msg = 'Google Sign-In window was closed before completing sign-in.';
+    } else if (code === 'auth/unauthorized-domain') {
+      msg = 'This web domain is not authorized for Google Sign-In. Open FleetCRM at https://gen-lang-client-0224613684.web.app or localhost.';
+    } else if (err && err.message) {
+      msg = `Google Sign-In error: ${err.message}`;
+    }
+    showAuthAlert(msg);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = prevHtml;
+    }
+  }
+}
+
+async function connectGoogleCloudSyncFromApp() {
+  if (!window.FleetCrmCloudSync) {
+    showStatusBanner('Cloud Sync SDK is loading. Please try again in a moment.');
+    return;
+  }
+  try {
+    const user = await window.FleetCrmCloudSync.signInWithGoogle();
+    if (user) {
+      await completeCloudGoogleLogin(user);
+      showStatusBanner(`Connected to real-time Cloud Sync (${user.email}). Android & Chrome now sync automatically.`);
+    }
+  } catch (err) {
+    const msg = (err && err.code === 'auth/unauthorized-domain')
+      ? 'Open FleetCRM on https://gen-lang-client-0224613684.web.app or localhost to connect Google Cloud Sync.'
+      : (err?.message || 'Could not connect Google Cloud Sync.');
+    showStatusBanner(msg);
+  }
+}
+
+let cloudSyncBridgeInitialized = false;
+function initCloudSyncBridge() {
+  if (cloudSyncBridgeInitialized || !window.FleetCrmCloudSync) return;
+  cloudSyncBridgeInitialized = true;
+
+  window.FleetCrmCloudSync.onStatusChange((status) => {
+    state.cloudSyncStatus = status;
+    renderCloudSyncStatusBadge();
+  });
+
+  window.FleetCrmCloudSync.initAuthObserver(
+    (firebaseUser) => {
+      if (firebaseUser && firebaseUser.uid) {
+        if (state.cloudUid !== firebaseUser.uid || !state.cloudMode) {
+          completeCloudGoogleLogin(firebaseUser);
+        }
+      } else if (state.cloudMode) {
+        // Signed out externally
+        state.cloudUid = '';
+        state.cloudMode = false;
+        renderCloudSyncStatusBadge();
+      }
+    },
+    applyRemoteCloudUpdate
+  );
+}
+
+window.addEventListener('fleetcrm-cloud-sync-ready', () => {
+  initCloudSyncBridge();
+});
 
 function completeAccountLogin(email, provider = 'email') {
   const cleanEmail = normalizeEmail(email);
@@ -1757,10 +2191,17 @@ function completeMobileLogin(identifier) {
 }
 
 function signOutAccount() {
+  if (window.FleetCrmCloudSync) {
+    window.FleetCrmCloudSync.signOutCloud();
+  }
   localStorage.removeItem(STORAGE_KEYS.SESSION);
   state.activeEmail = '';
   state.activeMobile = '';
   state.workspaceKey = '';
+  state.cloudUid = '';
+  state.cloudMode = false;
+  state.pendingRemoteRender = false;
+  state.cloudSyncStatus = { mode: 'local_only', hasPendingWrites: false, isFromCache: false, migratedCount: 0, lastError: '' };
   state.pendingPasswordChangeEmail = '';
   state.authProvider = 'email';
   state.subscription = null;
@@ -1894,19 +2335,10 @@ function loadUserData(accountKey) {
 function saveUserData() {
   const key = state.workspaceKey || state.activeEmail || state.activeMobile;
   if (!key) return;
-  const payload = {
-    bookings: state.bookings,
-    drivers: state.drivers,
-    vehicles: state.vehicles,
-    leads: state.leads,
-    customers: state.customers,
-    payments: state.payments,
-    teamUsers: state.teamUsers || [],
-    subscription: state.subscription,
-    companyRegistration: state.companyRegistration,
-    settings: state.settings
-  };
-  localStorage.setItem(STORAGE_KEYS.DATA_PREFIX + key, JSON.stringify(payload));
+  persistLocalCacheOnly();
+  if (state.cloudMode && state.cloudUid && window.FleetCrmCloudSync) {
+    window.FleetCrmCloudSync.syncStateDiff(state);
+  }
   syncSavedDataToMasterAdmin();
 }
 
@@ -2343,6 +2775,7 @@ function renderApp() {
       : 'Dashboard View';
   }
   document.getElementById('module-top-car-icon').style.display = isDashboard ? 'none' : 'block';
+  renderCloudSyncStatusBadge();
 
   const container = document.getElementById('section-content');
   let sectionHtml = '';
@@ -2619,18 +3052,18 @@ function getBookingTripExpensesTotal(b) {
 }
 
 function buildWebExpenseSlices(summary) {
-  const tripAmt = summary.tripExpenses.total;
+  const tripAmt = summary.totalTripExpenses;
   const emiAmt = summary.emiExpenses;
-  const payAmt = summary.paymentsTotal;
-  const otherAmt = summary.otherExpensesTotal;
-  const total = tripAmt + emiAmt + payAmt + otherAmt;
+  const otherPayAmt = summary.otherPaymentsTotal;
+  const operAmt = summary.operationalExpensesTotal;
+  const total = tripAmt + emiAmt + otherPayAmt + operAmt;
   const pct = v => (total > 0 ? Math.round((v / total) * 100) : 0);
 
   return [
     { label: 'Trip Expenses', amount: tripAmt, pct: pct(tripAmt), color: '#EA580C' },
-    { label: 'EMI Expenses', amount: emiAmt, pct: pct(emiAmt), color: '#7C3AED' },
-    { label: 'Payments', amount: payAmt, pct: pct(payAmt), color: '#1D63B8' },
-    { label: 'Other Expenses', amount: otherAmt, pct: pct(otherAmt), color: '#0D9488' }
+    { label: 'EMI Payments', amount: emiAmt, pct: pct(emiAmt), color: '#7C3AED' },
+    { label: 'Other Payments', amount: otherPayAmt, pct: pct(otherPayAmt), color: '#1D63B8' },
+    { label: 'Operational Exp.', amount: operAmt, pct: pct(operAmt), color: '#0D9488' }
   ];
 }
 
@@ -2647,7 +3080,7 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
     return `${val > 0 ? '+' : ''}${val.toFixed(1)}%`;
   };
   const miniCatLine = s =>
-    `Trip: ${formatCompactInrWeb(s.tripExpenses.total, true)} • EMI: ${formatCompactInrWeb(s.emiExpenses, true)} • Pay: ${formatCompactInrWeb(s.paymentsTotal, true)} • Other: ${formatCompactInrWeb(s.otherExpensesTotal, true)}`;
+    `Trip: ${formatCompactInrWeb(s.totalTripExpenses, true)} • EMI: ${formatCompactInrWeb(s.emiExpenses, true)} • Other Pay: ${formatCompactInrWeb(s.otherPaymentsTotal, true)} • Oper: ${formatCompactInrWeb(s.operationalExpensesTotal, true)}`;
 
   // Daily (strict category engine)
   const dailyB = bDates.filter(x => x.dt && x.dt.d === td.d && x.dt.m === td.m && x.dt.y === td.y).map(x => x.b);
@@ -2845,9 +3278,9 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
     </div>
   `;
 
-  const paymentCatChipsHtml = overallSummary.paymentCategoryBreakdown.length === 0
-    ? '<span style="font-size:11px; color:#64748B;">No categorized payment entries recorded yet.</span>'
-    : overallSummary.paymentCategoryBreakdown.map(pc => `
+  const otherPaymentCatChipsHtml = overallSummary.otherPaymentCategoryBreakdown.length === 0
+    ? '<span style="font-size:11px; color:#64748B;">No other payment entries recorded yet.</span>'
+    : overallSummary.otherPaymentCategoryBreakdown.map(pc => `
         <span style="display:inline-flex; align-items:center; gap:5px; padding:4px 9px; border-radius:8px; background:#EFF6FF; border:1px solid #BFDBFE; font-size:11px; font-weight:700; color:#1E40AF;">
           ${escapeHtml(pc.category)} (${pc.count}): <strong>${formatInr(pc.amount)}</strong>
         </span>
@@ -2855,7 +3288,7 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
 
   const categoryBreakdownCardHtml = `
     <div class="crm-white-card" style="padding:0; overflow:hidden; border:1.5px solid #CBD9F3;">
-      ${bandHeader('&#128202;', 'CATEGORY-WISE TRAVEL REVENUE PERFORMANCE BREAKDOWN', '#E8F1FD', '#1D63B8')}
+      ${bandHeader('&#128202;', 'CATEGORY-WISE TRAVEL REVENUE PERFORMANCE BREAKDOWN (8 SEPARATE TOTALS)', '#E8F1FD', '#1D63B8')}
       <div style="padding:16px;">
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(185px, 1fr)); gap:10px; margin-bottom:14px;">
           <div style="background:#EFF6FF; border:1px solid #BFDBFE; border-radius:12px; padding:12px;">
@@ -2864,29 +3297,34 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
             <div style="font-size:10.5px; color:#475569; margin-top:2px;">${overallSummary.validBookingsCount} Trips &bull; Paid: ${formatCompactInrWeb(overallSummary.realizedRevenue, true)}</div>
           </div>
           <div style="background:#FFF7ED; border:1px solid #FDBA74; border-radius:12px; padding:12px;">
-            <div style="font-size:11px; font-weight:700; color:#C2410C;">Trip Expenses</div>
-            <div style="font-size:19px; font-weight:900; color:#EA580C; margin-top:3px;">${formatInr(overallSummary.tripExpenses.total)}</div>
-            <div style="font-size:10.5px; color:#64748B; margin-top:2px;">Toll, Driver Bata, Parking, Fuel &amp; Other</div>
+            <div style="font-size:11px; font-weight:700; color:#C2410C;">A. Total Trip Expenses</div>
+            <div style="font-size:19px; font-weight:900; color:#EA580C; margin-top:3px;">${formatInr(overallSummary.totalTripExpenses)}</div>
+            <div style="font-size:10.5px; color:#64748B; margin-top:2px;">Trip Form Only (Toll, Bata, Park, Fuel, Other)</div>
           </div>
           <div style="background:#F5F3FF; border:1px solid #DDD6FE; border-radius:12px; padding:12px;">
-            <div style="font-size:11px; font-weight:700; color:#6D28D9;">EMI Expenses</div>
+            <div style="font-size:11px; font-weight:700; color:#6D28D9;">B1. Total EMI Expenses</div>
             <div style="font-size:19px; font-weight:900; color:#7C3AED; margin-top:3px;">${formatInr(overallSummary.emiExpenses)}</div>
             <div style="font-size:10.5px; color:#64748B; margin-top:2px;">${overallSummary.emiCount} EMI Entries</div>
           </div>
           <div style="background:#EEF2FF; border:1px solid #C7D2FE; border-radius:12px; padding:12px;">
-            <div style="font-size:11px; font-weight:700; color:#3730A3;">Total Payments</div>
-            <div style="font-size:19px; font-weight:900; color:#1D63B8; margin-top:3px;">${formatInr(overallSummary.paymentsTotal)}</div>
-            <div style="font-size:10.5px; color:#64748B; margin-top:2px;">${overallSummary.paymentsCount} Payment Entries</div>
+            <div style="font-size:11px; font-weight:700; color:#3730A3;">B2. Total Other Payments</div>
+            <div style="font-size:19px; font-weight:900; color:#1D63B8; margin-top:3px;">${formatInr(overallSummary.otherPaymentsTotal)}</div>
+            <div style="font-size:10.5px; color:#64748B; margin-top:2px;">${overallSummary.otherPaymentsCount} Payment Entries</div>
           </div>
           <div style="background:#F0FDFA; border:1px solid #99F6E4; border-radius:12px; padding:12px;">
-            <div style="font-size:11px; font-weight:700; color:#0F766E;">Other Expenses</div>
-            <div style="font-size:19px; font-weight:900; color:#0D9488; margin-top:3px;">${formatInr(overallSummary.otherExpensesTotal)}</div>
-            <div style="font-size:10.5px; color:#64748B; margin-top:2px;">Operational: ${formatCompactInrWeb(overallSummary.otherPaymentExpenses, true)} &bull; Maint: ${formatCompactInrWeb(overallSummary.vehicleMaintenanceExpenses, true)}</div>
+            <div style="font-size:11px; font-weight:700; color:#0F766E;">B3. Total Operational Expenses</div>
+            <div style="font-size:19px; font-weight:900; color:#0D9488; margin-top:3px;">${formatInr(overallSummary.operationalExpensesTotal)}</div>
+            <div style="font-size:10.5px; color:#64748B; margin-top:2px;">Vehicle, Maint, Office/Business &amp; Other</div>
+          </div>
+          <div style="background:#F8FAFC; border:1.5px solid #CBD5E1; border-radius:12px; padding:12px;">
+            <div style="font-size:11px; font-weight:800; color:#334155;">B. Total Other Expenses</div>
+            <div style="font-size:19px; font-weight:900; color:#0F172A; margin-top:3px;">${formatInr(overallSummary.totalOtherExpenses)}</div>
+            <div style="font-size:10.5px; color:#64748B; margin-top:2px;">EMI + Other Payments + Operational</div>
           </div>
           <div style="background:#FEF2F2; border:1px solid #FECACA; border-radius:12px; padding:12px;">
-            <div style="font-size:11px; font-weight:700; color:#B91C1C;">Total Expenses</div>
-            <div style="font-size:19px; font-weight:900; color:#DC2626; margin-top:3px;">${formatInr(overallSummary.totalExpenses)}</div>
-            <div style="font-size:10.5px; color:#64748B; margin-top:2px;">Trip + EMI + Payments + Other</div>
+            <div style="font-size:11px; font-weight:800; color:#B91C1C;">Grand Total Expenses</div>
+            <div style="font-size:19px; font-weight:900; color:#DC2626; margin-top:3px;">${formatInr(overallSummary.grandTotalExpenses)}</div>
+            <div style="font-size:10.5px; color:#64748B; margin-top:2px;">Trip Expenses + Other Expenses</div>
           </div>
           <div style="background:${overallSummary.netProfit >= 0 ? '#ECFDF5' : '#FEF2F2'}; border:1.5px solid ${overallSummary.netProfit >= 0 ? '#6EE7B7' : '#FCA5A5'}; border-radius:12px; padding:12px;">
             <div style="font-size:11px; font-weight:800; color:${overallSummary.netProfit >= 0 ? '#047857' : '#B91C1C'};">Net Profit</div>
@@ -2897,7 +3335,7 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
 
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px;">
           <div style="background:#FFFBF5; border:1px solid #FED7AA; border-radius:10px; padding:12px;">
-            <div style="font-size:12px; font-weight:800; color:#C2410C; margin-bottom:8px;">Trip Expenses Breakdown (Exact Entered Amounts)</div>
+            <div style="font-size:12px; font-weight:800; color:#C2410C; margin-bottom:8px;">A. Trip Expenses Breakdown (Trip Form Amounts Only)</div>
             <div style="display:flex; flex-wrap:wrap; gap:6px;">
               <span style="padding:4px 9px; border-radius:8px; background:#FFEDD5; font-size:11px; font-weight:700; color:#9A3412;">Toll Gate: <strong>${formatInr(overallSummary.tripExpenses.tollGate)}</strong></span>
               <span style="padding:4px 9px; border-radius:8px; background:#FFEDD5; font-size:11px; font-weight:700; color:#9A3412;">Driver Bata: <strong>${formatInr(overallSummary.tripExpenses.driverBata)}</strong></span>
@@ -2906,9 +3344,16 @@ function renderRevenuePerformanceReportHtml(validBookings, vehicles, payments, t
               <span style="padding:4px 9px; border-radius:8px; background:#FFEDD5; font-size:11px; font-weight:700; color:#9A3412;">Other Trip: <strong>${formatInr(overallSummary.tripExpenses.otherTrip)}</strong></span>
             </div>
           </div>
-          <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:12px;">
-            <div style="font-size:12px; font-weight:800; color:#1D63B8; margin-bottom:8px;">Payments by Category (Separate from EMI &amp; Trip Expenses)</div>
-            <div style="display:flex; flex-wrap:wrap; gap:6px;">${paymentCatChipsHtml}</div>
+          <div style="background:#F0FDFA; border:1px solid #99F6E4; border-radius:10px; padding:12px;">
+            <div style="font-size:12px; font-weight:800; color:#0F766E; margin-bottom:8px;">B. Operational Expenses Sub-Categories</div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+              <span style="padding:4px 9px; border-radius:8px; background:#CCFBF1; font-size:11px; font-weight:700; color:#115E59;">Vehicle (${overallSummary.vehicleExpensesCount}): <strong>${formatInr(overallSummary.vehicleExpenses)}</strong></span>
+              <span style="padding:4px 9px; border-radius:8px; background:#CCFBF1; font-size:11px; font-weight:700; color:#115E59;">Maintenance (${overallSummary.maintenanceTotalCount}): <strong>${formatInr(overallSummary.maintenanceExpensesTotal)}</strong></span>
+              <span style="padding:4px 9px; border-radius:8px; background:#CCFBF1; font-size:11px; font-weight:700; color:#115E59;">Office/Business (${overallSummary.officeBusinessCount}): <strong>${formatInr(overallSummary.officeBusinessExpenses)}</strong></span>
+              <span style="padding:4px 9px; border-radius:8px; background:#CCFBF1; font-size:11px; font-weight:700; color:#115E59;">Other Oper. (${overallSummary.otherOperationalCount}): <strong>${formatInr(overallSummary.otherOperationalExpenses)}</strong></span>
+            </div>
+            <div style="font-size:11px; font-weight:700; color:#1D63B8; margin-top:8px; margin-bottom:4px;">Other Payments Breakdown:</div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">${otherPaymentCatChipsHtml}</div>
           </div>
         </div>
       </div>
@@ -6485,22 +6930,33 @@ function renderReportsSection() {
   const bucketStyleMap = {
     TRIP_EXPENSES: { bg: '#FFF7ED', border: '#FDBA74', badgeBg: '#FFEDD5', badgeFg: '#C2410C', amountColor: '#EA580C' },
     EMI_EXPENSES: { bg: '#F5F3FF', border: '#DDD6FE', badgeBg: '#EDE9FE', badgeFg: '#6D28D9', amountColor: '#7C3AED' },
-    PAYMENTS: { bg: '#ECF3FF', border: '#BFDBFE', badgeBg: '#DBEAFE', badgeFg: '#1D63B8', amountColor: '#1D63B8' },
-    OTHER_EXPENSES: { bg: '#F0FDFA', border: '#99F6E4', badgeBg: '#CCFBF1', badgeFg: '#0F766E', amountColor: '#0D9488' }
+    OTHER_PAYMENTS: { bg: '#ECF3FF', border: '#BFDBFE', badgeBg: '#DBEAFE', badgeFg: '#1D63B8', amountColor: '#1D63B8' },
+    OPERATIONAL_EXPENSES: { bg: '#F0FDFA', border: '#99F6E4', badgeBg: '#CCFBF1', badgeFg: '#0F766E', amountColor: '#0D9488' }
   };
 
-  const countByBucket = bucket => summary.historyItems.filter(it => it.bucket === bucket).length;
+  const countBy = predicate => summary.historyItems.filter(predicate).length;
   const filterOptions = [
     { key: 'ALL', label: `All (${summary.historyItems.length})` },
-    { key: 'TRIP_EXPENSES', label: `Trip Expenses (${countByBucket('TRIP_EXPENSES')})` },
-    { key: 'EMI_EXPENSES', label: `EMI Expenses (${countByBucket('EMI_EXPENSES')})` },
-    { key: 'PAYMENTS', label: `Payments (${countByBucket('PAYMENTS')})` },
-    { key: 'OTHER_EXPENSES', label: `Other Expenses (${countByBucket('OTHER_EXPENSES')})` }
+    { key: 'TRIP_EXPENSES', label: `Trip Expenses (${countBy(it => it.mainGroup === 'TRIP_EXPENSES')})` },
+    { key: 'OTHER_MAIN', label: `Other Expenses (${countBy(it => it.mainGroup === 'OTHER_EXPENSES')})` },
+    { key: 'EMI_EXPENSES', label: `EMI Payments (${countBy(it => it.bucket === 'EMI_EXPENSES')})` },
+    { key: 'OTHER_PAYMENTS', label: `Other Payments (${countBy(it => it.bucket === 'OTHER_PAYMENTS')})` },
+    { key: 'OPERATIONAL_EXPENSES', label: `Operational (${countBy(it => it.bucket === 'OPERATIONAL_EXPENSES')})` },
+    { key: 'VEHICLE_EXPENSES', label: `Vehicle (${countBy(it => it.operationalSubCategory === 'VEHICLE_EXPENSES')})` },
+    { key: 'MAINTENANCE_EXPENSES', label: `Maintenance (${countBy(it => it.operationalSubCategory === 'MAINTENANCE_EXPENSES')})` },
+    { key: 'OFFICE_BUSINESS_EXPENSES', label: `Office/Business (${countBy(it => it.operationalSubCategory === 'OFFICE_BUSINESS_EXPENSES')})` },
+    { key: 'OTHER_OPERATIONAL_EXPENSES', label: `Other Oper. (${countBy(it => it.operationalSubCategory === 'OTHER_OPERATIONAL_EXPENSES')})` }
   ];
 
-  const filteredHistory = activeFilter === 'ALL'
-    ? summary.historyItems
-    : summary.historyItems.filter(it => it.bucket === activeFilter);
+  const filteredHistory = summary.historyItems.filter(it => {
+    if (activeFilter === 'ALL') return true;
+    if (activeFilter === 'TRIP_EXPENSES') return it.mainGroup === 'TRIP_EXPENSES';
+    if (activeFilter === 'OTHER_MAIN') return it.mainGroup === 'OTHER_EXPENSES';
+    if (activeFilter === 'EMI_EXPENSES' || activeFilter === 'OTHER_PAYMENTS' || activeFilter === 'OPERATIONAL_EXPENSES') {
+      return it.bucket === activeFilter;
+    }
+    return it.operationalSubCategory === activeFilter;
+  });
   const filteredTotal = filteredHistory.reduce((s, it) => s + (Number(it.amount) || 0), 0);
 
   const filterChipsHtml = filterOptions.map(opt => {
@@ -6509,7 +6965,7 @@ function renderReportsSection() {
       <button
         type="button"
         onclick="setExpenseCategoryFilter('${opt.key}')"
-        style="padding:6px 12px; border-radius:999px; font-size:12px; font-weight:800; cursor:pointer; border:1.5px solid ${isSelected ? '#1D63B8' : '#CBD5E1'}; background:${isSelected ? '#1D63B8' : '#FFFFFF'}; color:${isSelected ? '#FFFFFF' : '#334155'};"
+        style="padding:6px 11px; border-radius:999px; font-size:11.5px; font-weight:800; cursor:pointer; border:1.5px solid ${isSelected ? '#1D63B8' : '#CBD5E1'}; background:${isSelected ? '#1D63B8' : '#FFFFFF'}; color:${isSelected ? '#FFFFFF' : '#334155'};"
       >${opt.label}</button>
     `;
   }).join('');
@@ -6517,8 +6973,9 @@ function renderReportsSection() {
   const historyRowsHtml = filteredHistory.length === 0
     ? `<div style="font-size:12.5px; color:var(--text-secondary); padding:10px 0;">No expense transactions in this category for the selected date range.</div>`
     : filteredHistory.map((item, idx) => {
-        const st = bucketStyleMap[item.bucket] || bucketStyleMap.OTHER_EXPENSES;
+        const st = bucketStyleMap[item.bucket] || bucketStyleMap.OPERATIONAL_EXPENSES;
         const p = item.sourcePayment;
+        const b = item.sourceBooking;
         const metaParts = [`Date: ${escapeHtml(item.date)}`];
         if (item.paymentMode) metaParts.push(`Mode: ${escapeHtml(item.paymentMode)}`);
         if (item.paymentStatus) metaParts.push(`Status: ${escapeHtml(item.paymentStatus)}`);
@@ -6534,6 +6991,11 @@ function renderReportsSection() {
               <div style="font-size:11.5px; color:#475569; margin-top:4px;">${metaParts.join(' &bull; ')}</div>
               <div style="font-size:11.5px; color:#334155; margin-top:2px;">${escapeHtml(item.description)}</div>
               ${item.linkedTripLabel && item.bucket !== 'TRIP_EXPENSES' ? `<div style="font-size:11.5px; color:#1D63B8; font-weight:700; margin-top:2px;">Linked Booking / Trip: ${escapeHtml(item.linkedTripLabel)}</div>` : ''}
+              ${b ? `
+                <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn-outlined" style="padding:4px 10px; font-size:11px;" onclick="openTripExpenseEditor('${b.id}')">&#9998; Edit Trip Expense</button>
+                </div>
+              ` : ''}
               ${p ? `
                 <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
                   <button type="button" class="btn-outlined" style="padding:4px 10px; font-size:11px;" onclick="openPaymentEditor('${p.id}')">&#9998; Edit Payment</button>
@@ -6549,8 +7011,8 @@ function renderReportsSection() {
         `;
       }).join('');
 
-  const paymentCatLine = summary.paymentCategoryBreakdown.length > 0
-    ? `<div class="icy-breakdown-text">${summary.paymentCategoryBreakdown.map(pc => `${escapeHtml(pc.category)} (${pc.count}): ${formatInr(pc.amount)}`).join(' &bull; ')}</div>`
+  const otherPayCatLine = summary.otherPaymentCategoryBreakdown.length > 0
+    ? `<div class="icy-breakdown-text">${summary.otherPaymentCategoryBreakdown.map(pc => `${escapeHtml(pc.category)} (${pc.count}): ${formatInr(pc.amount)}`).join(' &bull; ')}</div>`
     : '';
 
   return header + `
@@ -6578,37 +7040,42 @@ function renderReportsSection() {
     </div>
 
     <div class="crm-white-card" style="margin-bottom:14px;">
-      <div class="card-main-heading" style="margin-bottom:10px;">Travel Revenue Performance Summary (${summary.validBookingsCount} Trips &bull; ${summary.emiCount} EMI &bull; ${summary.paymentsCount} Payments)</div>
+      <div class="card-main-heading" style="margin-bottom:10px;">Travel Revenue Performance Summary (${summary.validBookingsCount} Trips &bull; ${summary.emiCount} EMI &bull; ${summary.otherPaymentsCount} Other Pay &bull; ${summary.operationalExpensesCount} Operational)</div>
       <div class="icy-summary-box">
         <div><strong>Total Trip Revenue:</strong> ${formatInr(summary.totalTripRevenue)} <span style="font-size:11.5px; color:#475569;">(Paid: ${formatInr(summary.realizedRevenue)} &bull; Pending: ${formatInr(summary.pendingRevenue)})</span></div>
-        <div>
-          <strong>Trip Expenses (${summary.validBookingsCount} Trips):</strong> <span style="color:#EA580C; font-weight:800;">${formatInr(summary.tripExpenses.total)}</span>
-          ${summary.tripExpenses.total > 0 ? `<div class="icy-breakdown-text">Toll Gate: ${formatInr(summary.tripExpenses.tollGate)} &bull; Driver Bata: ${formatInr(summary.tripExpenses.driverBata)} &bull; Parking: ${formatInr(summary.tripExpenses.parking)} &bull; Fuel: ${formatInr(summary.tripExpenses.fuel)} &bull; Other Trip: ${formatInr(summary.tripExpenses.otherTrip)}</div>` : ''}
+        <div style="padding-top:6px; border-top:1px dashed #CBD5E1;">
+          <strong>A. Total Trip Expenses (${summary.validBookingsCount} Trips):</strong> <span style="color:#EA580C; font-weight:800;">${formatInr(summary.totalTripExpenses)}</span>
+          <div class="icy-breakdown-text">Toll Gate: ${formatInr(summary.tripExpenses.tollGate)} &bull; Driver Bata: ${formatInr(summary.tripExpenses.driverBata)} &bull; Parking: ${formatInr(summary.tripExpenses.parking)} &bull; Fuel: ${formatInr(summary.tripExpenses.fuel)} &bull; Other Trip: ${formatInr(summary.tripExpenses.otherTrip)}</div>
         </div>
-        <div><strong>EMI Expenses (${summary.emiCount} Entries):</strong> <span style="color:#7C3AED; font-weight:800;">${formatInr(summary.emiExpenses)}</span></div>
-        <div>
-          <strong>Total Payments (${summary.paymentsCount} Entries):</strong> <span style="color:#1D63B8; font-weight:800;">${formatInr(summary.paymentsTotal)}</span>
-          ${paymentCatLine}
+        <div style="padding-top:6px; border-top:1px dashed #CBD5E1;">
+          <div style="font-size:11px; font-weight:800; color:#64748B; letter-spacing:0.3px; margin-bottom:4px;">B. OTHER EXPENSES (SEPARATE FROM TRIP EXPENSES)</div>
+          <div><strong>Total EMI Expenses (${summary.emiCount} Entries):</strong> <span style="color:#7C3AED; font-weight:800;">${formatInr(summary.emiExpenses)}</span></div>
+          <div>
+            <strong>Total Other Payments (${summary.otherPaymentsCount} Entries):</strong> <span style="color:#1D63B8; font-weight:800;">${formatInr(summary.otherPaymentsTotal)}</span>
+            ${otherPayCatLine}
+          </div>
+          <div>
+            <strong>Total Operational Expenses (${summary.operationalExpensesCount} Entries):</strong> <span style="color:#0D9488; font-weight:800;">${formatInr(summary.operationalExpensesTotal)}</span>
+            <div class="icy-breakdown-text">Vehicle (${summary.vehicleExpensesCount}): ${formatInr(summary.vehicleExpenses)} &bull; Maintenance (${summary.maintenanceTotalCount}): ${formatInr(summary.maintenanceExpensesTotal)} &bull; Office/Business (${summary.officeBusinessCount}): ${formatInr(summary.officeBusinessExpenses)} &bull; Other Oper. (${summary.otherOperationalCount}): ${formatInr(summary.otherOperationalExpenses)}</div>
+          </div>
+          <div style="font-weight:800; color:#0F172A; margin-top:4px;">Total Other Expenses (EMI + Other Payments + Operational): ${formatInr(summary.totalOtherExpenses)}</div>
         </div>
-        <div>
-          <strong>Other Expenses:</strong> <span style="color:#0D9488; font-weight:800;">${formatInr(summary.otherExpensesTotal)}</span>
-          ${(summary.otherPaymentExpenses > 0 || summary.vehicleMaintenanceExpenses > 0) ? `<div class="icy-breakdown-text">Other Operational (${summary.otherPaymentCount}): ${formatInr(summary.otherPaymentExpenses)} &bull; Vehicle Maintenance (${summary.vehicleMaintenanceCount}): ${formatInr(summary.vehicleMaintenanceExpenses)}</div>` : ''}
-        </div>
-        <div style="font-weight:800; color:#DC2626; padding-top:4px; border-top:1px dashed #CBD5E1;">Total Expenses (Trip + EMI + Payments + Other): ${formatInr(summary.totalExpenses)}</div>
+        <div style="font-weight:900; color:#DC2626; padding-top:6px; border-top:1px dashed #CBD5E1;">Grand Total Expenses (Trip Expenses + Other Expenses): ${formatInr(summary.grandTotalExpenses)}</div>
         ${summary.totalGstCollected > 0 ? `<div>GST Collected: ${formatInr(summary.totalGstCollected)}</div>` : ''}
         <div class="icy-total-text" style="color:${summary.netProfit >= 0 ? 'var(--kpi-green-icon)' : '#DC2626'};">Net Profit: ${formatInr(summary.netProfit)}</div>
       </div>
       <div class="card-actions-row">
-        <button class="btn-blue-filled" onclick="downloadFinancialReportDoc('ALL')">&#11015; Download Complete Report</button>
-        <button class="btn-outlined" onclick="downloadFinancialReportDoc('REVENUE')">&#11015; Download Revenue Report</button>
-        <button class="btn-outlined" onclick="downloadFinancialReportDoc('EXPENSES')">&#11015; Download Expenses Report</button>
-        <button class="btn-outlined" onclick="downloadFinancialReportDoc('PROFITS')">&#11015; Download Profits Report</button>
+        <button class="btn-blue-filled" onclick="downloadFinancialReportDoc('ALL')">&#11015; Download PDF / Print Report</button>
+        <button class="btn-save-green" onclick="downloadFinancialReportExcel('ALL')">&#128202; Export Excel (.xls)</button>
+        <button class="btn-outlined" onclick="downloadFinancialReportDoc('REVENUE')">&#11015; Revenue Report</button>
+        <button class="btn-outlined" onclick="downloadFinancialReportDoc('EXPENSES')">&#11015; Expenses Report</button>
+        <button class="btn-outlined" onclick="downloadFinancialReportDoc('PROFITS')">&#11015; Profits Report</button>
       </div>
     </div>
 
     <div class="crm-white-card">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-        <div class="card-main-heading" style="margin:0;">Category-Wise Expense History (${filteredHistory.length} Transactions)</div>
+        <div class="card-main-heading" style="margin:0;">Unified Category-Wise Expense History (${filteredHistory.length} Transactions)</div>
         <div style="font-size:13px; font-weight:900; color:#DC2626;">Filtered Total: ${formatInr(filteredTotal)}</div>
       </div>
       <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
@@ -7120,7 +7587,28 @@ function renderSettingsSection() {
     </div>
   `;
 
-  return header + travelCompanyFormCard + renderUserRolesCardHtml();
+  const isCloudSynced = Boolean(state.cloudMode && state.cloudUid);
+  const syncCardHtml = `
+    <div class="inline-webpage-form-card" style="margin-bottom:16px; border:1px solid ${isCloudSynced ? '#86EFAC' : '#FCD34D'};">
+      <div style="padding:14px 16px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; background:${isCloudSynced ? '#F0FDF4' : '#FFFBEB'}; border-radius:16px;">
+        <div>
+          <div style="font-size:13.5px; font-weight:800; color:${isCloudSynced ? '#166534' : '#92400E'};">
+            ${isCloudSynced ? '&#9989; Two-Way Real-Time Cloud Sync Active (Chrome &#8596; Android)' : '&#9888;&#65039; Local Browser Mode — Connect Google Account for Android &#8596; Chrome Sync'}
+          </div>
+          <div style="font-size:12px; color:var(--text-secondary); margin-top:3px;">
+            ${isCloudSynced
+              ? `Connected Google Account: ${escapeHtml(state.activeEmail)} &bull; All Bookings, Customers, Drivers, Vehicles, Leads, Payments, Trip Expenses &amp; Company Profile sync live.`
+              : 'Sign in with the same Google account used on the FleetCRM Android app to sync all existing records automatically without duplicates.'}
+          </div>
+        </div>
+        ${isCloudSynced
+          ? `<span class="status-badge green" style="padding:6px 12px;">LIVE SYNCED</span>`
+          : `<button type="button" class="btn-save-green" onclick="connectGoogleCloudSyncFromApp()">Connect Google Cloud Sync</button>`}
+      </div>
+    </div>
+  `;
+
+  return header + syncCardHtml + travelCompanyFormCard + renderUserRolesCardHtml();
 }
 
 function saveSystemSettings(e) {
@@ -7672,51 +8160,60 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
     `;
   }).join('');
 
-  const nonTripHistory = summary.historyItems.filter(it => it.bucket !== 'TRIP_EXPENSES');
-  const categoryLedgerRows = nonTripHistory.map(item => {
-    const subParts = [];
-    if (item.description && item.description !== item.title) subParts.push(item.description);
-    if (item.linkedTripLabel) subParts.push(`Linked Trip: ${item.linkedTripLabel}`);
+  const buildOtherSectionHtml = (sectionTitle, items, sectionTotal, headerBg, amountColor) => {
+    if (reportType === 'REVENUE') return '';
+    const rowsHtml = items.map(item => {
+      const subParts = [];
+      if (item.description && item.description !== item.title) subParts.push(item.description);
+      if (item.linkedTripLabel) subParts.push(`Linked Trip: ${item.linkedTripLabel}`);
+      const subBadge = item.operationalSubCategory ? OPERATIONAL_SUB_LABELS[item.operationalSubCategory] : item.categoryLabel;
+      return `
+        <tr>
+          <td>${escapeHtml(item.date || '-')}</td>
+          <td><strong>${escapeHtml(subBadge)}</strong></td>
+          <td>
+            <strong>${escapeHtml(item.title)}</strong>
+            ${subParts.length > 0 ? `<div style="font-size:11px; color:#475569;">${escapeHtml(subParts.join(' | '))}</div>` : ''}
+          </td>
+          <td>${escapeHtml(item.paymentMode || '-')}</td>
+          <td style="text-align:right; font-weight:800; color:${amountColor};">${formatRsDecimal(item.amount || 0)}</td>
+        </tr>
+      `;
+    }).join('');
     return `
-      <tr>
-        <td>${escapeHtml(item.date || '-')}</td>
-        <td><strong>${escapeHtml(item.categoryLabel)}</strong></td>
-        <td>
-          <strong>${escapeHtml(item.title)}</strong>
-          ${subParts.length > 0 ? `<div style="font-size:11px; color:#475569;">${escapeHtml(subParts.join(' | '))}</div>` : ''}
-        </td>
-        <td>${escapeHtml(item.paymentMode || '-')}</td>
-        <td style="text-align:right; font-weight:800; color:#1D63B8;">${formatRsDecimal(item.amount || 0)}</td>
-      </tr>
-    `;
-  }).join('');
-
-  const nonTripTableBlock = reportType === 'REVENUE' ? '' : `
-      <div class="ati-info-box-label" style="margin:16px 0 6px; color:#4338CA;">CATEGORY-WISE EXPENSE HISTORY — EMI, PAYMENTS &amp; OTHER (${nonTripHistory.length} ENTRIES)</div>
+      <div class="ati-info-box-label" style="margin:16px 0 6px; color:${headerBg};">${sectionTitle} (${items.length} ENTRIES &mdash; TOTAL: ${formatRsDecimal(sectionTotal)})</div>
       <div class="ati-table-wrap">
         <table class="ati-table">
           <thead>
-            <tr style="background:#4338CA;">
+            <tr style="background:${headerBg};">
               <th>DATE</th>
-              <th>CATEGORY</th>
+              <th>SUB-CATEGORY</th>
               <th>DESCRIPTION &amp; LINKED TRIP</th>
               <th>MODE</th>
               <th style="text-align:right;">AMOUNT</th>
             </tr>
           </thead>
           <tbody>
-            ${categoryLedgerRows || '<tr><td colspan="5" style="text-align:center; padding:14px;">No EMI, Payment, or Other expense records for this period.</td></tr>'}
+            ${rowsHtml || '<tr><td colspan="5" style="text-align:center; padding:12px;">No entries recorded in this category for this period.</td></tr>'}
           </tbody>
         </table>
       </div>
-  `;
+    `;
+  };
 
-  const payCatSummarySub = summary.paymentCategoryBreakdown.length > 0
-    ? `<br/><span style="font-size:11px; color:#475569; font-weight:600;">${summary.paymentCategoryBreakdown.map(pc => `${escapeHtml(pc.category)} (${pc.count}): ${formatInr(pc.amount)}`).join(' | ')}</span>`
+  const emiItems = summary.historyItems.filter(it => it.bucket === 'EMI_EXPENSES');
+  const otherPayItems = summary.historyItems.filter(it => it.bucket === 'OTHER_PAYMENTS');
+  const operationalItems = summary.historyItems.filter(it => it.bucket === 'OPERATIONAL_EXPENSES');
+
+  const separatedOtherSectionsHtml =
+    buildOtherSectionHtml('SECTION B1 — EMI PAYMENTS', emiItems, summary.emiExpenses, '#6D28D9', '#7C3AED') +
+    buildOtherSectionHtml('SECTION B2 — OTHER PAYMENTS', otherPayItems, summary.otherPaymentsTotal, '#1D4ED8', '#1D63B8') +
+    buildOtherSectionHtml('SECTION B3 — OPERATIONAL EXPENSES (VEHICLE, MAINTENANCE, OFFICE & OTHER)', operationalItems, summary.operationalExpensesTotal, '#0F766E', '#0D9488');
+
+  const otherPaySummarySub = summary.otherPaymentCategoryBreakdown.length > 0
+    ? `<br/><span style="font-size:11px; color:#475569; font-weight:600;">${summary.otherPaymentCategoryBreakdown.map(pc => `${escapeHtml(pc.category)} (${pc.count}): ${formatInr(pc.amount)}`).join(' | ')}</span>`
     : '';
-  const otherSummarySub = (summary.otherPaymentExpenses > 0 || summary.vehicleMaintenanceExpenses > 0)
-    ? `<br/><span style="font-size:11px; color:#475569; font-weight:600;">Other Operational (${summary.otherPaymentCount}): ${formatInr(summary.otherPaymentExpenses)} | Vehicle Maintenance (${summary.vehicleMaintenanceCount}): ${formatInr(summary.vehicleMaintenanceExpenses)}</span>`
-    : '';
+  const operSummarySub = `<br/><span style="font-size:11px; color:#475569; font-weight:600;">Vehicle (${summary.vehicleExpensesCount}): ${formatInr(summary.vehicleExpenses)} | Maintenance (${summary.maintenanceTotalCount}): ${formatInr(summary.maintenanceExpensesTotal)} | Office/Business (${summary.officeBusinessCount}): ${formatInr(summary.officeBusinessExpenses)} | Other Oper. (${summary.otherOperationalCount}): ${formatInr(summary.otherOperationalExpenses)}</span>`;
 
   const sheetHtml = `
     <div class="android-tax-invoice-sheet">
@@ -7726,7 +8223,7 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
           <div>
             <div class="ati-agency-name">${headerTitle}</div>
             <div class="ati-agency-sub">${escapeHtml(displayAgency)}${displayGstin ? ' &nbsp;|&nbsp; GSTIN: ' + escapeHtml(displayGstin) : ''}</div>
-            <div class="ati-agency-sub">Trips: ${summary.validBookingsCount} &nbsp;|&nbsp; EMI: ${summary.emiCount} &nbsp;|&nbsp; Payments: ${summary.paymentsCount} &nbsp;|&nbsp; Vehicles: ${state.vehicles.length}${periodSuffix}</div>
+            <div class="ati-agency-sub">Trips: ${summary.validBookingsCount} &nbsp;|&nbsp; EMI: ${summary.emiCount} &nbsp;|&nbsp; Other Pay: ${summary.otherPaymentsCount} &nbsp;|&nbsp; Operational: ${summary.operationalExpensesCount}${periodSuffix}</div>
           </div>
         </div>
         <div class="ati-header-right">
@@ -7742,24 +8239,28 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
           <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(summary.totalTripRevenue)}</span>
         </div>
         <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
-          <span>Trip Expenses (${summary.validBookingsCount} Trips)${summary.tripExpenses.total > 0 ? `<br/><span style="font-size:11px; color:#475569; font-weight:600;">Toll Gate: ${formatInr(summary.tripExpenses.tollGate)} | Driver Bata: ${formatInr(summary.tripExpenses.driverBata)} | Parking: ${formatInr(summary.tripExpenses.parking)} | Fuel: ${formatInr(summary.tripExpenses.fuel)} | Other Trip: ${formatInr(summary.tripExpenses.otherTrip)}</span>` : ''}</span>
-          <span style="color:#EA580C; font-weight:800;">${formatRsDecimal(summary.tripExpenses.total)}</span>
+          <span><strong>A. Total Trip Expenses (${summary.validBookingsCount} Trips)</strong>${summary.totalTripExpenses > 0 ? `<br/><span style="font-size:11px; color:#475569; font-weight:600;">Toll Gate: ${formatInr(summary.tripExpenses.tollGate)} | Driver Bata: ${formatInr(summary.tripExpenses.driverBata)} | Parking: ${formatInr(summary.tripExpenses.parking)} | Fuel: ${formatInr(summary.tripExpenses.fuel)} | Other Trip: ${formatInr(summary.tripExpenses.otherTrip)}</span>` : ''}</span>
+          <span style="color:#EA580C; font-weight:800;">${formatRsDecimal(summary.totalTripExpenses)}</span>
         </div>
         <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
-          <span>EMI Expenses (${summary.emiCount} Entries)</span>
+          <span>B1. Total EMI Expenses (${summary.emiCount} Entries)</span>
           <span style="color:#7C3AED; font-weight:800;">${formatRsDecimal(summary.emiExpenses)}</span>
         </div>
         <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
-          <span>Total Payments (${summary.paymentsCount} Entries)${payCatSummarySub}</span>
-          <span style="color:#1D63B8; font-weight:800;">${formatRsDecimal(summary.paymentsTotal)}</span>
+          <span>B2. Total Other Payments (${summary.otherPaymentsCount} Entries)${otherPaySummarySub}</span>
+          <span style="color:#1D63B8; font-weight:800;">${formatRsDecimal(summary.otherPaymentsTotal)}</span>
         </div>
         <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
-          <span>Other Expenses (Operational &amp; Fleet Maintenance)${otherSummarySub}</span>
-          <span style="color:#0D9488; font-weight:800;">${formatRsDecimal(summary.otherExpensesTotal)}</span>
+          <span>B3. Total Operational Expenses (${summary.operationalExpensesCount} Entries)${operSummarySub}</span>
+          <span style="color:#0D9488; font-weight:800;">${formatRsDecimal(summary.operationalExpensesTotal)}</span>
         </div>
         <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
-          <span><strong>Total Expenses (Trip + EMI + Payments + Other)</strong></span>
-          <span style="color:#DC2626; font-weight:900;">${formatRsDecimal(summary.totalExpenses)}</span>
+          <span><strong>B. Total Other Expenses (EMI + Other Payments + Operational)</strong></span>
+          <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(summary.totalOtherExpenses)}</span>
+        </div>
+        <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
+          <span><strong>Grand Total Expenses (Trip Expenses + Other Expenses)</strong></span>
+          <span style="color:#DC2626; font-weight:900;">${formatRsDecimal(summary.grandTotalExpenses)}</span>
         </div>
         ${summary.totalGstCollected > 0 ? `
         <div class="ati-total-row" style="padding:6px 0; border-bottom:1px solid #E2E8F0;">
@@ -7767,12 +8268,12 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
           <span style="color:#0F172A; font-weight:800;">${formatRsDecimal(summary.totalGstCollected)}</span>
         </div>` : ''}
         <div class="ati-grand-total-bar" style="margin-top:8px;">
-          <span>NET PROFIT (Total Trip Revenue - Total Expenses${summary.totalGstCollected > 0 ? ' - GST' : ''})</span>
+          <span>NET PROFIT (Total Trip Revenue - Grand Total Expenses${summary.totalGstCollected > 0 ? ' - GST' : ''})</span>
           <span>${formatRsDecimal(summary.netProfit)}</span>
         </div>
       </div>
 
-      <div class="ati-info-box-label" style="margin:10px 0 6px;">TRIP REVENUE &amp; TRIP EXPENSES LEDGER (${validBookings.length} TRIPS)</div>
+      <div class="ati-info-box-label" style="margin:10px 0 6px;">SECTION A — TRIP REVENUE &amp; TRIP EXPENSES LEDGER (${validBookings.length} TRIPS)</div>
       <div class="ati-table-wrap">
         <table class="ati-table">
           <thead>
@@ -7789,13 +8290,161 @@ function downloadFinancialReportDoc(reportType = 'ALL') {
           </tbody>
         </table>
       </div>
-      ${nonTripTableBlock}
+      ${separatedOtherSectionsHtml}
     </div>
   `;
 
   const fileName = `${headerTitle.replace(/[^a-zA-Z0-9]/g, '_')}.html`;
   triggerStandaloneDocDownload(fileName, headerTitle, sheetHtml);
   openPreviewSheetModal(headerTitle, sheetHtml, fileName);
+}
+
+function downloadFinancialReportExcel(reportType = 'ALL') {
+  const validBookings = filterBookingsByReportDateRange(
+    state.bookings.filter(b => b.tripStatus !== 'Cancelled'),
+    state.reportFromDate,
+    state.reportToDate
+  );
+  const validPayments = filterPaymentsByReportDateRange(
+    state.payments || [],
+    state.reportFromDate,
+    state.reportToDate
+  );
+  const summary = computeCategoryFinancialSummaryWeb(
+    validBookings,
+    validPayments,
+    state.vehicles || [],
+    state.bookings || []
+  );
+
+  const displayAgency = (state.settings.agencyName || '').trim() || 'APEX CABS';
+  const displayGstin = getConfiguredAgencyGstin();
+  const periodLabel = (state.reportFromDate || state.reportToDate)
+    ? `${state.reportFromDate || 'Start'} to ${state.reportToDate || 'Today'}`
+    : 'All Dates';
+
+  const emiItems = summary.historyItems.filter(it => it.bucket === 'EMI_EXPENSES');
+  const otherPayItems = summary.historyItems.filter(it => it.bucket === 'OTHER_PAYMENTS');
+  const operationalItems = summary.historyItems.filter(it => it.bucket === 'OPERATIONAL_EXPENSES');
+
+  const tripRows = validBookings.map(b => {
+    const route = [b.pickupLocation, b.dropLocation].filter(Boolean).join(' -> ');
+    return `<tr>
+      <td>${escapeHtml(isoDateToDdMmYyyy(b.tripDate))}</td>
+      <td>${escapeHtml(b.customerName || 'Customer')}</td>
+      <td>${escapeHtml(route)}</td>
+      <td class="num">${Math.max(0, Number(b.tollExpense) || 0)}</td>
+      <td class="num">${Math.max(0, Number(b.driverBata) || 0)}</td>
+      <td class="num">${Math.max(0, Number(b.parkingExpense) || 0)}</td>
+      <td class="num">${Math.max(0, Number(b.fuelExpense) || 0)}</td>
+      <td class="num">${Math.max(0, Number(b.otherExpense) || 0)}</td>
+      <td class="num bold">${getBookingTripExpensesTotal(b)}</td>
+    </tr>`;
+  }).join('');
+
+  const buildRows = (items, includeSub) => items.map(it => {
+    const subLabel = it.operationalSubCategory ? OPERATIONAL_SUB_LABELS[it.operationalSubCategory] : '';
+    return `<tr>
+      <td>${escapeHtml(it.date || '-')}</td>
+      ${includeSub ? `<td>${escapeHtml(subLabel)}</td>` : ''}
+      <td>${escapeHtml(it.title || '')}</td>
+      <td>${escapeHtml(it.description || '')}</td>
+      <td>${escapeHtml(it.paymentMode || '-')}</td>
+      <td>${escapeHtml(it.linkedTripLabel || '-')}</td>
+      <td class="num bold">${Math.max(0, Number(it.amount) || 0)}</td>
+    </tr>`;
+  }).join('');
+
+  const historyRows = summary.historyItems.map(it => `<tr>
+    <td>${escapeHtml(it.date || '-')}</td>
+    <td>${it.mainGroup === 'TRIP_EXPENSES' ? 'Trip Expenses' : 'Other Expenses'}</td>
+    <td>${escapeHtml(it.categoryLabel || '')}</td>
+    <td>${escapeHtml(it.title || '')}</td>
+    <td>${escapeHtml(it.description || '')}</td>
+    <td>${escapeHtml(it.paymentMode || '-')}</td>
+    <td>${escapeHtml(it.linkedTripLabel || '-')}</td>
+    <td class="num bold">${Math.max(0, Number(it.amount) || 0)}</td>
+  </tr>`).join('');
+
+  const excelHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      body { font-family: Arial, sans-serif; font-size: 11pt; }
+      table { border-collapse: collapse; margin-bottom: 18px; width: 100%; }
+      th, td { border: 1px solid #CBD5E1; padding: 6px 10px; text-align: left; }
+      th { background-color: #1D63B8; color: #FFFFFF; font-weight: bold; }
+      .sec-trip { background-color: #EA580C; color: #FFFFFF; }
+      .sec-emi { background-color: #6D28D9; color: #FFFFFF; }
+      .sec-otherpay { background-color: #1D4ED8; color: #FFFFFF; }
+      .sec-oper { background-color: #0F766E; color: #FFFFFF; }
+      .num { text-align: right; mso-number-format:"#,##0"; }
+      .bold { font-weight: bold; }
+    </style>
+  </head>
+  <body>
+    <h2>${escapeHtml(displayAgency)} &mdash; Travel Revenue &amp; Category-Wise Expense Report</h2>
+    <p><b>Period:</b> ${escapeHtml(periodLabel)}${displayGstin ? ` &nbsp;|&nbsp; <b>GSTIN:</b> ${escapeHtml(displayGstin)}` : ''}</p>
+    <table>
+      <tr><th colspan="3">1. TRAVEL REVENUE PERFORMANCE &amp; CATEGORY SUMMARY</th></tr>
+      <tr><th>Financial Metric</th><th>Breakdown / Entries</th><th class="num">Amount (INR)</th></tr>
+      <tr class="bold"><td>Total Trip Revenue</td><td>${summary.validBookingsCount} Trips (Paid: ${summary.realizedRevenue} | Pending: ${summary.pendingRevenue})</td><td class="num">${summary.totalTripRevenue}</td></tr>
+      <tr class="bold"><td>A. Total Trip Expenses</td><td>Toll: ${summary.tripExpenses.tollGate} | Driver Bata: ${summary.tripExpenses.driverBata} | Parking: ${summary.tripExpenses.parking} | Fuel: ${summary.tripExpenses.fuel} | Other Trip: ${summary.tripExpenses.otherTrip}</td><td class="num">${summary.totalTripExpenses}</td></tr>
+      <tr><td>B1. Total EMI Expenses</td><td>${summary.emiCount} Entries</td><td class="num">${summary.emiExpenses}</td></tr>
+      <tr><td>B2. Total Other Payments</td><td>${summary.otherPaymentsCount} Entries</td><td class="num">${summary.otherPaymentsTotal}</td></tr>
+      <tr><td>B3. Total Operational Expenses</td><td>Vehicle: ${summary.vehicleExpenses} | Maintenance: ${summary.maintenanceExpensesTotal} | Office/Business: ${summary.officeBusinessExpenses} | Other Oper: ${summary.otherOperationalExpenses}</td><td class="num">${summary.operationalExpensesTotal}</td></tr>
+      <tr class="bold"><td>B. Total Other Expenses (EMI + Other Payments + Operational)</td><td>${summary.emiCount + summary.otherPaymentsCount + summary.operationalExpensesCount} Entries</td><td class="num">${summary.totalOtherExpenses}</td></tr>
+      <tr class="bold"><td>Grand Total Expenses (Trip Expenses + Other Expenses)</td><td>Customer Receipts Excluded</td><td class="num">${summary.grandTotalExpenses}</td></tr>
+      <tr><td>GST Collected</td><td>Excluded from Net Profit</td><td class="num">${summary.totalGstCollected}</td></tr>
+      <tr class="bold"><td>Net Profit</td><td>Total Trip Revenue - Grand Total Expenses - GST</td><td class="num">${summary.netProfit}</td></tr>
+    </table>
+    <table>
+      <tr><th colspan="9" class="sec-trip">SECTION A &mdash; TRIP EXPENSES (${validBookings.length} TRIPS)</th></tr>
+      <tr><th>Date</th><th>Customer</th><th>Route</th><th class="num">Toll Gate</th><th class="num">Driver Bata</th><th class="num">Parking</th><th class="num">Fuel</th><th class="num">Other Trip</th><th class="num">Total Trip Expense</th></tr>
+      ${tripRows}
+      <tr class="bold"><td colspan="3">TOTAL TRIP EXPENSES</td><td class="num">${summary.tripExpenses.tollGate}</td><td class="num">${summary.tripExpenses.driverBata}</td><td class="num">${summary.tripExpenses.parking}</td><td class="num">${summary.tripExpenses.fuel}</td><td class="num">${summary.tripExpenses.otherTrip}</td><td class="num">${summary.totalTripExpenses}</td></tr>
+    </table>
+    <table>
+      <tr><th colspan="6" class="sec-emi">SECTION B1 &mdash; EMI PAYMENTS (${emiItems.length} ENTRIES)</th></tr>
+      <tr><th>Date</th><th>Title</th><th>Description</th><th>Payment Mode</th><th>Linked Trip</th><th class="num">Amount (INR)</th></tr>
+      ${buildRows(emiItems, false)}
+      <tr class="bold"><td colspan="5">TOTAL EMI EXPENSES</td><td class="num">${summary.emiExpenses}</td></tr>
+    </table>
+    <table>
+      <tr><th colspan="6" class="sec-otherpay">SECTION B2 &mdash; OTHER PAYMENTS (${otherPayItems.length} ENTRIES)</th></tr>
+      <tr><th>Date</th><th>Category &amp; Recipient</th><th>Description</th><th>Payment Mode</th><th>Linked Trip</th><th class="num">Amount (INR)</th></tr>
+      ${buildRows(otherPayItems, false)}
+      <tr class="bold"><td colspan="5">TOTAL OTHER PAYMENTS</td><td class="num">${summary.otherPaymentsTotal}</td></tr>
+    </table>
+    <table>
+      <tr><th colspan="7" class="sec-oper">SECTION B3 &mdash; OPERATIONAL EXPENSES (${operationalItems.length} ENTRIES)</th></tr>
+      <tr><th>Date</th><th>Sub-Category</th><th>Title</th><th>Description</th><th>Payment Mode</th><th>Linked Trip</th><th class="num">Amount (INR)</th></tr>
+      ${buildRows(operationalItems, true)}
+      <tr><td colspan="6">Vehicle Expenses (${summary.vehicleExpensesCount})</td><td class="num">${summary.vehicleExpenses}</td></tr>
+      <tr><td colspan="6">Maintenance Expenses (${summary.maintenanceTotalCount})</td><td class="num">${summary.maintenanceExpensesTotal}</td></tr>
+      <tr><td colspan="6">Office / Business Expenses (${summary.officeBusinessCount})</td><td class="num">${summary.officeBusinessExpenses}</td></tr>
+      <tr><td colspan="6">Other Operational Expenses (${summary.otherOperationalCount})</td><td class="num">${summary.otherOperationalExpenses}</td></tr>
+      <tr class="bold"><td colspan="6">TOTAL OPERATIONAL EXPENSES</td><td class="num">${summary.operationalExpensesTotal}</td></tr>
+    </table>
+    <table>
+      <tr><th colspan="8">COMPLETE UNIFIED EXPENSE HISTORY (${summary.historyItems.length} TRANSACTIONS)</th></tr>
+      <tr><th>Date</th><th>Main Category</th><th>Category / Sub-Category</th><th>Title</th><th>Description</th><th>Payment Mode</th><th>Linked Trip</th><th class="num">Amount (INR)</th></tr>
+      ${historyRows}
+      <tr class="bold"><td colspan="7">GRAND TOTAL EXPENSES</td><td class="num">${summary.grandTotalExpenses}</td></tr>
+    </table>
+  </body></html>`;
+
+  const blob = new Blob([excelHtml], { type: 'application/vnd.ms-excel;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Travel_CRM_${reportType}_Category_Report_${todayDdMmYyyy()}.xls`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, 400);
 }
 
 /* ==========================================================================
@@ -7808,6 +8457,14 @@ function openModal(html) {
 
 function closeModal() {
   document.getElementById('modal-backdrop').classList.remove('open');
+  if (state.pendingRemoteRender && !state.isFormOpen && state.activeEmail) {
+    state.pendingRemoteRender = false;
+    setTimeout(() => {
+      if (!state.isFormOpen && !document.getElementById('modal-backdrop')?.classList.contains('open')) {
+        renderApp();
+      }
+    }, 0);
+  }
 }
 
 function openBookingModal(bookingId = null, isInvoiceForm = false) {
@@ -8478,18 +9135,28 @@ function openInvoicePreviewModal(bookingId) {
 window.addEventListener('DOMContentLoaded', () => {
   installGlobalAutoCapitalization();
   startBookingReminderTicker();
+  initCloudSyncBridge();
+
   const rawSession = localStorage.getItem(STORAGE_KEYS.SESSION);
   const accounts = getAccounts();
   if (rawSession) {
     try {
       const parsed = JSON.parse(rawSession);
-      if (parsed && parsed.email && (parsed.provider === 'google' || accounts[parsed.email])) {
+      if (parsed && parsed.email && parsed.provider !== 'google' && accounts[parsed.email]) {
         const entry = accounts[normalizeEmail(parsed.email)];
-        if (parsed.provider !== 'google' && entry && entry.mustChangePassword === true) {
+        if (entry && entry.mustChangePassword === true) {
           showMandatoryPasswordChangeScreen(parsed.email);
           return;
         }
         completeAccountLogin(parsed.email, parsed.provider || 'email');
+        checkDueLeadAlarmsWeb();
+        return;
+      }
+      // If a legacy google session exists without active Firebase Auth yet,
+      // Firebase onAuthStateChanged will restore the live cloud session automatically.
+      // If user is offline and has cached data, load it immediately while awaiting Firebase Auth.
+      if (parsed && parsed.email && parsed.provider === 'google' && navigator.onLine === false) {
+        completeAccountLogin(parsed.email, 'google');
         checkDueLeadAlarmsWeb();
         return;
       }

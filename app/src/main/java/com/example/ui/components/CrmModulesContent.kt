@@ -68,6 +68,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +89,8 @@ import com.example.data.Customer
 import com.example.data.Driver
 import com.example.data.ExpenseBucket
 import com.example.data.Lead
+import com.example.data.MainExpenseGroup
+import com.example.data.OperationalSubCategory
 import com.example.data.PaymentRecord
 import com.example.data.Vehicle
 import com.example.data.bookingMatchesCustomer
@@ -96,6 +99,7 @@ import com.example.data.computeCategoryFinancialSummary
 import com.example.data.findMatchingCustomer
 import com.example.data.formatToDdMmYyyy
 import com.example.data.hasIndividualExpenseBreakdown
+import kotlinx.coroutines.launch
 import com.example.ui.formatInr
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardSurface
@@ -1822,6 +1826,11 @@ fun CrmModuleDispatcher(
 
       val categories = listOf(
         "EMI Payment",
+        "Other Payments",
+        "Vehicle Expenses",
+        "Maintenance Expenses",
+        "Office / Business Expenses",
+        "Other Operational Expenses",
         "Salaries",
         "Rent",
         "Maintenance",
@@ -1840,7 +1849,7 @@ fun CrmModuleDispatcher(
 
       CrmModuleSectionHeader(
         title = "Payments",
-        subtitle = "Record EMI Payment, Salaries, Rent, Maintenance, Advance, and Food & Beverages with payment notes.",
+        subtitle = "Record EMI Payments, Other Payments, Vehicle, Maintenance, Office/Business & Operational Expenses (auto-synced to Expense History).",
         actionLabel = "Add Payment",
         onActionClick = onOpenAddPayment,
         onBackToDashboard = onBackToDashboard
@@ -2465,13 +2474,15 @@ fun CrmModuleDispatcher(
 
     CrmSection.REPORTS_EXPORT, CrmSection.EARNINGS_HISTORY -> {
       val context = LocalContext.current
+      val coroutineScope = rememberCoroutineScope()
       // 0 = All (Revenue, Expenses & Profits), 1 = Revenue History, 2 = Expenses History, 3 = Profits History
       var selectedReportTab by remember { mutableStateOf(0) }
-      // Expense History category filter: "ALL", "TRIP", "EMI", "PAYMENTS", "OTHER"
+      // Expense History category filter: "ALL", "TRIP", "OTHER_MAIN", "EMI", "OTHER_PAYMENTS", "OPERATIONAL", "VEHICLE", "MAINTENANCE", "OFFICE", "OTHER_OPER"
       var selectedExpenseCategoryFilter by remember { mutableStateOf("ALL") }
       var activePdfReportType by remember { mutableStateOf<String?>(null) }
       var reportFromDate by remember { mutableStateOf("") }
       var reportToDate by remember { mutableStateOf("") }
+      var excelExportStatus by remember { mutableStateOf<String?>(null) }
 
       val valid = filterBookingsByDateRange(
         bookings = bookings.filter { it.tripStatus != "Cancelled" },
@@ -2492,13 +2503,37 @@ fun CrmModuleDispatcher(
       val totalRevenue = financialSummary.totalTripRevenue
       val realizedRevenue = financialSummary.realizedRevenue
       val pendingRevenue = financialSummary.pendingRevenue
-      val totalTripExpenses = financialSummary.tripExpenses.total
+      val totalTripExpenses = financialSummary.totalTripExpenses
       val totalEmiExpenses = financialSummary.emiExpenses
-      val totalPaymentsExpenses = financialSummary.paymentsTotal
-      val totalOtherExpenses = financialSummary.otherExpensesTotal
-      val combinedExpenses = financialSummary.totalExpenses
+      val totalOtherPayments = financialSummary.otherPaymentsTotal
+      val totalOperationalExpenses = financialSummary.operationalExpensesTotal
+      val totalOtherExpenses = financialSummary.totalOtherExpenses
+      val grandTotalExpenses = financialSummary.grandTotalExpenses
       val totalGstCollected = financialSummary.totalGstCollected
       val totalNetProfit = financialSummary.netProfit
+
+      val saveExcelLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/vnd.ms-excel")
+      ) { destUri ->
+        if (destUri != null) {
+          coroutineScope.launch {
+            writeCategoryFinancialExcelToUri(
+              context = context,
+              destUri = destUri,
+              bookings = bookings,
+              payments = payments,
+              vehicles = vehicles,
+              agencyName = agencyName,
+              agencyGstin = agencyGstin,
+              fromDate = reportFromDate,
+              toDate = reportToDate
+            ).fold(
+              onSuccess = { excelExportStatus = "Excel report (.xls) saved successfully." },
+              onFailure = { err -> excelExportStatus = err.localizedMessage ?: "Failed to save Excel report." }
+            )
+          }
+        }
+      }
 
       val sedanSum = valid.filter {
         it.vehicleCategory.equals("Sedan", ignoreCase = true) ||
@@ -2603,7 +2638,7 @@ fun CrmModuleDispatcher(
           val reportTabs = listOf(
             "1. All Financial History (Revenue, Expenses & Profits)",
             "2. Revenue History (${formatInr(totalRevenue)})",
-            "3. Expenses History (${formatInr(combinedExpenses)})",
+            "3. Expenses History (${formatInr(grandTotalExpenses)})",
             "4. Profits History (${formatInr(totalNetProfit)})"
           )
           reportTabs.forEachIndexed { idx, tabLabel ->
@@ -2747,36 +2782,47 @@ fun CrmModuleDispatcher(
               HorizontalDivider(color = CardBorder)
               TaxRow("Total Trip Revenue", formatInr(totalRevenue), isBold = true, color = KpiGreenIcon)
               HorizontalDivider(color = CardBorder)
-              TaxRow("Trip Expenses (${valid.size} Trips)", formatInr(totalTripExpenses), isBold = true, color = KpiOrangeIcon)
+
+              // SECTION A: TRIP EXPENSES
+              TaxRow("A. Total Trip Expenses (${valid.size} Trips)", formatInr(totalTripExpenses), isBold = true, color = KpiOrangeIcon)
               Text(
                 text = "Toll Gate: ${formatInr(financialSummary.tripExpenses.tollGate)} • Driver Bata: ${formatInr(financialSummary.tripExpenses.driverBata)} • Parking: ${formatInr(financialSummary.tripExpenses.parking)} • Fuel: ${formatInr(financialSummary.tripExpenses.fuel)} • Other Trip: ${formatInr(financialSummary.tripExpenses.otherTrip)}",
                 fontSize = 11.sp,
                 color = TextSecondarySlate
               )
-              TaxRow("EMI Expenses (${financialSummary.emiCount} Entries)", formatInr(totalEmiExpenses), isBold = true, color = SidebarActiveBlue)
-              TaxRow("Total Payments (${financialSummary.paymentsCount} Entries)", formatInr(totalPaymentsExpenses), isBold = true, color = KpiGreenIcon)
-              if (financialSummary.paymentCategoryBreakdown.isNotEmpty()) {
+
+              HorizontalDivider(color = CardBorder)
+              // SECTION B: OTHER EXPENSES
+              Text(
+                text = "B. OTHER EXPENSES (SEPARATE FROM TRIP EXPENSES)",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = TextSecondarySlate
+              )
+              TaxRow("Total EMI Expenses (${financialSummary.emiCount} Entries)", formatInr(totalEmiExpenses), isBold = true, color = SidebarActiveBlue)
+              TaxRow("Total Other Payments (${financialSummary.otherPaymentsCount} Entries)", formatInr(totalOtherPayments), isBold = true, color = KpiGreenIcon)
+              if (financialSummary.otherPaymentCategoryBreakdown.isNotEmpty()) {
                 Text(
-                  text = financialSummary.paymentCategoryBreakdown.joinToString(" • ") {
-                    "${it.category}: ${formatInr(it.amount)}"
+                  text = financialSummary.otherPaymentCategoryBreakdown.joinToString(" • ") {
+                    "${it.category} (${it.count}): ${formatInr(it.amount)}"
                   },
                   fontSize = 11.sp,
                   color = TextSecondarySlate
                 )
               }
-              TaxRow("Other Expenses", formatInr(totalOtherExpenses), isBold = true, color = KpiAmberIcon)
-              if (financialSummary.otherPaymentExpenses > 0L || financialSummary.vehicleMaintenanceExpenses > 0L) {
-                Text(
-                  text = "Other Operational: ${formatInr(financialSummary.otherPaymentExpenses)} • Vehicle Maintenance: ${formatInr(financialSummary.vehicleMaintenanceExpenses)}",
-                  fontSize = 11.sp,
-                  color = TextSecondarySlate
-                )
-              }
+              TaxRow("Total Operational Expenses (${financialSummary.operationalExpensesCount} Entries)", formatInr(totalOperationalExpenses), isBold = true, color = KpiAmberIcon)
+              Text(
+                text = "Vehicle: ${formatInr(financialSummary.vehicleExpenses)} • Maintenance: ${formatInr(financialSummary.maintenanceExpensesTotal)} • Office/Business: ${formatInr(financialSummary.officeBusinessExpenses)} • Other Operational: ${formatInr(financialSummary.otherOperationalExpenses)}",
+                fontSize = 11.sp,
+                color = TextSecondarySlate
+              )
+              TaxRow("Total Other Expenses (EMI + Other Payments + Operational)", formatInr(totalOtherExpenses), isBold = true, color = TextPrimaryDark)
+
               HorizontalDivider(color = CardBorder)
-              TaxRow("Total Expenses", formatInr(combinedExpenses), isBold = true, color = KpiRedIcon)
+              TaxRow("Grand Total Expenses (Trip + Other Expenses)", formatInr(grandTotalExpenses), isBold = true, color = KpiRedIcon)
               TaxRow("Net Profit", formatInr(totalNetProfit), isBold = true, color = if (totalNetProfit >= 0L) KpiGreenIcon else KpiRedIcon)
 
-              // Category Filter Chips for Expense History
+              // Category Filter Chips for Unified Expense History
               HorizontalDivider(color = CardBorder)
               Text(
                 text = "Filter Expense History by Category",
@@ -2786,10 +2832,15 @@ fun CrmModuleDispatcher(
               )
               val expenseCategoryFilters = listOf(
                 "ALL" to "All (${financialSummary.historyItems.size})",
-                "TRIP" to "Trip Expenses (${financialSummary.historyItems.count { it.bucket == com.example.data.ExpenseBucket.TRIP_EXPENSES }})",
-                "EMI" to "EMI (${financialSummary.historyItems.count { it.bucket == com.example.data.ExpenseBucket.EMI_EXPENSES }})",
-                "PAYMENTS" to "Payments (${financialSummary.historyItems.count { it.bucket == com.example.data.ExpenseBucket.PAYMENTS }})",
-                "OTHER" to "Other (${financialSummary.historyItems.count { it.bucket == com.example.data.ExpenseBucket.OTHER_EXPENSES }})"
+                "TRIP" to "Trip Expenses (${financialSummary.historyItems.count { it.mainGroup == MainExpenseGroup.TRIP_EXPENSES }})",
+                "OTHER_MAIN" to "Other Expenses (${financialSummary.historyItems.count { it.mainGroup == MainExpenseGroup.OTHER_EXPENSES }})",
+                "EMI" to "EMI Payments (${financialSummary.historyItems.count { it.bucket == ExpenseBucket.EMI_EXPENSES }})",
+                "OTHER_PAYMENTS" to "Other Payments (${financialSummary.historyItems.count { it.bucket == ExpenseBucket.OTHER_PAYMENTS }})",
+                "OPERATIONAL" to "Operational (${financialSummary.historyItems.count { it.bucket == ExpenseBucket.OPERATIONAL_EXPENSES }})",
+                "VEHICLE" to "Vehicle (${financialSummary.historyItems.count { it.operationalSubCategory == OperationalSubCategory.VEHICLE_EXPENSES }})",
+                "MAINTENANCE" to "Maintenance (${financialSummary.historyItems.count { it.operationalSubCategory == OperationalSubCategory.MAINTENANCE_EXPENSES }})",
+                "OFFICE" to "Office/Business (${financialSummary.historyItems.count { it.operationalSubCategory == OperationalSubCategory.OFFICE_BUSINESS_EXPENSES }})",
+                "OTHER_OPER" to "Other Oper. (${financialSummary.historyItems.count { it.operationalSubCategory == OperationalSubCategory.OTHER_OPERATIONAL_EXPENSES }})"
               )
               FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2809,10 +2860,10 @@ fun CrmModuleDispatcher(
                   ) {
                     Text(
                       text = label,
-                      fontSize = 11.5.sp,
+                      fontSize = 11.sp,
                       fontWeight = FontWeight.Bold,
                       color = if (isSelected) Color.White else TextPrimaryDark,
-                      modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                   }
                 }
@@ -2820,12 +2871,36 @@ fun CrmModuleDispatcher(
 
               val visibleHistoryItems = financialSummary.historyItems.filter { item ->
                 when (selectedExpenseCategoryFilter) {
-                  "TRIP" -> item.bucket == com.example.data.ExpenseBucket.TRIP_EXPENSES
-                  "EMI" -> item.bucket == com.example.data.ExpenseBucket.EMI_EXPENSES
-                  "PAYMENTS" -> item.bucket == com.example.data.ExpenseBucket.PAYMENTS
-                  "OTHER" -> item.bucket == com.example.data.ExpenseBucket.OTHER_EXPENSES
+                  "TRIP" -> item.mainGroup == MainExpenseGroup.TRIP_EXPENSES
+                  "OTHER_MAIN" -> item.mainGroup == MainExpenseGroup.OTHER_EXPENSES
+                  "EMI" -> item.bucket == ExpenseBucket.EMI_EXPENSES
+                  "OTHER_PAYMENTS" -> item.bucket == ExpenseBucket.OTHER_PAYMENTS
+                  "OPERATIONAL" -> item.bucket == ExpenseBucket.OPERATIONAL_EXPENSES
+                  "VEHICLE" -> item.operationalSubCategory == OperationalSubCategory.VEHICLE_EXPENSES
+                  "MAINTENANCE" -> item.operationalSubCategory == OperationalSubCategory.MAINTENANCE_EXPENSES
+                  "OFFICE" -> item.operationalSubCategory == OperationalSubCategory.OFFICE_BUSINESS_EXPENSES
+                  "OTHER_OPER" -> item.operationalSubCategory == OperationalSubCategory.OTHER_OPERATIONAL_EXPENSES
                   else -> true
                 }
+              }
+              val filteredSubtotal = visibleHistoryItems.sumOf { it.amount }
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text(
+                  text = "Showing ${visibleHistoryItems.size} Transactions",
+                  fontSize = 12.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = TextSecondarySlate
+                )
+                Text(
+                  text = "Filtered Total: ${formatInr(filteredSubtotal)}",
+                  fontSize = 12.5.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = KpiRedIcon
+                )
               }
 
               if (visibleHistoryItems.isEmpty()) {
@@ -2837,13 +2912,13 @@ fun CrmModuleDispatcher(
               } else {
                 visibleHistoryItems.forEachIndexed { idx, item ->
                   val (rowBg, rowBorder, badgeBg, badgeFg) = when (item.bucket) {
-                    com.example.data.ExpenseBucket.TRIP_EXPENSES ->
+                    ExpenseBucket.TRIP_EXPENSES ->
                       listOf(Color(0xFFFFF7ED), KpiOrangeIcon.copy(alpha = 0.25f), KpiOrangeBg, KpiOrangeIcon)
-                    com.example.data.ExpenseBucket.EMI_EXPENSES ->
-                      listOf(Color(0xFFFEF2F2), KpiRedIcon.copy(alpha = 0.25f), Color(0xFFFEE2E2), KpiRedIcon)
-                    com.example.data.ExpenseBucket.PAYMENTS ->
+                    ExpenseBucket.EMI_EXPENSES ->
+                      listOf(Color(0xFFF5F3FF), Color(0xFF7C3AED).copy(alpha = 0.25f), Color(0xFFEDE9FE), Color(0xFF6D28D9))
+                    ExpenseBucket.OTHER_PAYMENTS ->
                       listOf(Color(0xFFECF3FF), SidebarActiveBlue.copy(alpha = 0.22f), KpiBlueBg, SidebarActiveBlue)
-                    com.example.data.ExpenseBucket.OTHER_EXPENSES ->
+                    ExpenseBucket.OPERATIONAL_EXPENSES ->
                       listOf(Color(0xFFFFFBEB), KpiAmberIcon.copy(alpha = 0.28f), KpiAmberBg, KpiAmberIcon)
                   }
                   Column(
@@ -2971,6 +3046,18 @@ fun CrmModuleDispatcher(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Save Expenses History (PDF)", fontWeight = FontWeight.Bold, color = Color.White)
               }
+              OutlinedButton(
+                onClick = { saveExcelLauncher.launch("Travel_CRM_Expenses_Report.xls") },
+                border = BorderStroke(1.dp, NewBookingGreen),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .testTag("save_expenses_history_excel_button")
+              ) {
+                Icon(Icons.Default.Download, contentDescription = null, tint = NewBookingGreen, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Save Expenses Report (Excel .xls)", fontWeight = FontWeight.Bold, color = NewBookingGreen)
+              }
             }
           }
         }
@@ -3002,11 +3089,12 @@ fun CrmModuleDispatcher(
               }
               HorizontalDivider(color = CardBorder)
               TaxRow("Total Trip Revenue", formatInr(totalRevenue), isBold = true, color = SidebarActiveBlue)
-              TaxRow("Less: Trip Expenses", formatInr(totalTripExpenses), color = KpiOrangeIcon)
-              TaxRow("Less: EMI Expenses", formatInr(totalEmiExpenses), color = KpiRedIcon)
-              TaxRow("Less: Total Payments", formatInr(totalPaymentsExpenses), color = SidebarActiveBlue)
-              TaxRow("Less: Other Expenses", formatInr(totalOtherExpenses), color = KpiAmberIcon)
-              TaxRow("Total Expenses", formatInr(combinedExpenses), isBold = true, color = KpiRedIcon)
+              TaxRow("Less: Total Trip Expenses", formatInr(totalTripExpenses), color = KpiOrangeIcon)
+              TaxRow("Less: Total EMI Expenses", formatInr(totalEmiExpenses), color = Color(0xFF6D28D9))
+              TaxRow("Less: Total Other Payments", formatInr(totalOtherPayments), color = SidebarActiveBlue)
+              TaxRow("Less: Total Operational Expenses", formatInr(totalOperationalExpenses), color = KpiAmberIcon)
+              TaxRow("Total Other Expenses", formatInr(totalOtherExpenses), isBold = true, color = TextPrimaryDark)
+              TaxRow("Grand Total Expenses", formatInr(grandTotalExpenses), isBold = true, color = KpiRedIcon)
               TaxRow("Less: Output GST Collected", formatInr(totalGstCollected), color = TextSecondarySlate)
               HorizontalDivider(color = CardBorder)
               TaxRow(
@@ -3070,7 +3158,7 @@ fun CrmModuleDispatcher(
           }
         }
 
-        // 4. COMBINED EXPORT & SAVE CARD (PDF & CSV)
+        // 4. COMBINED EXPORT & SAVE CARD (PDF, EXCEL .XLS & CSV)
         Card(
           shape = RoundedCornerShape(18.dp),
           colors = CardDefaults.cardColors(containerColor = CardSurface),
@@ -3081,42 +3169,83 @@ fun CrmModuleDispatcher(
           Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Save & Export Complete Financial Statement", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = TextPrimaryDark)
             Text(
-              "Saved Bookings: ${bookings.size} | EMI: ${financialSummary.emiCount} | Payments: ${financialSummary.paymentsCount} | Other: ${financialSummary.otherPaymentCount + financialSummary.vehicleMaintenanceCount}",
+              "Trips: ${financialSummary.validBookingsCount} | EMI: ${financialSummary.emiCount} | Other Payments: ${financialSummary.otherPaymentsCount} | Operational: ${financialSummary.operationalExpensesCount}",
               fontSize = 13.sp,
               color = TextSecondarySlate
             )
+            if (!excelExportStatus.isNullOrBlank()) {
+              Text(
+                text = excelExportStatus ?: "",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = KpiGreenIcon
+              )
+            }
             Button(
               onClick = { activePdfReportType = "ALL" },
               colors = ButtonDefaults.buttonColors(containerColor = SidebarActiveBlue),
               shape = RoundedCornerShape(10.dp),
-              modifier = Modifier.fillMaxWidth()
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("save_complete_report_pdf_button")
             ) {
-              Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+              Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
               Spacer(modifier = Modifier.width(8.dp))
               Text("Save Revenue, Expenses & Profits Report (PDF)", fontWeight = FontWeight.Bold, color = Color.White)
             }
             Button(
+              onClick = { saveExcelLauncher.launch("Travel_CRM_Category_Financial_Report.xls") },
+              colors = ButtonDefaults.buttonColors(containerColor = NewBookingGreen),
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("save_complete_report_excel_button")
+            ) {
+              Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(8.dp))
+              Text("Save Category-Wise Excel Report (.xls)", fontWeight = FontWeight.Bold, color = Color.White)
+            }
+            OutlinedButton(
               onClick = {
                 val csvBuilder = StringBuilder()
-                csvBuilder.append("CATEGORY SUMMARY\n")
+                csvBuilder.append("TRAVEL REVENUE PERFORMANCE & CATEGORY SUMMARY\n")
                 csvBuilder.append("Total Trip Revenue,${financialSummary.totalTripRevenue}\n")
-                csvBuilder.append("Trip Expenses,${financialSummary.tripExpenses.total}\n")
-                csvBuilder.append("EMI Expenses,${financialSummary.emiExpenses}\n")
-                csvBuilder.append("Total Payments,${financialSummary.paymentsTotal}\n")
-                csvBuilder.append("Other Expenses,${financialSummary.otherExpensesTotal}\n")
-                csvBuilder.append("Total Expenses,${financialSummary.totalExpenses}\n")
+                csvBuilder.append("A. Total Trip Expenses,${financialSummary.totalTripExpenses}\n")
+                csvBuilder.append("  Toll Gate,${financialSummary.tripExpenses.tollGate}\n")
+                csvBuilder.append("  Driver Bata,${financialSummary.tripExpenses.driverBata}\n")
+                csvBuilder.append("  Parking,${financialSummary.tripExpenses.parking}\n")
+                csvBuilder.append("  Fuel,${financialSummary.tripExpenses.fuel}\n")
+                csvBuilder.append("  Other Trip,${financialSummary.tripExpenses.otherTrip}\n")
+                csvBuilder.append("B1. Total EMI Expenses,${financialSummary.emiExpenses}\n")
+                csvBuilder.append("B2. Total Other Payments,${financialSummary.otherPaymentsTotal}\n")
+                csvBuilder.append("B3. Total Operational Expenses,${financialSummary.operationalExpensesTotal}\n")
+                csvBuilder.append("  Vehicle Expenses,${financialSummary.vehicleExpenses}\n")
+                csvBuilder.append("  Maintenance Expenses,${financialSummary.maintenanceExpensesTotal}\n")
+                csvBuilder.append("  Office / Business Expenses,${financialSummary.officeBusinessExpenses}\n")
+                csvBuilder.append("  Other Operational Expenses,${financialSummary.otherOperationalExpenses}\n")
+                csvBuilder.append("B. Total Other Expenses,${financialSummary.totalOtherExpenses}\n")
+                csvBuilder.append("Grand Total Expenses,${financialSummary.grandTotalExpenses}\n")
                 csvBuilder.append("GST Collected,${financialSummary.totalGstCollected}\n")
                 csvBuilder.append("Net Profit,${financialSummary.netProfit}\n\n")
-                csvBuilder.append("EXPENSE HISTORY TRANSACTIONS\n")
-                csvBuilder.append("Date,ExpenseBucket,Category,Title,Description,PaymentMode,Status,LinkedBookingTrip,AmountINR\n")
-                financialSummary.historyItems.forEach { item ->
-                  val safeTitle = item.title.replace(",", " ")
-                  val safeDesc = item.description.replace(",", " ")
-                  val safeLinked = item.linkedTripLabel.replace(",", " ")
-                  csvBuilder.append(
-                    "${item.date},${item.bucket.label},${item.categoryLabel},$safeTitle,$safeDesc,${item.paymentMode},${item.paymentStatus},$safeLinked,${item.amount}\n"
-                  )
+                csvBuilder.append("SECTION A — TRIP EXPENSES\n")
+                csvBuilder.append("Date,Customer,Route,TollGate,DriverBata,Parking,Fuel,OtherTrip,TotalTripExpense\n")
+                valid.forEach { b ->
+                  val route = "${b.pickupLocation} to ${b.dropLocation}".replace(",", " ")
+                  csvBuilder.append("${formatToDdMmYyyy(b.tripDate)},${b.customerName.replace(",", " ")},$route,${b.tollExpense},${b.driverBata},${b.parkingExpense},${b.fuelExpense},${b.otherExpense},${b.calculatedTripExpenses()}\n")
                 }
+                csvBuilder.append("\nSECTION B — OTHER EXPENSES (EMI, OTHER PAYMENTS & OPERATIONAL)\n")
+                csvBuilder.append("Date,MainCategory,Bucket,SubCategory,Title,Description,PaymentMode,Status,LinkedBookingTrip,AmountINR\n")
+                financialSummary.historyItems
+                  .filter { it.mainGroup == MainExpenseGroup.OTHER_EXPENSES }
+                  .forEach { item ->
+                    val safeTitle = item.title.replace(",", " ")
+                    val safeDesc = item.description.replace(",", " ")
+                    val safeLinked = item.linkedTripLabel.replace(",", " ")
+                    val subLabel = item.operationalSubCategory?.label ?: item.bucket.label
+                    csvBuilder.append(
+                      "${item.date},${item.mainGroup.label},${item.bucket.label},$subLabel,$safeTitle,$safeDesc,${item.paymentMode},${item.paymentStatus},$safeLinked,${item.amount}\n"
+                    )
+                  }
                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                   type = "text/plain"
                   putExtra(Intent.EXTRA_SUBJECT, "Category-Wise Financial & Expense History CSV")
@@ -3124,13 +3253,15 @@ fun CrmModuleDispatcher(
                 }
                 context.startActivity(Intent.createChooser(sendIntent, "Export Financial & Expense History CSV"))
               },
-              colors = ButtonDefaults.buttonColors(containerColor = NewBookingGreen),
+              border = BorderStroke(1.dp, SidebarActiveBlue),
               shape = RoundedCornerShape(10.dp),
-              modifier = Modifier.fillMaxWidth()
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("share_complete_report_csv_button")
             ) {
-              Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+              Icon(Icons.Default.Share, contentDescription = null, tint = SidebarActiveBlue, modifier = Modifier.size(16.dp))
               Spacer(modifier = Modifier.width(8.dp))
-              Text("Export & Share Category-Wise CSV", fontWeight = FontWeight.Bold, color = Color.White)
+              Text("Share Category-Wise CSV", fontWeight = FontWeight.Bold, color = SidebarActiveBlue)
             }
           }
         }

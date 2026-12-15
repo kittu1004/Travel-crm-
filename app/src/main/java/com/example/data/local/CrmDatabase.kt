@@ -521,6 +521,24 @@ interface CrmDao {
 
   @Query("DELETE FROM payments WHERE userId = :userId AND id = :paymentId")
   suspend fun deletePayment(userId: String, paymentId: String)
+
+  @Query("SELECT * FROM bookings ORDER BY createdAtMillis DESC")
+  suspend fun getAllBookingsOnce(): List<BookingEntity>
+
+  @Query("SELECT * FROM drivers ORDER BY createdAtMillis DESC")
+  suspend fun getAllDriversOnce(): List<DriverEntity>
+
+  @Query("SELECT * FROM vehicles ORDER BY createdAtMillis DESC")
+  suspend fun getAllVehiclesOnce(): List<VehicleEntity>
+
+  @Query("SELECT * FROM leads ORDER BY createdAtMillis DESC")
+  suspend fun getAllLeadsOnce(): List<LeadEntity>
+
+  @Query("SELECT * FROM customers ORDER BY createdAtMillis DESC")
+  suspend fun getAllCustomersOnce(): List<CustomerEntity>
+
+  @Query("SELECT * FROM payments ORDER BY createdAtMillis DESC")
+  suspend fun getAllPaymentsOnce(): List<PaymentEntity>
 }
 
 @Database(

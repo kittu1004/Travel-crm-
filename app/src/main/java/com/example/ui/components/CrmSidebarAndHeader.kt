@@ -63,6 +63,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.CircleShape
+import com.example.data.CloudSyncMode
+import com.example.data.CloudSyncStatus
 import com.example.data.CrmSection
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.SidebarActiveBlue
@@ -335,6 +338,8 @@ fun CommandCenterHeader(
   isBusy: Boolean,
   selectedSection: CrmSection = CrmSection.DASHBOARD,
   companyName: String = "",
+  syncStatus: CloudSyncStatus = CloudSyncStatus(),
+  onEnableCloudSync: (() -> Unit)? = null,
   onOpenDrawer: () -> Unit,
   onLoadDemoData: () -> Unit = {},
   onNewBooking: () -> Unit = {},
@@ -415,15 +420,88 @@ fun CommandCenterHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
       ) {
+        CloudSyncStatusBadge(
+          syncStatus = syncStatus,
+          onEnableCloudSync = onEnableCloudSync
+        )
         if (!isDashboard) {
           Icon(
             imageVector = Icons.Default.DirectionsCar,
             contentDescription = null,
             tint = Color.White.copy(alpha = 0.85f),
-            modifier = Modifier.size(30.dp)
+            modifier = Modifier.size(28.dp)
           )
         }
       }
     }
   }
 }
+
+@Composable
+private fun CloudSyncStatusBadge(
+  syncStatus: CloudSyncStatus,
+  onEnableCloudSync: (() -> Unit)?,
+) {
+  val isLocalOnly = syncStatus.mode == CloudSyncMode.LOCAL_ONLY
+  val (dotColor, bgColor, borderColor, textColor, label) = when (syncStatus.mode) {
+    CloudSyncMode.SYNCED -> Quintuple(
+      Color(0xFF16A34A), Color(0xFFECFDF5), Color(0xFF86EFAC), Color(0xFF15803D), "Cloud Live"
+    )
+    CloudSyncMode.SYNCING -> Quintuple(
+      Color(0xFF0A66EE), Color(0xFFEFF6FF), Color(0xFF93C5FD), Color(0xFF1D4ED8), "Syncing..."
+    )
+    CloudSyncMode.OFFLINE_PENDING -> Quintuple(
+      Color(0xFFD97706), Color(0xFFFFFBEB), Color(0xFFFCD34D), Color(0xFFB45309),
+      if (syncStatus.hasPendingWrites) "Offline • Queued" else "Offline Cache"
+    )
+    CloudSyncMode.ERROR -> Quintuple(
+      Color(0xFFDC2626), Color(0xFFFEF2F2), Color(0xFFFCA5A5), Color(0xFFB91C1C), "Sync Retry"
+    )
+    CloudSyncMode.LOCAL_ONLY -> Quintuple(
+      Color(0xFFD97706), Color(0xFFFFFBEB), Color(0xFFF59E0B), Color(0xFFB45309), "Sync Cloud"
+    )
+  }
+
+  Surface(
+    color = bgColor,
+    shape = RoundedCornerShape(999.dp),
+    border = BorderStroke(1.dp, borderColor),
+    modifier = Modifier
+      .then(
+        if (isLocalOnly && onEnableCloudSync != null) {
+          Modifier.clickable { onEnableCloudSync() }
+        } else {
+          Modifier
+        }
+      )
+      .testTag("cloud_sync_status_badge")
+  ) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(5.dp),
+      modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+      Box(
+        modifier = Modifier
+          .size(7.dp)
+          .clip(CircleShape)
+          .background(dotColor)
+      )
+      Text(
+        text = label,
+        color = textColor,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.ExtraBold,
+        maxLines = 1
+      )
+    }
+  }
+}
+
+private data class Quintuple<A, B, C, D, E>(
+  val first: A,
+  val second: B,
+  val third: C,
+  val fourth: D,
+  val fifth: E,
+)

@@ -3182,6 +3182,11 @@ fun TripExpenseEntryDialog(
 
 private val PAYMENT_CATEGORY_OPTIONS = listOf(
   "EMI Payment",
+  "Other Payments",
+  "Vehicle Expenses",
+  "Maintenance Expenses",
+  "Office / Business Expenses",
+  "Other Operational Expenses",
   "Salaries",
   "Rent",
   "Maintenance",
@@ -3218,7 +3223,7 @@ fun AddPaymentDialog(
     mutableStateOf(
       PAYMENT_CATEGORY_OPTIONS.firstOrNull {
         it.equals(initialPayment?.paymentCategory, ignoreCase = true)
-      } ?: "EMI Payment"
+      } ?: initialPayment?.paymentCategory?.takeIf { it.isNotBlank() } ?: "EMI Payment"
     )
   }
   var paymentNotes by remember(initialPayment) { mutableStateOf(initialPayment?.paymentNotes ?: "") }

@@ -1872,13 +1872,14 @@ suspend fun generateFinancialHistoryPdf(
     val tripExpenses = summary.tripExpenses.total
     val hasTripExpenseBreakdown = tripExpenses > 0L
     val emiExpenses = summary.emiExpenses
-    val paymentsTotal = summary.paymentsTotal
-    val otherExpensesTotal = summary.otherExpensesTotal
-    val totalExpenses = summary.totalExpenses
+    val otherPaymentsTotal = summary.otherPaymentsTotal
+    val operationalExpensesTotal = summary.operationalExpensesTotal
+    val totalOtherExpenses = summary.totalOtherExpenses
+    val grandTotalExpenses = summary.grandTotalExpenses
     val totalGst = summary.totalGstCollected
     val netProfit = summary.netProfit
-    val hasPaymentCategories = summary.paymentCategoryBreakdown.isNotEmpty()
-    val hasOtherSubLine = summary.otherPaymentExpenses > 0L || summary.vehicleMaintenanceExpenses > 0L
+    val hasOtherPaymentCategories = summary.otherPaymentCategoryBreakdown.isNotEmpty()
+    val hasOperationalBreakdown = operationalExpensesTotal > 0L
 
     val invoicesDir = File(context.cacheDir, "invoices").apply { mkdirs() }
     val fileName = when (reportType) {
@@ -1898,8 +1899,16 @@ suspend fun generateFinancialHistoryPdf(
       color = AndroidColor.parseColor("#1D63B8")
       style = Paint.Style.FILL
     }
-    val paymentHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = AndroidColor.parseColor("#4338CA")
+    val emiHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = AndroidColor.parseColor("#6D28D9")
+      style = Paint.Style.FILL
+    }
+    val otherPayHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = AndroidColor.parseColor("#1D4ED8")
+      style = Paint.Style.FILL
+    }
+    val operationalHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = AndroidColor.parseColor("#0F766E")
       style = Paint.Style.FILL
     }
     val cardBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1962,24 +1971,24 @@ suspend fun generateFinancialHistoryPdf(
     val agencyHeaderLine = if (displayGstin.isNotBlank()) "$displayAgency  |  GSTIN: $displayGstin" else displayAgency
     canvas.drawText(agencyHeaderLine, 36f, 66f, subWhitePaint)
     canvas.drawText(
-      "Trips: ${summary.validBookingsCount}  |  EMI: ${summary.emiCount}  |  Payments: ${summary.paymentsCount}  |  Vehicles: ${vehicles.size}$periodSuffix",
+      "Trips: ${summary.validBookingsCount}  |  EMI: ${summary.emiCount}  |  Other Pay: ${summary.otherPaymentsCount}  |  Operational: ${summary.operationalExpensesCount}$periodSuffix",
       36f,
       86f,
       subWhitePaint
     )
 
-    // Summary Box (Category-Wise Financial Performance)
-    var summaryHeight = 236f
-    if (hasTripExpenseBreakdown) summaryHeight += 16f
-    if (hasPaymentCategories) summaryHeight += 16f
-    if (hasOtherSubLine) summaryHeight += 16f
+    // Summary Box (All 8 Required Separate Totals)
+    var summaryHeight = 266f
+    if (hasTripExpenseBreakdown) summaryHeight += 15f
+    if (hasOtherPaymentCategories) summaryHeight += 15f
+    if (hasOperationalBreakdown) summaryHeight += 15f
     if (totalGst > 0L) summaryHeight += 24f
 
     val summaryRect = RectF(36f, 118f, 559f, 118f + summaryHeight)
     canvas.drawRoundRect(summaryRect, 10f, 10f, cardBgPaint)
     canvas.drawRoundRect(summaryRect, 10f, 10f, borderPaint)
 
-    var y = 142f
+    var y = 140f
     canvas.drawText("TRAVEL REVENUE PERFORMANCE — CATEGORY-WISE SUMMARY", 50f, y, headingPaint)
 
     y += 22f
@@ -1987,11 +1996,11 @@ suspend fun generateFinancialHistoryPdf(
     canvas.drawText(formatRsDecimal(totalRevenue), 543f, y, rightBoldPaint)
     canvas.drawLine(50f, y + 7f, 543f, y + 7f, borderPaint)
 
-    y += 24f
-    canvas.drawText("Trip Expenses (${summary.validBookingsCount} Trips)", 50f, y, bodyPaint)
+    y += 23f
+    canvas.drawText("A. Total Trip Expenses (${summary.validBookingsCount} Trips)", 50f, y, boldBodyPaint)
     canvas.drawText(formatRsDecimal(tripExpenses), 543f, y, rightBoldPaint)
     if (hasTripExpenseBreakdown) {
-      y += 15f
+      y += 14f
       canvas.drawText(
         "Toll Gate: ${formatInr(summary.tripExpenses.tollGate)}  |  Driver Bata: ${formatInr(summary.tripExpenses.driverBata)}  |  Parking: ${formatInr(summary.tripExpenses.parking)}  |  Fuel: ${formatInr(summary.tripExpenses.fuel)}  |  Other Trip: ${formatInr(summary.tripExpenses.otherTrip)}",
         50f,
@@ -2001,30 +2010,30 @@ suspend fun generateFinancialHistoryPdf(
     }
     canvas.drawLine(50f, y + 7f, 543f, y + 7f, borderPaint)
 
-    y += 24f
-    canvas.drawText("EMI Expenses (${summary.emiCount} Entries)", 50f, y, bodyPaint)
+    y += 23f
+    canvas.drawText("B1. Total EMI Expenses (${summary.emiCount} Entries)", 50f, y, bodyPaint)
     canvas.drawText(formatRsDecimal(emiExpenses), 543f, y, rightBoldPaint)
     canvas.drawLine(50f, y + 7f, 543f, y + 7f, borderPaint)
 
-    y += 24f
-    canvas.drawText("Total Payments (${summary.paymentsCount} Entries)", 50f, y, bodyPaint)
-    canvas.drawText(formatRsDecimal(paymentsTotal), 543f, y, rightBoldPaint)
-    if (hasPaymentCategories) {
-      y += 15f
-      val catLine = summary.paymentCategoryBreakdown
+    y += 23f
+    canvas.drawText("B2. Total Other Payments (${summary.otherPaymentsCount} Entries)", 50f, y, bodyPaint)
+    canvas.drawText(formatRsDecimal(otherPaymentsTotal), 543f, y, rightBoldPaint)
+    if (hasOtherPaymentCategories) {
+      y += 14f
+      val catLine = summary.otherPaymentCategoryBreakdown
         .joinToString("  |  ") { "${it.category}: ${formatInr(it.amount)}" }
         .take(96)
       canvas.drawText(catLine, 50f, y, smallMutedPaint)
     }
     canvas.drawLine(50f, y + 7f, 543f, y + 7f, borderPaint)
 
-    y += 24f
-    canvas.drawText("Other Expenses (Operational & Fleet Maintenance)", 50f, y, bodyPaint)
-    canvas.drawText(formatRsDecimal(otherExpensesTotal), 543f, y, rightBoldPaint)
-    if (hasOtherSubLine) {
-      y += 15f
+    y += 23f
+    canvas.drawText("B3. Total Operational Expenses (${summary.operationalExpensesCount} Entries)", 50f, y, bodyPaint)
+    canvas.drawText(formatRsDecimal(operationalExpensesTotal), 543f, y, rightBoldPaint)
+    if (hasOperationalBreakdown) {
+      y += 14f
       canvas.drawText(
-        "Other Operational: ${formatInr(summary.otherPaymentExpenses)} (${summary.otherPaymentCount})  |  Vehicle Maintenance: ${formatInr(summary.vehicleMaintenanceExpenses)} (${summary.vehicleMaintenanceCount})",
+        "Vehicle: ${formatInr(summary.vehicleExpenses)}  |  Maintenance: ${formatInr(summary.maintenanceExpensesTotal)}  |  Office/Business: ${formatInr(summary.officeBusinessExpenses)}  |  Other Oper: ${formatInr(summary.otherOperationalExpenses)}",
         50f,
         y,
         smallMutedPaint
@@ -2032,23 +2041,28 @@ suspend fun generateFinancialHistoryPdf(
     }
     canvas.drawLine(50f, y + 7f, 543f, y + 7f, borderPaint)
 
-    y += 24f
-    canvas.drawText("Total Expenses (Trip + EMI + Payments + Other)", 50f, y, boldBodyPaint)
-    canvas.drawText(formatRsDecimal(totalExpenses), 543f, y, rightBoldPaint)
+    y += 23f
+    canvas.drawText("B. Total Other Expenses (EMI + Other Payments + Operational)", 50f, y, boldBodyPaint)
+    canvas.drawText(formatRsDecimal(totalOtherExpenses), 543f, y, rightBoldPaint)
+    canvas.drawLine(50f, y + 7f, 543f, y + 7f, borderPaint)
+
+    y += 23f
+    canvas.drawText("Grand Total Expenses (Trip Expenses + Other Expenses)", 50f, y, boldBodyPaint)
+    canvas.drawText(formatRsDecimal(grandTotalExpenses), 543f, y, rightBoldPaint)
     canvas.drawLine(50f, y + 7f, 543f, y + 7f, borderPaint)
 
     if (totalGst > 0L) {
-      y += 24f
+      y += 23f
       canvas.drawText("GST Collected (Excluded from Net Profit)", 50f, y, bodyPaint)
       canvas.drawText(formatRsDecimal(totalGst), 543f, y, rightBoldPaint)
       canvas.drawLine(50f, y + 7f, 543f, y + 7f, borderPaint)
     }
 
-    y += 24f
-    canvas.drawText("Net Profit (Total Trip Revenue - Total Expenses${if (totalGst > 0L) " - GST" else ""})", 50f, y, headingPaint)
+    y += 23f
+    canvas.drawText("Net Profit (Total Trip Revenue - Grand Total Expenses${if (totalGst > 0L) " - GST" else ""})", 50f, y, headingPaint)
     canvas.drawText(formatRsDecimal(netProfit), 543f, y, rightBoldPaint)
 
-    // 1. TRIP REVENUE & TRIP EXPENSES LEDGER TABLE (Auto-paginated)
+    // SECTION A: TRIP REVENUE & TRIP EXPENSES LEDGER TABLE (Auto-paginated)
     var tableY = 118f + summaryHeight + 22f
     if (tableY > 710f) {
       pdfDocument.finishPage(page)
@@ -2058,7 +2072,7 @@ suspend fun generateFinancialHistoryPdf(
       tableY = 48f
     }
     canvas.drawText(
-      if (reportType == "EXPENSES") "TRIP EXPENSES LEDGER (${validBookings.size} TRIPS)" else "SAVED TRIP REVENUE & TRIP EXPENSES LEDGER (${validBookings.size} TRIPS)",
+      if (reportType == "EXPENSES") "SECTION A — TRIP EXPENSES LEDGER (${validBookings.size} TRIPS)" else "SECTION A — TRIP REVENUE & TRIP EXPENSES LEDGER (${validBookings.size} TRIPS)",
       36f,
       tableY,
       headingPaint
@@ -2114,49 +2128,50 @@ suspend fun generateFinancialHistoryPdf(
       }
     }
 
-    // 2. CATEGORY-WISE EXPENSE HISTORY (EMI, PAYMENTS & OTHER EXPENSES — Auto-paginated)
-    val nonTripHistory = summary.historyItems.filter { it.bucket != ExpenseBucket.TRIP_EXPENSES }
-    if (reportType != "REVENUE" && nonTripHistory.isNotEmpty()) {
-      var payY = rowY + 18f
-      if (payY > 710f) {
+    // Helper to render each Other Expenses section cleanly as its own separated table
+    fun drawOtherExpenseSection(
+      sectionHeading: String,
+      items: List<com.example.data.ExpenseHistoryItem>,
+      sectionTotal: Long,
+      headerFill: Paint,
+    ) {
+      if (items.isEmpty()) return
+      rowY += 18f
+      if (rowY > 710f) {
         pdfDocument.finishPage(page)
         pageNumber += 1
         page = pdfDocument.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNumber).create())
         canvas = page.canvas
-        payY = 48f
+        rowY = 48f
       }
-      canvas.drawText(
-        "CATEGORY-WISE EXPENSE HISTORY — EMI, PAYMENTS & OTHER (${nonTripHistory.size} ENTRIES)",
-        36f,
-        payY,
-        headingPaint
-      )
-      payY += 12f
-      val pthRect = RectF(36f, payY, 559f, payY + 24f)
-      canvas.drawRoundRect(pthRect, 6f, 6f, paymentHeaderPaint)
-      canvas.drawText("DATE", 44f, payY + 16f, thWhite)
-      canvas.drawText("CATEGORY", 106f, payY + 16f, thWhite)
-      canvas.drawText("DESCRIPTION & LINKED TRIP", 224f, payY + 16f, thWhite)
-      canvas.drawText("MODE", 422f, payY + 16f, thWhite)
-      canvas.drawText("AMOUNT", 492f, payY + 16f, thWhite)
-      payY += 40f
+      canvas.drawText("$sectionHeading (${items.size} ENTRIES — TOTAL: ${formatInr(sectionTotal)})", 36f, rowY, headingPaint)
+      rowY += 12f
+      val secRect = RectF(36f, rowY, 559f, rowY + 24f)
+      canvas.drawRoundRect(secRect, 6f, 6f, headerFill)
+      canvas.drawText("DATE", 44f, rowY + 16f, thWhite)
+      canvas.drawText("SUB-CATEGORY", 104f, rowY + 16f, thWhite)
+      canvas.drawText("DESCRIPTION & LINKED TRIP", 224f, rowY + 16f, thWhite)
+      canvas.drawText("MODE", 424f, rowY + 16f, thWhite)
+      canvas.drawText("AMOUNT", 492f, rowY + 16f, thWhite)
+      rowY += 40f
 
-      nonTripHistory.forEach { item ->
-        if (payY > 785f) {
+      items.forEach { item ->
+        if (rowY > 785f) {
           pdfDocument.finishPage(page)
           pageNumber += 1
           page = pdfDocument.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNumber).create())
           canvas = page.canvas
-          payY = 56f
-          val contHeader = RectF(36f, payY - 24f, 559f, payY)
-          canvas.drawRoundRect(contHeader, 6f, 6f, paymentHeaderPaint)
-          canvas.drawText("DATE", 44f, payY - 8f, thWhite)
-          canvas.drawText("CATEGORY", 106f, payY - 8f, thWhite)
-          canvas.drawText("DESCRIPTION & LINKED TRIP (CONT.)", 224f, payY - 8f, thWhite)
-          canvas.drawText("MODE", 422f, payY - 8f, thWhite)
-          canvas.drawText("AMOUNT", 492f, payY - 8f, thWhite)
-          payY += 16f
+          rowY = 56f
+          val contHeader = RectF(36f, rowY - 24f, 559f, rowY)
+          canvas.drawRoundRect(contHeader, 6f, 6f, headerFill)
+          canvas.drawText("DATE", 44f, rowY - 8f, thWhite)
+          canvas.drawText("SUB-CATEGORY", 104f, rowY - 8f, thWhite)
+          canvas.drawText("DESCRIPTION & LINKED TRIP (CONT.)", 224f, rowY - 8f, thWhite)
+          canvas.drawText("MODE", 424f, rowY - 8f, thWhite)
+          canvas.drawText("AMOUNT", 492f, rowY - 8f, thWhite)
+          rowY += 16f
         }
+        val subBadge = item.operationalSubCategory?.label ?: item.bucket.label
         val subMeta = buildString {
           if (item.description.isNotBlank() && item.description != item.title) {
             append(item.description)
@@ -2166,20 +2181,44 @@ suspend fun generateFinancialHistoryPdf(
             append("Trip: ${item.linkedTripLabel}")
           }
         }
-        canvas.drawText(item.date.ifBlank { "-" }, 44f, payY, bodyPaint)
-        canvas.drawText(item.categoryLabel.take(20), 106f, payY, boldBodyPaint)
-        canvas.drawText(item.title.take(32), 224f, payY, bodyPaint)
-        canvas.drawText(item.paymentMode.ifBlank { "-" }.take(10), 422f, payY, bodyPaint)
-        canvas.drawText(formatInr(item.amount), 492f, payY, boldBodyPaint)
+        canvas.drawText(item.date.ifBlank { "-" }, 44f, rowY, bodyPaint)
+        canvas.drawText(subBadge.take(20), 104f, rowY, boldBodyPaint)
+        canvas.drawText(item.title.take(32), 224f, rowY, bodyPaint)
+        canvas.drawText(item.paymentMode.ifBlank { "-" }.take(10), 424f, rowY, bodyPaint)
+        canvas.drawText(formatInr(item.amount), 492f, rowY, boldBodyPaint)
         if (subMeta.isNotBlank()) {
-          canvas.drawText(subMeta.take(66), 224f, payY + 11f, smallMutedPaint)
-          canvas.drawLine(36f, payY + 17f, 559f, payY + 17f, borderPaint)
-          payY += 30f
+          canvas.drawText(subMeta.take(66), 224f, rowY + 11f, smallMutedPaint)
+          canvas.drawLine(36f, rowY + 17f, 559f, rowY + 17f, borderPaint)
+          rowY += 30f
         } else {
-          canvas.drawLine(36f, payY + 7f, 559f, payY + 7f, borderPaint)
-          payY += 22f
+          canvas.drawLine(36f, rowY + 7f, 559f, rowY + 7f, borderPaint)
+          rowY += 22f
         }
       }
+    }
+
+    if (reportType != "REVENUE") {
+      // SECTION B1: EMI PAYMENTS
+      drawOtherExpenseSection(
+        sectionHeading = "SECTION B1 — EMI PAYMENTS",
+        items = summary.historyItems.filter { it.bucket == ExpenseBucket.EMI_EXPENSES },
+        sectionTotal = emiExpenses,
+        headerFill = emiHeaderPaint,
+      )
+      // SECTION B2: OTHER PAYMENTS
+      drawOtherExpenseSection(
+        sectionHeading = "SECTION B2 — OTHER PAYMENTS",
+        items = summary.historyItems.filter { it.bucket == ExpenseBucket.OTHER_PAYMENTS },
+        sectionTotal = otherPaymentsTotal,
+        headerFill = otherPayHeaderPaint,
+      )
+      // SECTION B3: OPERATIONAL EXPENSES (Vehicle, Maintenance, Office/Business, Other Operational)
+      drawOtherExpenseSection(
+        sectionHeading = "SECTION B3 — OPERATIONAL EXPENSES",
+        items = summary.historyItems.filter { it.bucket == ExpenseBucket.OPERATIONAL_EXPENSES },
+        sectionTotal = operationalExpensesTotal,
+        headerFill = operationalHeaderPaint,
+      )
     }
 
     pdfDocument.finishPage(page)
@@ -2348,32 +2387,33 @@ fun FinancialReportPdfDownloadDialog(
       verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
       InvoiceLineRow("Total Trip Revenue (${summary.validBookingsCount} Trips)", formatInr(summary.totalTripRevenue))
-      InvoiceLineRow("Trip Expenses", formatInr(summary.tripExpenses.total))
-      if (summary.tripExpenses.total > 0L) {
+      InvoiceLineRow("A. Total Trip Expenses", formatInr(summary.totalTripExpenses))
+      if (summary.totalTripExpenses > 0L) {
         Text(
           text = "Toll Gate: ${formatInr(summary.tripExpenses.tollGate)} • Driver Bata: ${formatInr(summary.tripExpenses.driverBata)} • Parking: ${formatInr(summary.tripExpenses.parking)} • Fuel: ${formatInr(summary.tripExpenses.fuel)} • Other Trip: ${formatInr(summary.tripExpenses.otherTrip)}",
           fontSize = 11.sp,
           color = TextSecondarySlate
         )
       }
-      InvoiceLineRow("EMI Expenses (${summary.emiCount})", formatInr(summary.emiExpenses))
-      InvoiceLineRow("Total Payments (${summary.paymentsCount})", formatInr(summary.paymentsTotal))
-      if (summary.paymentCategoryBreakdown.isNotEmpty()) {
+      InvoiceLineRow("Total EMI Expenses (${summary.emiCount})", formatInr(summary.emiExpenses))
+      InvoiceLineRow("Total Other Payments (${summary.otherPaymentsCount})", formatInr(summary.otherPaymentsTotal))
+      if (summary.otherPaymentCategoryBreakdown.isNotEmpty()) {
         Text(
-          text = summary.paymentCategoryBreakdown.joinToString(" • ") { "${it.category}: ${formatInr(it.amount)}" },
+          text = summary.otherPaymentCategoryBreakdown.joinToString(" • ") { "${it.category}: ${formatInr(it.amount)}" },
           fontSize = 11.sp,
           color = TextSecondarySlate
         )
       }
-      InvoiceLineRow("Other Expenses", formatInr(summary.otherExpensesTotal))
-      if (summary.otherPaymentExpenses > 0L || summary.vehicleMaintenanceExpenses > 0L) {
+      InvoiceLineRow("Total Operational Expenses (${summary.operationalExpensesCount})", formatInr(summary.operationalExpensesTotal))
+      if (summary.operationalExpensesTotal > 0L) {
         Text(
-          text = "Other Operational: ${formatInr(summary.otherPaymentExpenses)} • Vehicle Maintenance: ${formatInr(summary.vehicleMaintenanceExpenses)}",
+          text = "Vehicle: ${formatInr(summary.vehicleExpenses)} • Maintenance: ${formatInr(summary.maintenanceExpensesTotal)} • Office/Business: ${formatInr(summary.officeBusinessExpenses)} • Other Oper: ${formatInr(summary.otherOperationalExpenses)}",
           fontSize = 11.sp,
           color = TextSecondarySlate
         )
       }
-      InvoiceLineRow("Total Expenses", formatInr(summary.totalExpenses))
+      InvoiceLineRow("B. Total Other Expenses", formatInr(summary.totalOtherExpenses))
+      InvoiceLineRow("Grand Total Expenses", formatInr(summary.grandTotalExpenses))
       if (summary.totalGstCollected > 0L) {
         InvoiceLineRow("GST Collected", formatInr(summary.totalGstCollected))
       }

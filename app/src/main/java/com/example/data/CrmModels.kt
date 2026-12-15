@@ -1,5 +1,6 @@
 package com.example.data
 
+import androidx.annotation.Keep
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
@@ -10,6 +11,22 @@ sealed interface UiState<out T> {
   data class Success<T>(val data: T) : UiState<T>
   data class Error(val message: String) : UiState<Nothing>
 }
+
+enum class CloudSyncMode {
+  SYNCED,
+  SYNCING,
+  OFFLINE_PENDING,
+  LOCAL_ONLY,
+  ERROR,
+}
+
+data class CloudSyncStatus(
+  val mode: CloudSyncMode = CloudSyncMode.LOCAL_ONLY,
+  val hasPendingWrites: Boolean = false,
+  val isFromCache: Boolean = false,
+  val migratedCount: Int = 0,
+  val lastError: String? = null,
+)
 
 enum class CrmSection(val title: String, val isSubheader: Boolean = false) {
   DASHBOARD("Dashboard Overview"),
@@ -139,6 +156,7 @@ fun bookingMatchesCustomer(booking: Booking, customer: Customer): Boolean {
   return (addrMatch && phoneMatch) || addrMatch || phoneMatch
 }
 
+@Keep
 @IgnoreExtraProperties
 data class Booking(
   @DocumentId val id: String = "",
@@ -162,6 +180,7 @@ data class Booking(
   val tollCharges: Long = 0L,
   val parkingCharges: Long = 0L,
   val gstAmount: Long = 0L,
+  val gstPercent: Long = 0L,
   val totalAmount: Long = 0L,
   val expenseAmount: Long = 0L,
   val fuelExpense: Long = 0L,
@@ -172,6 +191,9 @@ data class Booking(
   val expenseNotes: String = "",
   val distanceKm: Long = 0L,
   val tripDate: String = "",
+  val pickupTime: String = "",
+  val version: Long = 1L,
+  val clientUpdatedAtMs: Long = 0L,
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
 )
@@ -197,6 +219,7 @@ fun Booking.hasIndividualExpenseBreakdown(): Boolean =
     parkingExpense > 0L ||
     otherExpense > 0L
 
+@Keep
 @IgnoreExtraProperties
 data class Driver(
   @DocumentId val id: String = "",
@@ -213,10 +236,13 @@ data class Driver(
   val status: String = "Available",
   val tripsCompleted: Long = 0L,
   val earningsTotal: Long = 0L,
+  val version: Long = 1L,
+  val clientUpdatedAtMs: Long = 0L,
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 
+@Keep
 @IgnoreExtraProperties
 data class Vehicle(
   @DocumentId val id: String = "",
@@ -240,10 +266,13 @@ data class Vehicle(
   val pollutionDetails: String = "",
   val pollutionExpiryDate: String = "",
   val serviceNotes: String = "",
+  val version: Long = 1L,
+  val clientUpdatedAtMs: Long = 0L,
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 
+@Keep
 @IgnoreExtraProperties
 data class Lead(
   @DocumentId val id: String = "",
@@ -270,10 +299,13 @@ data class Lead(
   val referralCommission: String = "",
   val commissionStatus: String = "None (No Commission)",
   val referenceNotes: String = "",
+  val version: Long = 1L,
+  val clientUpdatedAtMs: Long = 0L,
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 
+@Keep
 @IgnoreExtraProperties
 data class Customer(
   @DocumentId val id: String = "",
@@ -287,10 +319,13 @@ data class Customer(
   val totalBookings: Long = 0L,
   val totalBilled: Long = 0L,
   val pendingBalance: Long = 0L,
+  val version: Long = 1L,
+  val clientUpdatedAtMs: Long = 0L,
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 
+@Keep
 @IgnoreExtraProperties
 data class PaymentRecord(
   @DocumentId val id: String = "",
@@ -305,6 +340,50 @@ data class PaymentRecord(
   val paymentDate: String = "",
   val referenceNumber: String = "",
   val bookingId: String = "",
+  val version: Long = 1L,
+  val clientUpdatedAtMs: Long = 0L,
+  @ServerTimestamp val createdAt: Timestamp? = null,
+  @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class WorkspaceProfile(
+  @DocumentId val id: String = "profile",
+  val userId: String = "",
+  val agencyName: String = "",
+  val agencyGstin: String = "",
+  val defaultGstPercent: Long = 5L,
+  val companyName: String = "",
+  val businessType: String = "Tours & Travels",
+  val fleetSize: String = "",
+  val website: String = "",
+  val ownerName: String = "",
+  val ownerDesignation: String = "Proprietor",
+  val ownerPhone: String = "",
+  val companyAddress: String = "",
+  val city: String = "",
+  val state: String = "",
+  val pincode: String = "",
+  val cityState: String = "",
+  val mobileNumber: String = "",
+  val alternatePhone: String = "",
+  val businessEmail: String = "",
+  val whatsappNumber: String = "",
+  val panNumber: String = "",
+  val invoicePrefix: String = "INV",
+  val paymentMethod: String = "UPI",
+  val selectedPlanId: String = "MONTHLY_99",
+  val registeredAtMillis: Long = 0L,
+  val subPlanId: String = "",
+  val subPlanName: String = "",
+  val subPriceInr: Long = 0L,
+  val subIsTrial: Boolean = false,
+  val subCouponCode: String = "",
+  val subActivatedAtMillis: Long = 0L,
+  val subExpiresAtMillis: Long = 0L,
+  val version: Long = 1L,
+  val clientUpdatedAtMs: Long = 0L,
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
 )

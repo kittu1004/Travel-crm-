@@ -31,6 +31,11 @@ service cloud.firestore {
       return cat is string && cat in ['Sedan', 'Sedans', 'Compact SUV', 'Compact SUVs', 'SUV', 'SUVs', 'Tourist Traveller', 'Tourist Travellers'];
     }
 
+    function isValidSyncMeta(data) {
+      return (!('version' in data) || (data.version is int && data.version >= 0 && data.version <= 10000000)) &&
+             (!('clientUpdatedAtMs' in data) || (data.clientUpdatedAtMs is int && data.clientUpdatedAtMs >= 0 && data.clientUpdatedAtMs <= 9999999999999));
+    }
+
     function isValidTimestampsOnCreate(data) {
       return data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
@@ -51,12 +56,12 @@ service cloud.firestore {
              ]) &&
              data.keys().hasOnly([
                'userId', 'customerName', 'companyName', 'customerAddress', 'customerPhone',
-               'pickupLocation', 'dropLocation', 'tripPackage',
+               'pickupLocation', 'dropLocation', 'tripPackage', 'pickupTime',
                'vehicleCategory', 'vehicleModel', 'vehicleNumber', 'driverName', 'driverPhone',
                'tripStatus', 'paymentStatus', 'paymentChannel', 'baseAmount', 'tollCharges',
-               'parkingCharges', 'gstAmount', 'totalAmount', 'expenseAmount',
+               'parkingCharges', 'gstPercent', 'gstAmount', 'totalAmount', 'expenseAmount',
                'fuelExpense', 'driverBata', 'tollExpense', 'parkingExpense', 'otherExpense', 'expenseNotes',
-               'distanceKm', 'tripDate', 'createdAt', 'updatedAt'
+               'distanceKm', 'tripDate', 'version', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
              ]) &&
              data.userId is string && data.userId == userId &&
              data.customerName is string && data.customerName.size() <= 100 &&
@@ -66,6 +71,7 @@ service cloud.firestore {
              data.pickupLocation is string && data.pickupLocation.size() <= 150 &&
              data.dropLocation is string && data.dropLocation.size() <= 150 &&
              (!('tripPackage' in data) || (data.tripPackage is string && data.tripPackage.size() <= 80)) &&
+             (!('pickupTime' in data) || (data.pickupTime is string && data.pickupTime.size() <= 20)) &&
              isValidVehicleCategory(data.vehicleCategory) &&
              (!('vehicleModel' in data) || (data.vehicleModel is string && data.vehicleModel.size() <= 100)) &&
              data.vehicleNumber is string && data.vehicleNumber.size() <= 30 &&
@@ -77,6 +83,7 @@ service cloud.firestore {
              data.baseAmount is int && data.baseAmount >= 0 && data.baseAmount <= 100000000 &&
              (!('tollCharges' in data) || (data.tollCharges is int && data.tollCharges >= 0 && data.tollCharges <= 100000000)) &&
              (!('parkingCharges' in data) || (data.parkingCharges is int && data.parkingCharges >= 0 && data.parkingCharges <= 100000000)) &&
+             (!('gstPercent' in data) || (data.gstPercent is int && data.gstPercent >= 0 && data.gstPercent <= 28)) &&
              data.gstAmount is int && data.gstAmount >= 0 && data.gstAmount <= 100000000 &&
              data.totalAmount is int && data.totalAmount >= 0 && data.totalAmount <= 200000000 &&
              data.expenseAmount is int && data.expenseAmount >= 0 && data.expenseAmount <= 100000000 &&
@@ -87,7 +94,8 @@ service cloud.firestore {
              (!('otherExpense' in data) || (data.otherExpense is int && data.otherExpense >= 0 && data.otherExpense <= 100000000)) &&
              (!('expenseNotes' in data) || (data.expenseNotes is string && data.expenseNotes.size() <= 500)) &&
              data.distanceKm is int && data.distanceKm >= 0 && data.distanceKm <= 1000000 &&
-             data.tripDate is string && data.tripDate.size() <= 40;
+             data.tripDate is string && data.tripDate.size() <= 40 &&
+             isValidSyncMeta(data);
     }
 
     // 2. Driver Validation Blueprint
@@ -101,7 +109,7 @@ service cloud.firestore {
                'userId', 'name', 'phone', 'address', 'licenseNumber', 'aadharNumber',
                'selfiePhotoUri', 'documentsUploaded', 'assignedVehicle',
                'vehicleCategory', 'status', 'tripsCompleted', 'earningsTotal',
-               'createdAt', 'updatedAt'
+               'version', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
              ]) &&
              data.userId is string && data.userId == userId &&
              data.name is string && data.name.size() <= 100 &&
@@ -111,11 +119,12 @@ service cloud.firestore {
              (!('aadharNumber' in data) || (data.aadharNumber is string && data.aadharNumber.size() <= 40)) &&
              (!('selfiePhotoUri' in data) || (data.selfiePhotoUri is string && data.selfiePhotoUri.size() <= 500)) &&
              (!('documentsUploaded' in data) || (data.documentsUploaded is string && data.documentsUploaded.size() <= 500)) &&
-             data.assignedVehicle is string && data.assignedVehicle.size() <= 50 &&
+             data.assignedVehicle is string && data.assignedVehicle.size() <= 120 &&
              isValidVehicleCategory(data.vehicleCategory) &&
              data.status is string && data.status in ['Available', 'On Trip', 'Off Duty'] &&
              data.tripsCompleted is int && data.tripsCompleted >= 0 && data.tripsCompleted <= 1000000 &&
-             data.earningsTotal is int && data.earningsTotal >= 0 && data.earningsTotal <= 100000000;
+             data.earningsTotal is int && data.earningsTotal >= 0 && data.earningsTotal <= 100000000 &&
+             isValidSyncMeta(data);
     }
 
     // 3. Vehicle Validation Blueprint
@@ -133,7 +142,7 @@ service cloud.firestore {
                'insuranceDetails', 'insuranceExpiryDate',
                'fitnessDetails', 'fitnessExpiryDate',
                'pollutionDetails', 'pollutionExpiryDate',
-               'serviceNotes', 'createdAt', 'updatedAt'
+               'serviceNotes', 'version', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
              ]) &&
              data.userId is string && data.userId == userId &&
              data.registrationNumber is string && data.registrationNumber.size() <= 30 &&
@@ -154,7 +163,8 @@ service cloud.firestore {
              (!('fitnessExpiryDate' in data) || (data.fitnessExpiryDate is string && data.fitnessExpiryDate.size() <= 40)) &&
              (!('pollutionDetails' in data) || (data.pollutionDetails is string && data.pollutionDetails.size() <= 200)) &&
              (!('pollutionExpiryDate' in data) || (data.pollutionExpiryDate is string && data.pollutionExpiryDate.size() <= 40)) &&
-             data.serviceNotes is string && data.serviceNotes.size() <= 300;
+             data.serviceNotes is string && data.serviceNotes.size() <= 500 &&
+             isValidSyncMeta(data);
     }
 
     // 4. Lead Validation Blueprint
@@ -170,7 +180,7 @@ service cloud.firestore {
                'preferredCategory', 'quotedAmount', 'status', 'priority', 'passengersCount',
                'tripNotes', 'source', 'referrerName', 'referrerPhone', 'referrerOrganization',
                'referralCommission', 'commissionStatus', 'referenceNotes',
-               'createdAt', 'updatedAt'
+               'version', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
              ]) &&
              data.userId is string && data.userId == userId &&
              data.clientName is string && data.clientName.size() <= 100 &&
@@ -194,7 +204,8 @@ service cloud.firestore {
              (!('referrerOrganization' in data) || (data.referrerOrganization is string && data.referrerOrganization.size() <= 120)) &&
              (!('referralCommission' in data) || (data.referralCommission is string && data.referralCommission.size() <= 60)) &&
              (!('commissionStatus' in data) || (data.commissionStatus is string && data.commissionStatus.size() <= 60)) &&
-             (!('referenceNotes' in data) || (data.referenceNotes is string && data.referenceNotes.size() <= 600));
+             (!('referenceNotes' in data) || (data.referenceNotes is string && data.referenceNotes.size() <= 600)) &&
+             isValidSyncMeta(data);
     }
 
     // 5. Customer Validation Blueprint
@@ -207,7 +218,7 @@ service cloud.firestore {
              data.keys().hasOnly([
                'userId', 'name', 'address', 'phone', 'email', 'companyName',
                'gstin', 'totalBookings', 'totalBilled', 'pendingBalance',
-               'createdAt', 'updatedAt'
+               'version', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
              ]) &&
              data.userId is string && data.userId == userId &&
              data.name is string && data.name.size() <= 100 &&
@@ -218,7 +229,8 @@ service cloud.firestore {
              data.gstin is string && data.gstin.size() <= 30 &&
              data.totalBookings is int && data.totalBookings >= 0 && data.totalBookings <= 1000000 &&
              data.totalBilled is int && data.totalBilled >= 0 && data.totalBilled <= 200000000 &&
-             data.pendingBalance is int && data.pendingBalance >= 0 && data.pendingBalance <= 200000000;
+             data.pendingBalance is int && data.pendingBalance >= 0 && data.pendingBalance <= 200000000 &&
+             isValidSyncMeta(data);
     }
 
     // 6. Payment Validation Blueprint
@@ -231,7 +243,7 @@ service cloud.firestore {
              data.keys().hasOnly([
                'userId', 'paymentCategory', 'paymentNotes', 'amount', 'paidTo', 'recipientPhone',
                'paymentChannel', 'paymentStatus', 'paymentDate', 'referenceNumber', 'bookingId',
-               'createdAt', 'updatedAt'
+               'version', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
              ]) &&
              data.userId is string && data.userId == userId &&
              data.paymentCategory is string && data.paymentCategory.size() <= 60 &&
@@ -243,10 +255,87 @@ service cloud.firestore {
              data.paymentStatus is string && data.paymentStatus in ['Paid', 'Pending'] &&
              data.paymentDate is string && data.paymentDate.size() <= 40 &&
              (!('referenceNumber' in data) || (data.referenceNumber is string && data.referenceNumber.size() <= 100)) &&
-             (!('bookingId' in data) || (data.bookingId is string && data.bookingId.size() <= 120));
+             (!('bookingId' in data) || (data.bookingId is string && data.bookingId.size() <= 120)) &&
+             isValidSyncMeta(data);
+    }
+
+    // 7. Workspace Company Profile, Settings & Subscription Validation Blueprint
+    function isValidWorkspaceProfile(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'agencyName', 'agencyGstin', 'defaultGstPercent',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'agencyName', 'agencyGstin', 'defaultGstPercent',
+               'companyName', 'businessType', 'fleetSize', 'website',
+               'ownerName', 'ownerDesignation', 'ownerPhone',
+               'companyAddress', 'city', 'state', 'pincode', 'cityState',
+               'mobileNumber', 'alternatePhone', 'businessEmail', 'whatsappNumber',
+               'panNumber', 'invoicePrefix', 'paymentMethod', 'selectedPlanId', 'registeredAtMillis',
+               'subPlanId', 'subPlanName', 'subPriceInr', 'subIsTrial', 'subCouponCode',
+               'subActivatedAtMillis', 'subExpiresAtMillis',
+               'version', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId &&
+             data.agencyName is string && data.agencyName.size() <= 150 &&
+             data.agencyGstin is string && data.agencyGstin.size() <= 30 &&
+             data.defaultGstPercent is int && data.defaultGstPercent >= 0 && data.defaultGstPercent <= 28 &&
+             (!('companyName' in data) || (data.companyName is string && data.companyName.size() <= 150)) &&
+             (!('businessType' in data) || (data.businessType is string && data.businessType.size() <= 80)) &&
+             (!('fleetSize' in data) || (data.fleetSize is string && data.fleetSize.size() <= 20)) &&
+             (!('website' in data) || (data.website is string && data.website.size() <= 200)) &&
+             (!('ownerName' in data) || (data.ownerName is string && data.ownerName.size() <= 120)) &&
+             (!('ownerDesignation' in data) || (data.ownerDesignation is string && data.ownerDesignation.size() <= 80)) &&
+             (!('ownerPhone' in data) || (data.ownerPhone is string && data.ownerPhone.size() <= 30)) &&
+             (!('companyAddress' in data) || (data.companyAddress is string && data.companyAddress.size() <= 300)) &&
+             (!('city' in data) || (data.city is string && data.city.size() <= 80)) &&
+             (!('state' in data) || (data.state is string && data.state.size() <= 80)) &&
+             (!('pincode' in data) || (data.pincode is string && data.pincode.size() <= 20)) &&
+             (!('cityState' in data) || (data.cityState is string && data.cityState.size() <= 160)) &&
+             (!('mobileNumber' in data) || (data.mobileNumber is string && data.mobileNumber.size() <= 30)) &&
+             (!('alternatePhone' in data) || (data.alternatePhone is string && data.alternatePhone.size() <= 30)) &&
+             (!('businessEmail' in data) || (data.businessEmail is string && data.businessEmail.size() <= 150)) &&
+             (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 30)) &&
+             (!('panNumber' in data) || (data.panNumber is string && data.panNumber.size() <= 20)) &&
+             (!('invoicePrefix' in data) || (data.invoicePrefix is string && data.invoicePrefix.size() <= 20)) &&
+             (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod.size() <= 40)) &&
+             (!('selectedPlanId' in data) || (data.selectedPlanId is string && data.selectedPlanId.size() <= 40)) &&
+             (!('registeredAtMillis' in data) || (data.registeredAtMillis is int && data.registeredAtMillis >= 0 && data.registeredAtMillis <= 9999999999999)) &&
+             (!('subPlanId' in data) || (data.subPlanId is string && data.subPlanId.size() <= 60)) &&
+             (!('subPlanName' in data) || (data.subPlanName is string && data.subPlanName.size() <= 120)) &&
+             (!('subPriceInr' in data) || (data.subPriceInr is int && data.subPriceInr >= 0 && data.subPriceInr <= 1000000)) &&
+             (!('subIsTrial' in data) || data.subIsTrial is bool) &&
+             (!('subCouponCode' in data) || (data.subCouponCode is string && data.subCouponCode.size() <= 40)) &&
+             (!('subActivatedAtMillis' in data) || (data.subActivatedAtMillis is int && data.subActivatedAtMillis >= 0 && data.subActivatedAtMillis <= 9999999999999)) &&
+             (!('subExpiresAtMillis' in data) || (data.subExpiresAtMillis is int && data.subExpiresAtMillis >= 0 && data.subExpiresAtMillis <= 9999999999999)) &&
+             isValidSyncMeta(data);
     }
 
     match /users/{userId} {
+      match /workspace/{docId} {
+        allow get: if isOwner(userId) && isValidId(userId) && docId == 'profile';
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && docId == 'profile' &&
+                         isValidWorkspaceProfile(incoming(), userId) &&
+                         isValidTimestampsOnCreate(incoming());
+        allow update: if isOwner(userId) && isValidId(userId) && docId == 'profile' &&
+                         isValidWorkspaceProfile(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         isValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'agencyName', 'agencyGstin', 'defaultGstPercent',
+                           'companyName', 'businessType', 'fleetSize', 'website',
+                           'ownerName', 'ownerDesignation', 'ownerPhone',
+                           'companyAddress', 'city', 'state', 'pincode', 'cityState',
+                           'mobileNumber', 'alternatePhone', 'businessEmail', 'whatsappNumber',
+                           'panNumber', 'invoicePrefix', 'paymentMethod', 'selectedPlanId', 'registeredAtMillis',
+                           'subPlanId', 'subPlanName', 'subPriceInr', 'subIsTrial', 'subCouponCode',
+                           'subActivatedAtMillis', 'subExpiresAtMillis',
+                           'version', 'clientUpdatedAtMs', 'updatedAt'
+                         ]);
+        allow delete: if false;
+      }
+
       match /bookings/{bookingId} {
         allow get: if isOwner(userId) && isValidId(userId) && isValidId(bookingId);
         allow list: if isOwner(userId);
@@ -259,12 +348,12 @@ service cloud.firestore {
                          isValidTimestampsOnUpdate(incoming(), existing()) &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'customerName', 'companyName', 'customerAddress', 'customerPhone',
-                           'pickupLocation', 'dropLocation', 'tripPackage',
+                           'pickupLocation', 'dropLocation', 'tripPackage', 'pickupTime',
                            'vehicleCategory', 'vehicleModel', 'vehicleNumber', 'driverName', 'driverPhone', 'tripStatus',
                            'paymentStatus', 'paymentChannel', 'baseAmount', 'tollCharges',
-                           'parkingCharges', 'gstAmount', 'totalAmount', 'expenseAmount',
+                           'parkingCharges', 'gstPercent', 'gstAmount', 'totalAmount', 'expenseAmount',
                            'fuelExpense', 'driverBata', 'tollExpense', 'parkingExpense', 'otherExpense', 'expenseNotes',
-                           'distanceKm', 'tripDate', 'updatedAt'
+                           'distanceKm', 'tripDate', 'version', 'clientUpdatedAtMs', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(bookingId);
       }
@@ -282,7 +371,8 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'name', 'phone', 'address', 'licenseNumber', 'aadharNumber',
                            'selfiePhotoUri', 'documentsUploaded', 'assignedVehicle',
-                           'vehicleCategory', 'status', 'tripsCompleted', 'earningsTotal', 'updatedAt'
+                           'vehicleCategory', 'status', 'tripsCompleted', 'earningsTotal',
+                           'version', 'clientUpdatedAtMs', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(driverId);
       }
@@ -305,7 +395,7 @@ service cloud.firestore {
                            'insuranceDetails', 'insuranceExpiryDate',
                            'fitnessDetails', 'fitnessExpiryDate',
                            'pollutionDetails', 'pollutionExpiryDate',
-                           'serviceNotes', 'updatedAt'
+                           'serviceNotes', 'version', 'clientUpdatedAtMs', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(vehicleId);
       }
@@ -325,7 +415,8 @@ service cloud.firestore {
                            'pickupLocation', 'dropLocation', 'routeSummary', 'travelDateTime', 'tripType',
                            'preferredCategory', 'quotedAmount', 'status', 'priority', 'passengersCount',
                            'tripNotes', 'source', 'referrerName', 'referrerPhone', 'referrerOrganization',
-                           'referralCommission', 'commissionStatus', 'referenceNotes', 'updatedAt'
+                           'referralCommission', 'commissionStatus', 'referenceNotes',
+                           'version', 'clientUpdatedAtMs', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(leadId);
       }
@@ -342,7 +433,8 @@ service cloud.firestore {
                          isValidTimestampsOnUpdate(incoming(), existing()) &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'name', 'address', 'phone', 'email', 'companyName', 'gstin',
-                           'totalBookings', 'totalBilled', 'pendingBalance', 'updatedAt'
+                           'totalBookings', 'totalBilled', 'pendingBalance',
+                           'version', 'clientUpdatedAtMs', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(customerId);
       }
@@ -360,7 +452,7 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'paymentCategory', 'paymentNotes', 'amount', 'paidTo', 'recipientPhone',
                            'paymentChannel', 'paymentStatus', 'paymentDate', 'referenceNumber', 'bookingId',
-                           'updatedAt'
+                           'version', 'clientUpdatedAtMs', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(paymentId);
       }

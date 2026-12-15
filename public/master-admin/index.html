@@ -8,48 +8,67 @@
 </head>
 <body>
   <!-- ======================================================================
-       MASTER ADMIN AUTHENTICATION (FIRST-RUN CLAIM OR SECURE LOGIN)
+       MASTER ADMIN AUTHENTICATION (MATCHING FLEETCRM TENANT LOGIN DESIGN)
        ====================================================================== -->
-  <div id="auth-shell" class="auth-shell">
+  <div id="auth-shell" class="auth-wrapper">
+    <div class="auth-wave-header">
+      <div class="auth-logo-box" aria-hidden="true">&#128663;</div>
+      <div class="auth-brand-title">FleetCRM</div>
+      <div class="auth-brand-sub-pill">Master Admin Control Plane</div>
+    </div>
+
     <div class="auth-card">
-      <div class="auth-brand">
-        <div class="brand-logo-tile" aria-hidden="true">&#9992;</div>
-        <div>
-          <div class="auth-brand-name">Travel CRM SaaS</div>
-          <div class="auth-brand-sub">Master Admin Control Plane</div>
-        </div>
+      <div class="segmented-tabs" role="tablist" aria-label="Portal Switcher">
+        <button type="button" id="tab-master-login" class="segmented-tab-btn active" role="tab" aria-selected="true">Master Admin Login</button>
+        <a href="../travel-crm-website/index.html" class="segmented-tab-btn segmented-tab-link" role="tab" aria-selected="false">Tenant Login</a>
       </div>
 
-      <div id="auth-mode-badge" class="auth-mode-badge">SECURE SUPER ADMIN PORTAL</div>
-      <h1 id="auth-heading" class="auth-heading">Master Admin Sign In</h1>
-      <p id="auth-subtitle" class="auth-subtitle">Authenticate to manage companies, subscriptions, billing, users, and platform security.</p>
+      <div class="auth-header-meta">
+        <div id="auth-mode-badge" class="auth-mode-badge">SECURE SUPER ADMIN PORTAL</div>
+        <h1 id="auth-heading" class="auth-heading">Master Admin Sign In</h1>
+        <p id="auth-subtitle" class="auth-subtitle">Authenticate to manage companies, subscriptions, billing, users, and platform security.</p>
+      </div>
 
-      <div id="auth-error" class="inline-alert error" style="display:none;" role="alert"></div>
-      <div id="auth-info" class="inline-alert info" style="display:none;"></div>
+      <div id="auth-error" class="alert-banner error" style="display:none;" role="alert"></div>
+      <div id="auth-info" class="alert-banner info" style="display:none;"></div>
 
       <form id="master-auth-form" autocomplete="off">
-        <div id="setup-name-group" class="form-field" style="display:none;">
-          <label for="auth-name">Super Admin Full Name</label>
-          <input type="text" id="auth-name" placeholder="e.g. Super Admin" maxlength="100" />
+        <div id="setup-name-group" class="field-group" style="display:none;">
+          <label class="field-label" for="auth-name">Super Admin Full Name</label>
+          <div class="input-box">
+            <span class="input-icon" aria-hidden="true">&#128100;</span>
+            <input type="text" id="auth-name" placeholder="e.g. Super Admin" maxlength="100" />
+          </div>
         </div>
 
-        <div class="form-field">
-          <label for="auth-email">Admin Email Address</label>
-          <input type="email" id="auth-email" placeholder="admin@travelcrm.com" required autocomplete="username" />
+        <div class="field-group">
+          <label class="field-label" for="auth-email">Admin Email Address</label>
+          <div class="input-box">
+            <span class="input-icon" aria-hidden="true">&#9993;</span>
+            <input type="email" id="auth-email" placeholder="admin@travelcrm.com" required autocomplete="username" />
+          </div>
         </div>
 
-        <div class="form-field">
-          <label for="auth-password">Password</label>
-          <input type="password" id="auth-password" placeholder="Enter password (min 8 characters)" required autocomplete="current-password" />
+        <div class="field-group">
+          <label class="field-label" for="auth-password">Password</label>
+          <div class="input-box">
+            <span class="input-icon" aria-hidden="true">&#128274;</span>
+            <input type="password" id="auth-password" placeholder="Enter password (min 8 characters)" required autocomplete="current-password" />
+          </div>
         </div>
 
-        <div id="setup-confirm-group" class="form-field" style="display:none;">
-          <label for="auth-confirm-password">Confirm Password</label>
-          <input type="password" id="auth-confirm-password" placeholder="Re-enter password" autocomplete="new-password" />
+        <div id="setup-confirm-group" class="field-group" style="display:none;">
+          <label class="field-label" for="auth-confirm-password">Confirm Password</label>
+          <div class="input-box">
+            <span class="input-icon" aria-hidden="true">&#128274;</span>
+            <input type="password" id="auth-confirm-password" placeholder="Re-enter password" autocomplete="new-password" />
+          </div>
         </div>
 
-        <button type="submit" id="auth-submit-btn" class="btn-primary full-width">Sign In to Master Admin</button>
+        <button type="submit" id="auth-submit-btn" class="primary-submit-btn">Login</button>
       </form>
+
+      <div class="auth-divider">Platform Security</div>
 
       <div class="auth-security-foot">
         <span>&#128274; scrypt Hashing</span>

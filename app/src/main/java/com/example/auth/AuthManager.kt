@@ -432,6 +432,15 @@ fun AuthScreen(
           }
         }
 
+        Text(
+          text = "Real-time two-way cloud sync between Android & Chrome Website",
+          fontSize = 11.5.sp,
+          fontWeight = FontWeight.Bold,
+          color = SidebarActiveBlue,
+          textAlign = TextAlign.Center,
+          modifier = Modifier.fillMaxWidth()
+        )
+
         // Divider between Google Sign-In and Email/Password Login
         Row(
           modifier = Modifier.fillMaxWidth(),

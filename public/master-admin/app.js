@@ -97,6 +97,7 @@ const els = {
   authError: document.getElementById('auth-error'),
   authInfo: document.getElementById('auth-info'),
   authForm: document.getElementById('master-auth-form'),
+  tabMasterLogin: document.getElementById('tab-master-login'),
   setupNameGroup: document.getElementById('setup-name-group'),
   setupConfirmGroup: document.getElementById('setup-confirm-group'),
   authName: document.getElementById('auth-name'),
@@ -165,6 +166,7 @@ async function initAuthScreen() {
     state.needsInitialSetup = Boolean(status.needsInitialSetup);
     const isLocalMode = Boolean(status.localMode);
     if (state.needsInitialSetup) {
+      if (els.tabMasterLogin) els.tabMasterLogin.textContent = 'Super Admin Setup';
       els.authModeBadge.textContent = isLocalMode
         ? 'LOCAL PC MODE — FIRST-RUN SETUP'
         : 'FIRST-RUN SUPER ADMIN SETUP';
@@ -182,6 +184,7 @@ async function initAuthScreen() {
         : 'One-time setup: once created, public registration closes automatically.';
       els.authInfo.style.display = 'block';
     } else {
+      if (els.tabMasterLogin) els.tabMasterLogin.textContent = 'Master Admin Login';
       els.authModeBadge.textContent = isLocalMode
         ? 'LOCAL PC MODE — MASTER ADMIN'
         : 'SECURE SUPER ADMIN PORTAL';
@@ -191,7 +194,7 @@ async function initAuthScreen() {
       els.setupConfirmGroup.style.display = 'none';
       els.authName.required = false;
       els.authConfirm.required = false;
-      els.authSubmitBtn.textContent = 'Sign In to Master Admin';
+      els.authSubmitBtn.textContent = 'Login';
       if (isLocalMode) {
         els.authInfo.textContent = 'Local PC Mode active — signing in with your locally saved Super Admin account.';
         els.authInfo.style.display = 'block';

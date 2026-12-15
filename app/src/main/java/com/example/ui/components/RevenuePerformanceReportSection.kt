@@ -142,8 +142,9 @@ private data class PeriodMetrics(
   val revenue: Long,
   val tripExpenses: Long,
   val emiExpenses: Long,
-  val paymentsTotal: Long,
-  val otherExpenses: Long,
+  val otherPayments: Long,
+  val operationalExpenses: Long,
+  val totalOtherExpenses: Long,
   val expenses: Long,
   val gstCollected: Long,
   val netProfit: Long,
@@ -236,13 +237,13 @@ private fun buildCategoryExpenseSlices(
   summary: CategoryFinancialSummary,
 ): Pair<List<ExpenseSlice>, Long> {
   val rawItems = listOf(
-    Triple("Trip Expenses", summary.tripExpenses.total, Triple(SliceFuelRed, SliceFuelRedDark, Icons.Default.DirectionsCar)),
-    Triple("EMI Expenses", summary.emiExpenses, Triple(SliceDriverBlue, SliceDriverBlueDark, Icons.Default.AccountBalance)),
-    Triple("Payments", summary.paymentsTotal, Triple(SlicePermitsGreen, SlicePermitsGreenDark, Icons.Default.Payments)),
-    Triple("Other Expenses", summary.otherExpensesTotal, Triple(SliceOfficeAmber, SliceOfficeAmberDark, Icons.Default.BusinessCenter)),
+    Triple("Trip Expenses", summary.totalTripExpenses, Triple(SliceFuelRed, SliceFuelRedDark, Icons.Default.DirectionsCar)),
+    Triple("EMI Payments", summary.emiExpenses, Triple(SliceDriverBlue, SliceDriverBlueDark, Icons.Default.AccountBalance)),
+    Triple("Other Payments", summary.otherPaymentsTotal, Triple(SlicePermitsGreen, SlicePermitsGreenDark, Icons.Default.Payments)),
+    Triple("Operational Expenses", summary.operationalExpensesTotal, Triple(SliceOfficeAmber, SliceOfficeAmberDark, Icons.Default.BusinessCenter)),
   )
 
-  val total = summary.totalExpenses.coerceAtLeast(0L)
+  val total = summary.grandTotalExpenses.coerceAtLeast(0L)
   val rawPcts = rawItems.map { (_, amt, _) ->
     if (total > 0L) ((amt * 100.0) / total).roundToInt() else 0
   }.toMutableList()
@@ -329,8 +330,9 @@ private fun computeRevenuePerformanceReport(
   val monthlyRev: Long
   val monthlyTripExp: Long
   val monthlyEmiExp: Long
-  val monthlyPayExp: Long
-  val monthlyOtherExp: Long
+  val monthlyOtherPayExp: Long
+  val monthlyOperExp: Long
+  val monthlyTotalOtherExp: Long
   val monthlyExp: Long
   val monthlyGst: Long
   if (currentMonthBookings.isNotEmpty() || currentMonthPayments.isNotEmpty() || currentMonthVehicles.any { it.maintenanceCost > 0L }) {
@@ -342,20 +344,22 @@ private fun computeRevenuePerformanceReport(
     )
     monthlyCount = mSum.validBookingsCount
     monthlyRev = mSum.totalTripRevenue
-    monthlyTripExp = mSum.tripExpenses.total
+    monthlyTripExp = mSum.totalTripExpenses
     monthlyEmiExp = mSum.emiExpenses
-    monthlyPayExp = mSum.paymentsTotal
-    monthlyOtherExp = mSum.otherExpensesTotal
-    monthlyExp = mSum.totalExpenses
+    monthlyOtherPayExp = mSum.otherPaymentsTotal
+    monthlyOperExp = mSum.operationalExpensesTotal
+    monthlyTotalOtherExp = mSum.totalOtherExpenses
+    monthlyExp = mSum.grandTotalExpenses
     monthlyGst = mSum.totalGstCollected
   } else {
     monthlyCount = (yearlySummary.validBookingsCount.toDouble() / distinctActiveMonths).roundToInt()
     monthlyRev = yearlySummary.totalTripRevenue / distinctActiveMonths
-    monthlyTripExp = yearlySummary.tripExpenses.total / distinctActiveMonths
+    monthlyTripExp = yearlySummary.totalTripExpenses / distinctActiveMonths
     monthlyEmiExp = yearlySummary.emiExpenses / distinctActiveMonths
-    monthlyPayExp = yearlySummary.paymentsTotal / distinctActiveMonths
-    monthlyOtherExp = yearlySummary.otherExpensesTotal / distinctActiveMonths
-    monthlyExp = monthlyTripExp + monthlyEmiExp + monthlyPayExp + monthlyOtherExp
+    monthlyOtherPayExp = yearlySummary.otherPaymentsTotal / distinctActiveMonths
+    monthlyOperExp = yearlySummary.operationalExpensesTotal / distinctActiveMonths
+    monthlyTotalOtherExp = monthlyEmiExp + monthlyOtherPayExp + monthlyOperExp
+    monthlyExp = monthlyTripExp + monthlyTotalOtherExp
     monthlyGst = yearlySummary.totalGstCollected / distinctActiveMonths
   }
   val monthlyNet = monthlyRev - monthlyExp - monthlyGst
@@ -394,8 +398,9 @@ private fun computeRevenuePerformanceReport(
   val dailyRev: Long
   val dailyTripExp: Long
   val dailyEmiExp: Long
-  val dailyPayExp: Long
-  val dailyOtherExp: Long
+  val dailyOtherPayExp: Long
+  val dailyOperExp: Long
+  val dailyTotalOtherExp: Long
   val dailyExp: Long
   val dailyGst: Long
   when {
@@ -408,11 +413,12 @@ private fun computeRevenuePerformanceReport(
       )
       dailyCount = dSum.validBookingsCount
       dailyRev = dSum.totalTripRevenue
-      dailyTripExp = dSum.tripExpenses.total
+      dailyTripExp = dSum.totalTripExpenses
       dailyEmiExp = dSum.emiExpenses
-      dailyPayExp = dSum.paymentsTotal
-      dailyOtherExp = dSum.otherExpensesTotal
-      dailyExp = dSum.totalExpenses
+      dailyOtherPayExp = dSum.otherPaymentsTotal
+      dailyOperExp = dSum.operationalExpensesTotal
+      dailyTotalOtherExp = dSum.totalOtherExpenses
+      dailyExp = dSum.grandTotalExpenses
       dailyGst = dSum.totalGstCollected
     }
     distinctActiveDaysInMonth > 0 -> {
@@ -420,19 +426,21 @@ private fun computeRevenuePerformanceReport(
       dailyRev = monthlyRev / distinctActiveDaysInMonth
       dailyTripExp = monthlyTripExp / distinctActiveDaysInMonth
       dailyEmiExp = monthlyEmiExp / distinctActiveDaysInMonth
-      dailyPayExp = monthlyPayExp / distinctActiveDaysInMonth
-      dailyOtherExp = monthlyOtherExp / distinctActiveDaysInMonth
-      dailyExp = dailyTripExp + dailyEmiExp + dailyPayExp + dailyOtherExp
+      dailyOtherPayExp = monthlyOtherPayExp / distinctActiveDaysInMonth
+      dailyOperExp = monthlyOperExp / distinctActiveDaysInMonth
+      dailyTotalOtherExp = dailyEmiExp + dailyOtherPayExp + dailyOperExp
+      dailyExp = dailyTripExp + dailyTotalOtherExp
       dailyGst = monthlyGst / distinctActiveDaysInMonth
     }
     distinctActiveDaysInYear > 0 -> {
       dailyCount = (yearlySummary.validBookingsCount.toDouble() / distinctActiveDaysInYear).roundToInt()
       dailyRev = yearlySummary.totalTripRevenue / distinctActiveDaysInYear
-      dailyTripExp = yearlySummary.tripExpenses.total / distinctActiveDaysInYear
+      dailyTripExp = yearlySummary.totalTripExpenses / distinctActiveDaysInYear
       dailyEmiExp = yearlySummary.emiExpenses / distinctActiveDaysInYear
-      dailyPayExp = yearlySummary.paymentsTotal / distinctActiveDaysInYear
-      dailyOtherExp = yearlySummary.otherExpensesTotal / distinctActiveDaysInYear
-      dailyExp = dailyTripExp + dailyEmiExp + dailyPayExp + dailyOtherExp
+      dailyOtherPayExp = yearlySummary.otherPaymentsTotal / distinctActiveDaysInYear
+      dailyOperExp = yearlySummary.operationalExpensesTotal / distinctActiveDaysInYear
+      dailyTotalOtherExp = dailyEmiExp + dailyOtherPayExp + dailyOperExp
+      dailyExp = dailyTripExp + dailyTotalOtherExp
       dailyGst = yearlySummary.totalGstCollected / distinctActiveDaysInYear
     }
     else -> {
@@ -440,8 +448,9 @@ private fun computeRevenuePerformanceReport(
       dailyRev = 0L
       dailyTripExp = 0L
       dailyEmiExp = 0L
-      dailyPayExp = 0L
-      dailyOtherExp = 0L
+      dailyOtherPayExp = 0L
+      dailyOperExp = 0L
+      dailyTotalOtherExp = 0L
       dailyExp = 0L
       dailyGst = 0L
     }
@@ -469,8 +478,9 @@ private fun computeRevenuePerformanceReport(
       revenue = dailyRev,
       tripExpenses = dailyTripExp,
       emiExpenses = dailyEmiExp,
-      paymentsTotal = dailyPayExp,
-      otherExpenses = dailyOtherExp,
+      otherPayments = dailyOtherPayExp,
+      operationalExpenses = dailyOperExp,
+      totalOtherExpenses = dailyTotalOtherExp,
       expenses = dailyExp,
       gstCollected = dailyGst,
       netProfit = dailyNet,
@@ -482,8 +492,9 @@ private fun computeRevenuePerformanceReport(
       revenue = monthlyRev,
       tripExpenses = monthlyTripExp,
       emiExpenses = monthlyEmiExp,
-      paymentsTotal = monthlyPayExp,
-      otherExpenses = monthlyOtherExp,
+      otherPayments = monthlyOtherPayExp,
+      operationalExpenses = monthlyOperExp,
+      totalOtherExpenses = monthlyTotalOtherExp,
       expenses = monthlyExp,
       gstCollected = monthlyGst,
       netProfit = monthlyNet,
@@ -493,11 +504,12 @@ private fun computeRevenuePerformanceReport(
     yearly = PeriodMetrics(
       bookingsCount = yearlySummary.validBookingsCount,
       revenue = yearlySummary.totalTripRevenue,
-      tripExpenses = yearlySummary.tripExpenses.total,
+      tripExpenses = yearlySummary.totalTripExpenses,
       emiExpenses = yearlySummary.emiExpenses,
-      paymentsTotal = yearlySummary.paymentsTotal,
-      otherExpenses = yearlySummary.otherExpensesTotal,
-      expenses = yearlySummary.totalExpenses,
+      otherPayments = yearlySummary.otherPaymentsTotal,
+      operationalExpenses = yearlySummary.operationalExpensesTotal,
+      totalOtherExpenses = yearlySummary.totalOtherExpenses,
+      expenses = yearlySummary.grandTotalExpenses,
       gstCollected = yearlySummary.totalGstCollected,
       netProfit = yearlySummary.netProfit,
       marginPercent = computeMargin(yearlySummary.netProfit, yearlySummary.totalTripRevenue),
@@ -1460,12 +1472,12 @@ private fun TravelIndicatorCard(
           value = formatCompactInr(metrics.revenue),
         )
         IndicatorBulletLine(
-          label = "Total Expenses",
+          label = "Grand Total Expenses",
           value = formatCompactInr(metrics.expenses),
         )
         if (metrics.expenses > 0L) {
           Text(
-            text = "Trip: ${formatCompactInr(metrics.tripExpenses, true)} • EMI: ${formatCompactInr(metrics.emiExpenses, true)} • Pay: ${formatCompactInr(metrics.paymentsTotal, true)} • Other: ${formatCompactInr(metrics.otherExpenses, true)}",
+            text = "Trip: ${formatCompactInr(metrics.tripExpenses, true)} • EMI: ${formatCompactInr(metrics.emiExpenses, true)} • Other Pay: ${formatCompactInr(metrics.otherPayments, true)} • Oper: ${formatCompactInr(metrics.operationalExpenses, true)}",
             color = ReportMuted,
             fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
@@ -1538,10 +1550,10 @@ private fun CategoryWisePerformanceBreakdownCard(
 
       HorizontalDivider(color = ReportDivider.copy(alpha = 0.6f))
 
-      // 2. Trip Expenses (Fuel, Driver Bata, Toll Gate, Parking, Other Trip)
+      // SECTION A: TRIP EXPENSES (Strictly Trip Expenses form fields only)
       PerformanceBreakdownRow(
-        label = "Trip Expenses",
-        value = formatInr(summary.tripExpenses.total),
+        label = "A. Total Trip Expenses",
+        value = formatInr(summary.totalTripExpenses),
         accent = SliceFuelRed,
         isBold = true,
       )
@@ -1550,33 +1562,44 @@ private fun CategoryWisePerformanceBreakdownCard(
           .fillMaxWidth()
           .clip(RoundedCornerShape(10.dp))
           .background(Color(0xFFFFF7F5))
-          .border(1.dp, SliceFuelRed.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
+          .border(1.dp, SliceFuelRed.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
           .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
       ) {
-        PerformanceSubRow("Toll Gate", formatInr(summary.tripExpenses.tollGate))
+        PerformanceSubRow("Toll Gate Charges", formatInr(summary.tripExpenses.tollGate))
         PerformanceSubRow("Driver Bata", formatInr(summary.tripExpenses.driverBata))
-        PerformanceSubRow("Parking", formatInr(summary.tripExpenses.parking))
+        PerformanceSubRow("Parking Charges", formatInr(summary.tripExpenses.parking))
         PerformanceSubRow("Fuel / Diesel", formatInr(summary.tripExpenses.fuel))
-        PerformanceSubRow("Other Trip Expenses", formatInr(summary.tripExpenses.otherTrip))
+        PerformanceSubRow("Other Trip-Related Expenses", formatInr(summary.tripExpenses.otherTrip))
       }
 
-      // 3. EMI Expenses
+      HorizontalDivider(color = ReportDivider.copy(alpha = 0.6f))
+
+      // SECTION B: OTHER EXPENSES (EMI + Other Payments + Operational Expenses)
+      Text(
+        text = "B. OTHER EXPENSES (SEPARATE FROM TRIP EXPENSES)",
+        color = ReportMuted,
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = 0.3.sp,
+      )
+
+      // B1. Total EMI Expenses
       PerformanceBreakdownRow(
-        label = "EMI Expenses (${summary.emiCount} Entries)",
+        label = "Total EMI Expenses (${summary.emiCount} Entries)",
         value = formatInr(summary.emiExpenses),
         accent = SliceDriverBlue,
         isBold = true,
       )
 
-      // 4. Total Payments (Category-wise, excluding EMI & Other)
+      // B2. Total Other Payments
       PerformanceBreakdownRow(
-        label = "Total Payments (${summary.paymentsCount} Entries)",
-        value = formatInr(summary.paymentsTotal),
+        label = "Total Other Payments (${summary.otherPaymentsCount} Entries)",
+        value = formatInr(summary.otherPaymentsTotal),
         accent = SlicePermitsGreen,
         isBold = true,
       )
-      if (summary.paymentCategoryBreakdown.isNotEmpty()) {
+      if (summary.otherPaymentCategoryBreakdown.isNotEmpty()) {
         Column(
           modifier = Modifier
             .fillMaxWidth()
@@ -1586,40 +1609,48 @@ private fun CategoryWisePerformanceBreakdownCard(
             .padding(horizontal = 10.dp, vertical = 7.dp),
           verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-          summary.paymentCategoryBreakdown.forEach { item ->
+          summary.otherPaymentCategoryBreakdown.forEach { item ->
             PerformanceSubRow("${item.category} (${item.count})", formatInr(item.amount))
           }
         }
       }
 
-      // 5. Other Expenses (Other operational payments + Vehicle Maintenance)
+      // B3. Total Operational Expenses (Vehicle, Maintenance, Office/Business, Other Operational)
       PerformanceBreakdownRow(
-        label = "Other Expenses",
-        value = formatInr(summary.otherExpensesTotal),
+        label = "Total Operational Expenses (${summary.operationalExpensesCount} Entries)",
+        value = formatInr(summary.operationalExpensesTotal),
         accent = SliceOfficeAmberDark,
         isBold = true,
       )
-      if (summary.otherPaymentExpenses > 0L || summary.vehicleMaintenanceExpenses > 0L) {
-        Column(
-          modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFFFFFBEB))
-            .border(1.dp, SliceOfficeAmber.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-          verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-          PerformanceSubRow("Other Business / Operational (${summary.otherPaymentCount})", formatInr(summary.otherPaymentExpenses))
-          PerformanceSubRow("Vehicle Fleet Maintenance (${summary.vehicleMaintenanceCount})", formatInr(summary.vehicleMaintenanceExpenses))
-        }
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(10.dp))
+          .background(Color(0xFFFFFBEB))
+          .border(1.dp, SliceOfficeAmber.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
+          .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+      ) {
+        PerformanceSubRow("Vehicle Expenses (${summary.vehicleExpensesCount})", formatInr(summary.vehicleExpenses))
+        PerformanceSubRow("Maintenance Expenses (${summary.maintenanceTotalCount})", formatInr(summary.maintenanceExpensesTotal))
+        PerformanceSubRow("Office / Business Expenses (${summary.officeBusinessCount})", formatInr(summary.officeBusinessExpenses))
+        PerformanceSubRow("Other Operational Expenses (${summary.otherOperationalCount})", formatInr(summary.otherOperationalExpenses))
       }
+
+      // B. Total Other Expenses
+      PerformanceBreakdownRow(
+        label = "Total Other Expenses (EMI + Other Payments + Operational)",
+        value = formatInr(summary.totalOtherExpenses),
+        accent = ReportNavy,
+        isBold = true,
+      )
 
       HorizontalDivider(color = ReportDivider)
 
-      // 6. Total Expenses
+      // Grand Total Expenses
       PerformanceBreakdownRow(
-        label = "Total Expenses (Trip + EMI + Payments + Other)",
-        value = formatInr(summary.totalExpenses),
+        label = "Grand Total Expenses (Trip Expenses + Other Expenses)",
+        value = formatInr(summary.grandTotalExpenses),
         accent = SliceFuelRedDark,
         isBold = true,
       )
@@ -1633,7 +1664,7 @@ private fun CategoryWisePerformanceBreakdownCard(
         )
       }
 
-      // 7. Net Profit
+      // Net Profit
       Surface(
         color = if (summary.netProfit >= 0L) Color(0xFFE7F7F0) else Color(0xFFFEF2F2),
         shape = RoundedCornerShape(10.dp),

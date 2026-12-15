@@ -66,10 +66,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.AuthScreen
+import com.example.auth.CompanyRegistration
 import com.example.auth.EmailAuthStore
 import com.example.auth.MandatoryPasswordChangeScreen
+import com.example.auth.SubscriptionStatus
 import com.example.auth.SubscriptionStore
 import com.example.auth.attemptAutoSignIn
+import com.example.auth.onGoogleSignInClicked
 import com.example.auth.signOut
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -216,6 +219,17 @@ fun AppNavigation() {
           currentUserId = workspaceUserId,
           userEmail = activeEmail,
           useCloudFirestore = false,
+          onEnableCloudSync = {
+            onGoogleSignInClicked(
+              context = context,
+              credentialManager = credentialManager,
+              onAuthSuccess = {
+                firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+              },
+              onAuthError = { },
+              scope = scope
+            )
+          },
           onSignedOut = {
             isEmailLoggedIn = false
             mustChangePassword = false
@@ -242,6 +256,7 @@ fun FleetCrmCommandCenterScreen(
   currentUserId: String,
   userEmail: String,
   useCloudFirestore: Boolean = false,
+  onEnableCloudSync: (() -> Unit)? = null,
   onSignedOut: () -> Unit = {},
 ) {
   val viewModel: CrmViewModel = viewModel(
@@ -271,6 +286,8 @@ fun FleetCrmCommandCenterScreen(
   val agencyName by viewModel.agencyName.collectAsStateWithLifecycle()
   val agencyGstin by viewModel.agencyGstin.collectAsStateWithLifecycle()
   val defaultGstPercent by viewModel.defaultGstPercent.collectAsStateWithLifecycle()
+  val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+  val cloudWorkspaceProfile by viewModel.workspaceProfileState.collectAsStateWithLifecycle()
 
   val bookingsState by viewModel.bookingsState.collectAsStateWithLifecycle()
   val driversState by viewModel.driversState.collectAsStateWithLifecycle()
@@ -300,13 +317,89 @@ fun FleetCrmCommandCenterScreen(
   val effectiveSection = if (hasSubscriptionAccess) selectedSection else CrmSection.SUBSCRIPTION
   val resolvedCompanyName = agencyName.ifBlank { companyRegistration?.companyName.orEmpty() }.trim()
 
-  LaunchedEffect(currentUserId) {
+  LaunchedEffect(currentUserId, useCloudFirestore) {
     val saved = com.example.auth.UserAccountsStore.getSavedAgencySettings(context, currentUserId)
     val reg = SubscriptionStore.getCompanyRegistration(context, currentUserId)
     val initialName = saved.agencyName.ifBlank { reg?.companyName.orEmpty() }
     val initialGstin = saved.agencyGstin.ifBlank { reg?.gstin.orEmpty() }
     if (initialName.isNotBlank() || initialGstin.isNotBlank() || saved.defaultGstPercent > 0) {
       viewModel.updateSystemSettings(initialName, initialGstin, saved.defaultGstPercent)
+    }
+    if (useCloudFirestore) {
+      viewModel.triggerLocalToCloudMigration(context, userEmail)
+    }
+  }
+
+  // Apply live WorkspaceProfile changes synced from Chrome / Cloud Firestore
+  LaunchedEffect(cloudWorkspaceProfile) {
+    val profile = cloudWorkspaceProfile ?: return@LaunchedEffect
+    val resolvedName = profile.agencyName.ifBlank { profile.companyName }.trim()
+    val resolvedGst = profile.agencyGstin.trim()
+    val resolvedRate = profile.defaultGstPercent.toInt().coerceIn(0, 28)
+    if (resolvedName.isNotBlank() || resolvedGst.isNotBlank() || resolvedRate != defaultGstPercent) {
+      viewModel.updateSystemSettings(
+        agency = resolvedName.ifBlank { agencyName },
+        gstin = resolvedGst.ifBlank { agencyGstin },
+        gstSlab = resolvedRate
+      )
+      com.example.auth.UserAccountsStore.saveAgencySettings(
+        context = context,
+        userId = currentUserId,
+        agencyName = resolvedName.ifBlank { agencyName },
+        agencyGstin = resolvedGst.ifBlank { agencyGstin },
+        defaultGstPercent = resolvedRate
+      )
+    }
+    if (profile.companyName.isNotBlank()) {
+      val mergedReg = CompanyRegistration(
+        companyName = profile.companyName,
+        businessType = profile.businessType.ifBlank { "Tours & Travels" },
+        fleetSize = profile.fleetSize,
+        website = profile.website,
+        ownerName = profile.ownerName,
+        ownerDesignation = profile.ownerDesignation.ifBlank { "Proprietor" },
+        ownerPhone = profile.ownerPhone,
+        companyAddress = profile.companyAddress,
+        city = profile.city,
+        state = profile.state,
+        pincode = profile.pincode,
+        cityState = profile.cityState,
+        mobileNumber = profile.mobileNumber,
+        alternatePhone = profile.alternatePhone,
+        businessEmail = profile.businessEmail,
+        whatsappNumber = profile.whatsappNumber,
+        gstin = profile.agencyGstin,
+        panNumber = profile.panNumber,
+        defaultGstPercent = resolvedRate,
+        invoicePrefix = profile.invoicePrefix.ifBlank { "INV" },
+        companyLogoPath = companyRegistration?.companyLogoPath.orEmpty(),
+        paymentMethod = profile.paymentMethod.ifBlank { "UPI" },
+        selectedPlanId = profile.selectedPlanId.ifBlank { "MONTHLY_99" },
+        registeredAtMillis = profile.registeredAtMillis,
+      )
+      SubscriptionStore.saveCompanyRegistration(context, currentUserId, mergedReg)
+      companyRegistration = mergedReg
+    }
+    if (profile.subExpiresAtMillis > 0L) {
+      val cloudSub = SubscriptionStatus(
+        planId = profile.subPlanId.ifBlank { "TRIAL_1_DAY" },
+        planName = profile.subPlanName.ifBlank { "Active Plan" },
+        priceInr = profile.subPriceInr.toInt(),
+        isTrial = profile.subIsTrial,
+        couponCode = profile.subCouponCode,
+        activatedAtMillis = profile.subActivatedAtMillis,
+        expiresAtMillis = profile.subExpiresAtMillis
+      )
+      val localExp = subscriptionStatus?.expiresAtMillis ?: 0L
+      if (cloudSub.expiresAtMillis >= localExp) {
+        val wasLocked = subscriptionStatus?.isActive() != true
+        SubscriptionStore.saveStatusFromCloud(context, currentUserId, cloudSub)
+        subscriptionStatus = cloudSub
+        if (wasLocked && cloudSub.isActive()) {
+          subscriptionGateError = null
+          viewModel.selectSection(CrmSection.DASHBOARD)
+        }
+      }
     }
   }
 
@@ -565,6 +658,8 @@ fun FleetCrmCommandCenterScreen(
             isBusy = isActionBusy,
             selectedSection = effectiveSection,
             companyName = resolvedCompanyName,
+            syncStatus = syncStatus,
+            onEnableCloudSync = if (useCloudFirestore) null else onEnableCloudSync,
             onOpenDrawer = { isSidebarOpen = true },
             onLoadDemoData = { viewModel.loadLiveDemoData() },
             onNewBooking = {
@@ -688,14 +783,17 @@ fun FleetCrmCommandCenterScreen(
                 val cleanGstin = g.trim()
                 viewModel.updateSystemSettings(cleanAgency, cleanGstin, s)
                 com.example.auth.UserAccountsStore.saveAgencySettings(context, currentUserId, cleanAgency, cleanGstin, s)
-                companyRegistration?.let { reg ->
-                  val updatedReg = reg.copy(
+                val updatedReg = companyRegistration?.let { reg ->
+                  reg.copy(
                     companyName = cleanAgency.ifBlank { reg.companyName },
-                    gstin = cleanGstin
-                  )
-                  SubscriptionStore.saveCompanyRegistration(context, currentUserId, updatedReg)
-                  companyRegistration = updatedReg
+                    gstin = cleanGstin,
+                    defaultGstPercent = s
+                  ).also {
+                    SubscriptionStore.saveCompanyRegistration(context, currentUserId, it)
+                    companyRegistration = it
+                  }
                 }
+                viewModel.syncWorkspaceProfileToCloud(cleanAgency, cleanGstin, s, updatedReg, subscriptionStatus)
               },
               onLoadDemoData = { viewModel.loadLiveDemoData() },
               onSignOut = {
@@ -794,12 +892,26 @@ fun FleetCrmCommandCenterScreen(
                   agencyGstin = cleanReg.gstin,
                   defaultGstPercent = cleanReg.defaultGstPercent
                 )
+                viewModel.syncWorkspaceProfileToCloud(
+                  agencyName = cleanReg.companyName,
+                  agencyGstin = cleanReg.gstin,
+                  defaultGstPercent = cleanReg.defaultGstPercent,
+                  companyReg = cleanReg,
+                  subscription = subscriptionStatus
+                )
               },
               onRedeemTrialCoupon = { rawCode ->
                 val (newStatus, err) = SubscriptionStore.redeemTrialCoupon(context, currentUserId, rawCode)
                 if (newStatus != null) {
                   subscriptionStatus = newStatus
                   subscriptionGateError = null
+                  viewModel.syncWorkspaceProfileToCloud(
+                    agencyName = agencyName,
+                    agencyGstin = agencyGstin,
+                    defaultGstPercent = defaultGstPercent,
+                    companyReg = companyRegistration,
+                    subscription = newStatus
+                  )
                   viewModel.selectSection(CrmSection.DASHBOARD)
                 }
                 err
@@ -809,6 +921,13 @@ fun FleetCrmCommandCenterScreen(
                 if (newStatus != null) {
                   subscriptionStatus = newStatus
                   subscriptionGateError = null
+                  viewModel.syncWorkspaceProfileToCloud(
+                    agencyName = agencyName,
+                    agencyGstin = agencyGstin,
+                    defaultGstPercent = defaultGstPercent,
+                    companyReg = companyRegistration,
+                    subscription = newStatus
+                  )
                   viewModel.selectSection(CrmSection.DASHBOARD)
                 }
               },
@@ -833,6 +952,13 @@ fun FleetCrmCommandCenterScreen(
                 if (newStatus != null) {
                   subscriptionStatus = newStatus
                   subscriptionGateError = null
+                  viewModel.syncWorkspaceProfileToCloud(
+                    agencyName = cleanReg.companyName,
+                    agencyGstin = nextGstin,
+                    defaultGstPercent = cleanReg.defaultGstPercent,
+                    companyReg = cleanReg,
+                    subscription = newStatus
+                  )
                   viewModel.selectSection(CrmSection.DASHBOARD)
                 }
               },
@@ -1027,6 +1153,7 @@ fun FleetCrmCommandCenterScreen(
           tollExpense = tollExp,
           parkingExpense = parkingExp,
           otherExpense = otherExp,
+          pickupTime = pickupTime,
           onSaved = { _ ->
             // Automatic alarms are strictly restricted to leads created via the New Lead Entry Form
             reminderRefreshTick++
