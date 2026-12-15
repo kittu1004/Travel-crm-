@@ -162,6 +162,7 @@ let state = {
   customers: [],
   payments: [],
   teamUsers: [],
+  storageFiles: [],
   isTeamUserFormOpen: false,
   editingTeamUserId: null,
   teamUserFormError: '',
@@ -1439,12 +1440,84 @@ function renderSheetHtmlToCanvasForPdf(docTitle, innerBodyHtml) {
   return canvas;
 }
 
-function triggerStandaloneDocDownload(fileName, docTitle, innerBodyHtml) {
+function measureUtf8ByteLength(value) {
+  const str = typeof value === 'string' ? value : JSON.stringify(value == null ? '' : value);
+  if (!str) return 0;
+  try {
+    if (typeof TextEncoder !== 'undefined') {
+      return new TextEncoder().encode(str).length;
+    }
+  } catch (_) {}
+  try {
+    return unescape(encodeURIComponent(str)).length;
+  } catch (_) {
+    return str.length;
+  }
+}
+
+function measureDataUrlByteSize(dataUrl) {
+  const raw = String(dataUrl || '');
+  if (!raw) return 0;
+  const commaIdx = raw.indexOf(',');
+  if (commaIdx < 0) return measureUtf8ByteLength(raw);
+  const meta = raw.slice(0, commaIdx);
+  const body = raw.slice(commaIdx + 1).trim();
+  if (/;base64/i.test(meta)) {
+    const padding = body.endsWith('==') ? 2 : body.endsWith('=') ? 1 : 0;
+    return Math.max(0, Math.floor((body.length * 3) / 4) - padding);
+  }
+  return measureUtf8ByteLength(body);
+}
+
+function recordGeneratedStorageFile(entry) {
+  if (!entry || !entry.fileKey) return;
+  const sizeBytes = Math.max(0, Math.round(Number(entry.sizeBytes || 0)));
+  if (sizeBytes <= 0) return;
+  if (!Array.isArray(state.storageFiles)) state.storageFiles = [];
+  const fileKey = String(entry.fileKey).trim();
+  const nowIso = new Date().toISOString();
+  const normalized = {
+    fileKey,
+    bookingRef: String(entry.bookingRef || '').trim(),
+    fileName: String(entry.fileName || 'CRM_Document.pdf').trim(),
+    category: String(entry.category || 'pdf').trim(),
+    mimeType: String(entry.mimeType || 'application/pdf').trim(),
+    sizeBytes,
+    source: String(entry.source || 'web_crm_pdf').trim(),
+    uploadedAt: entry.uploadedAt || nowIso,
+    updatedAt: nowIso
+  };
+  const existingIdx = state.storageFiles.findIndex(f => String(f.fileKey || '') === fileKey);
+  if (existingIdx >= 0) {
+    normalized.uploadedAt = state.storageFiles[existingIdx].uploadedAt || normalized.uploadedAt;
+    state.storageFiles[existingIdx] = normalized;
+  } else {
+    state.storageFiles.push(normalized);
+  }
+  persistLocalCacheOnly();
+  syncSavedDataToMasterAdmin();
+}
+
+function triggerStandaloneDocDownload(fileName, docTitle, innerBodyHtml, options = {}) {
   const cleanName = String(fileName || docTitle || 'CRM_Document').replace(/\.(html|pdf)$/i, '');
   const pdfFileName = `${cleanName}.pdf`;
   const canvas = renderSheetHtmlToCanvasForPdf(docTitle, innerBodyHtml);
   const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.95);
   const pdfBytes = buildPdfBytesFromJpegDataUrl(jpegDataUrl, canvas.width, canvas.height);
+
+  try {
+    const bookingRef = String((options && options.bookingRef) || '').trim();
+    const fileKey = String((options && options.fileKey) || `pdf:${bookingRef ? bookingRef + ':' : ''}${pdfFileName.toLowerCase()}`);
+    recordGeneratedStorageFile({
+      fileKey,
+      bookingRef,
+      fileName: pdfFileName,
+      category: 'pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: pdfBytes.byteLength,
+      source: 'web_crm_pdf'
+    });
+  } catch (_) {}
 
   const blob = new Blob([pdfBytes], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
@@ -1960,6 +2033,7 @@ function persistLocalCacheOnly() {
     customers: state.customers,
     payments: state.payments,
     teamUsers: state.teamUsers || [],
+    storageFiles: Array.isArray(state.storageFiles) ? state.storageFiles : [],
     subscription: state.subscription,
     companyRegistration: state.companyRegistration,
     settings: state.settings
@@ -2342,6 +2416,7 @@ function loadUserData(accountKey) {
       state.customers = [];
       state.payments = [];
       state.teamUsers = [];
+      state.storageFiles = [];
       state.subscription = null;
       state.companyRegistration = null;
       return;
@@ -2354,6 +2429,7 @@ function loadUserData(accountKey) {
     state.customers = parsed.customers || [];
     state.payments = parsed.payments || [];
     state.teamUsers = Array.isArray(parsed.teamUsers) ? parsed.teamUsers : [];
+    state.storageFiles = Array.isArray(parsed.storageFiles) ? parsed.storageFiles : [];
     state.subscription = parsed.subscription || null;
     state.companyRegistration = parsed.companyRegistration || null;
     if (state.companyRegistration && state.companyRegistration.selectedPlanId) {
@@ -2380,6 +2456,113 @@ function saveUserData() {
 }
 
 let masterAdminSyncTimer = null;
+function buildWebStorageTelemetryPayload() {
+  const customerDataBytes = (state.customers || []).reduce(
+    (sum, c) => sum + measureUtf8ByteLength(c),
+    0
+  );
+
+  // Exclude embedded base64 dataUrls from DB bytes so uploaded files are never double-counted
+  const sanitizedDrivers = (state.drivers || []).map(drv => {
+    const { uploadedDocs, ...rest } = drv || {};
+    const docRefs = Array.isArray(uploadedDocs)
+      ? uploadedDocs.map(({ dataUrl, ...meta }) => meta)
+      : [];
+    return { ...rest, uploadedDocs: docRefs };
+  });
+  const sanitizedReg = state.companyRegistration
+    ? (() => {
+        const { companyLogoDataUrl, ...rest } = state.companyRegistration;
+        return rest;
+      })()
+    : null;
+
+  const otherDbBytes =
+    measureUtf8ByteLength(state.vehicles || []) +
+    measureUtf8ByteLength(sanitizedDrivers) +
+    measureUtf8ByteLength(state.leads || []) +
+    measureUtf8ByteLength(state.payments || []) +
+    measureUtf8ByteLength(state.teamUsers || []) +
+    measureUtf8ByteLength(state.settings || {}) +
+    (sanitizedReg ? measureUtf8ByteLength(sanitizedReg) : 0);
+
+  const fileMap = new Map();
+  const addUniqueFile = (item) => {
+    if (!item || !item.file_key) return;
+    const key = String(item.file_key).trim();
+    const sizeBytes = Math.max(0, Math.round(Number(item.size_bytes || 0)));
+    if (!key || sizeBytes <= 0) return;
+    if (!fileMap.has(key)) {
+      fileMap.set(key, { ...item, file_key: key, size_bytes: sizeBytes });
+    }
+  };
+
+  // 1. Generated PDFs & booking documents tracked in state.storageFiles
+  (Array.isArray(state.storageFiles) ? state.storageFiles : []).forEach((f, idx) => {
+    addUniqueFile({
+      file_key: String(f.fileKey || `stored-file:${idx}`),
+      booking_ref: String(f.bookingRef || '').trim(),
+      file_name: String(f.fileName || 'Document.pdf'),
+      file_category: String(f.category || 'pdf'),
+      mime_type: String(f.mimeType || 'application/pdf'),
+      size_bytes: Number(f.sizeBytes || 0),
+      source: String(f.source || 'web_crm_pdf'),
+      uploaded_at: f.uploadedAt || new Date().toISOString()
+    });
+  });
+
+  // 2. Driver uploaded KYC documents & selfies
+  (state.drivers || []).forEach((drv, dIdx) => {
+    const docs = Array.isArray(drv && drv.uploadedDocs) ? drv.uploadedDocs : [];
+    docs.forEach((doc, docIdx) => {
+      const exactBytes = Number(doc.sizeBytes || 0) > 0
+        ? Number(doc.sizeBytes)
+        : (doc.dataUrl ? measureDataUrlByteSize(doc.dataUrl) : Math.max(0, Math.round(Number(doc.sizeKb || 0) * 1024)));
+      const mime = String(doc.mimeType || '').toLowerCase();
+      const name = String(doc.fileName || doc.docLabel || 'driver_document');
+      const isPdf = mime.includes('pdf') || /\.pdf$/i.test(name);
+      const isOther = mime.startsWith('image/') && String(doc.docKey || '').toLowerCase() === 'selfie';
+      addUniqueFile({
+        file_key: `driver-doc:${drv.id || dIdx}:${doc.id || docIdx}`,
+        booking_ref: '',
+        file_name: name,
+        file_category: isPdf ? 'pdf' : (isOther ? 'other_file' : 'document'),
+        mime_type: doc.mimeType || '',
+        size_bytes: exactBytes,
+        source: 'web_crm_driver_doc',
+        uploaded_at: doc.uploadedAt || new Date().toISOString()
+      });
+    });
+  });
+
+  // 3. Company branding logo file (if uploaded)
+  if (state.companyRegistration && state.companyRegistration.companyLogoDataUrl) {
+    const logoBytes = measureDataUrlByteSize(state.companyRegistration.companyLogoDataUrl);
+    if (logoBytes > 0) {
+      addUniqueFile({
+        file_key: 'company-logo',
+        booking_ref: '',
+        file_name: state.companyRegistration.companyLogoName || 'company_logo.png',
+        file_category: 'other_file',
+        mime_type: 'image/png',
+        size_bytes: logoBytes,
+        source: 'web_crm_logo',
+        uploaded_at: state.companyRegistration.registeredAt
+          ? new Date(Number(state.companyRegistration.registeredAt)).toISOString()
+          : new Date().toISOString()
+      });
+    }
+  }
+
+  return {
+    storage: {
+      customer_data_bytes: customerDataBytes,
+      other_db_bytes: otherDbBytes
+    },
+    storage_files: Array.from(fileMap.values())
+  };
+}
+
 function syncSavedDataToMasterAdmin() {
   const reg = state.companyRegistration || null;
   const email = ((reg && reg.businessEmail) || state.activeEmail || '').trim().toLowerCase();
@@ -2387,15 +2570,20 @@ function syncSavedDataToMasterAdmin() {
   if (masterAdminSyncTimer) clearTimeout(masterAdminSyncTimer);
   masterAdminSyncTimer = setTimeout(() => {
     try {
-      const bookingsPayload = (state.bookings || []).slice(0, 200).map((b, idx) => ({
-        ref: String(b.id || `WEB-${idx + 1}`),
-        customer_name: b.customerName || 'Customer',
-        route: [b.pickupLocation, b.dropLocation].filter(Boolean).join(' -> ') || b.tripPackage || 'Trip',
-        amount_inr: Number(b.totalAmount || b.baseAmount || 0),
-        status: b.tripStatus || 'Active',
-        booking_date: b.tripDate || new Date().toISOString().slice(0, 10)
-      }));
+      const bookingsPayload = (state.bookings || []).map((b, idx) => {
+        const bookingDate = b.tripDate || new Date().toISOString().slice(0, 10);
+        return {
+          ref: String(b.id || `WEB-${idx + 1}`),
+          customer_name: b.customerName || 'Customer',
+          route: [b.pickupLocation, b.dropLocation].filter(Boolean).join(' -> ') || b.tripPackage || 'Trip',
+          amount_inr: Number(b.totalAmount || b.baseAmount || 0),
+          status: b.tripStatus || 'Active',
+          booking_date: bookingDate,
+          data_size_bytes: measureUtf8ByteLength(b)
+        };
+      });
 
+      const telemetry = buildWebStorageTelemetryPayload();
       const firstCustomerPhone = (reg && reg.mobileNumber) || (state.customers || []).find(c => c.phone)?.phone || '';
       const resolvedCompany = (reg && reg.companyName) || (state.settings && state.settings.agencyName) || '';
       const resolvedOwner = (reg && reg.ownerName) || resolvedCompany || email.split('@')[0];
@@ -2419,6 +2607,7 @@ function syncSavedDataToMasterAdmin() {
         },
         body: JSON.stringify({
           source: 'travel_crm_website',
+          full_sync: true,
           email,
           owner_name: resolvedOwner,
           company_name: resolvedCompany,
@@ -2426,6 +2615,8 @@ function syncSavedDataToMasterAdmin() {
           address: addrParts.join(' | '),
           subscription: subPayload,
           bookings: bookingsPayload,
+          storage: telemetry.storage,
+          storage_files: telemetry.storage_files,
           stats: {
             bookings_count: (state.bookings || []).length,
             customers_count: (state.customers || []).length,
@@ -5568,6 +5759,7 @@ function handleDriverDocFileUpload(driverId, docKey, inputEl, isFormDraft = fals
     docLabel: typeMeta.label,
     fileName: file.name || 'document',
     mimeType: file.type || '',
+    sizeBytes: Math.max(0, Number(file.size) || 0),
     sizeKb: Math.max(1, Math.round((Number(file.size) || 0) / 1024)),
     uploadedAt: todayDdMmYyyy(),
     dataUrl: ''
@@ -7903,7 +8095,10 @@ function downloadBookingInvoiceDoc(bookingId) {
   const invNo = buildInvoiceNumber(b);
   const safeName = (b.customerName || 'Client').replace(/[^a-zA-Z0-9_-]/g, '_');
   const sheetHtml = renderAndroidInvoiceSheetHtml(b);
-  triggerStandaloneDocDownload(`${invNo}_${safeName}.html`, `Tax Invoice ${invNo}`, sheetHtml);
+  triggerStandaloneDocDownload(`${invNo}_${safeName}.html`, `Tax Invoice ${invNo}`, sheetHtml, {
+    bookingRef: String(b.id),
+    fileKey: `booking-invoice-pdf:${b.id}`
+  });
   showStatusBanner(`Downloaded Tax Invoice ${invNo} (${b.customerName})`);
 }
 
@@ -7995,7 +8190,10 @@ function downloadSingleTripExpenseDoc(bookingId) {
     { label: 'Net Operating Profit', value: formatRsDecimal(netProfit) }
   ];
   const sheetHtml = buildGenericAndroidSheetHtml('TRIP EXPENSE LOG', `${b.pickupLocation} to ${b.dropLocation}`, 'Completed Trip Details & Operating Expense Sheet', rows, b.driverName);
-  triggerStandaloneDocDownload(`Trip_Expense_${b.id}.pdf`, `Trip Expense - ${b.customerName}`, sheetHtml);
+  triggerStandaloneDocDownload(`Trip_Expense_${b.id}.pdf`, `Trip Expense - ${b.customerName}`, sheetHtml, {
+    bookingRef: String(b.id),
+    fileKey: `booking-expense-pdf:${b.id}`
+  });
   openPreviewSheetModal(`Trip Expense Sheet — ${b.customerName}`, sheetHtml, `Trip_Expense_${b.id}.pdf`);
 }
 
@@ -8826,6 +9024,9 @@ function setBookingStatus(id, status) {
 
 function deleteBooking(id) {
   state.bookings = state.bookings.filter(b => b.id !== id);
+  if (Array.isArray(state.storageFiles)) {
+    state.storageFiles = state.storageFiles.filter(f => String(f.bookingRef || '') !== String(id));
+  }
   saveUserData();
   renderApp();
 }

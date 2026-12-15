@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000; // 8 hours
 const SESSION_SECRET = process.env.MASTER_ADMIN_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 
+// Server-side in-memory session stores (strictly separated for Master Admin vs Tenant)
 const adminSessions = new Map();
 const tenantSessions = new Map();
 
@@ -113,9 +114,9 @@ export function verifyCsrf(req, session) {
 
 export const ROLE_PERMISSIONS = {
   super_admin: ['*'],
-  operations_admin: ['dashboard', 'companies', 'subscriptions', 'users', 'reports', 'notifications', 'tickets'],
-  billing_admin: ['dashboard', 'subscriptions', 'plans', 'payments', 'reports', 'notifications'],
-  support_admin: ['dashboard', 'companies:read', 'users:read', 'notifications', 'tickets']
+  operations_admin: ['dashboard', 'companies', 'storage', 'subscriptions', 'users', 'reports', 'notifications', 'tickets'],
+  billing_admin: ['dashboard', 'storage', 'subscriptions', 'plans', 'payments', 'reports', 'notifications'],
+  support_admin: ['dashboard', 'companies:read', 'storage', 'users:read', 'notifications', 'tickets']
 };
 
 export function hasRolePermission(role, permission) {

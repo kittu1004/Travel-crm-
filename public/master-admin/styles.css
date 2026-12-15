@@ -1630,9 +1630,211 @@ table.data-table tbody tr:hover {
   flex-shrink: 0;
 }
 
+/* ==========================================================================
+   CLOUD STORAGE MONITORING SYSTEM
+   ========================================================================== */
+.kpi-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.kpi-icon-circle.teal {
+  background: #CCFBF1;
+  color: #0D9488;
+}
+
+.kpi-card-clickable {
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.kpi-card-clickable:hover {
+  transform: translateY(-2px);
+  border-color: var(--blue-primary);
+  box-shadow: 0 10px 24px rgba(14, 122, 254, 0.12);
+}
+
+.storage-company-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.storage-company-switcher-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.storage-company-switcher-wrap label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.storage-breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.storage-breakdown-card {
+  background: #F8FAFC;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 15px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.storage-breakdown-card.total-highlight {
+  background: linear-gradient(135deg, #0C1F4A 0%, #132C63 100%);
+  border-color: #1E3A8A;
+  color: #FFFFFF;
+}
+
+.storage-breakdown-card.total-highlight .storage-cat-label,
+.storage-breakdown-card.total-highlight .storage-cat-sub {
+  color: rgba(226, 238, 255, 0.82);
+}
+
+.storage-breakdown-card.total-highlight .storage-cat-val {
+  color: #FFFFFF;
+}
+
+.storage-cat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.storage-cat-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.storage-cat-val {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+
+.storage-cat-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.storage-breakdown-visual {
+  margin-top: 6px;
+}
+
+.storage-bar-track {
+  width: 100%;
+  height: 16px;
+  border-radius: 999px;
+  background: #E2E8F0;
+  overflow: hidden;
+  display: flex;
+  gap: 2px;
+}
+
+.storage-bar-seg {
+  height: 100%;
+  transition: width 0.25s ease;
+}
+
+.storage-bar-empty {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.storage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-top: 12px;
+}
+
+.storage-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+.storage-legend-name {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.storage-legend-pct {
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+
+.storage-bar-fill {
+  background: linear-gradient(180deg, #0E7AFE 0%, #0284C7 100%);
+}
+
+.storage-toggle-group {
+  display: inline-flex;
+  background: #F1F5F9;
+  padding: 3px;
+  border-radius: 10px;
+  gap: 3px;
+}
+
+.storage-toggle-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.storage-toggle-btn.active {
+  background: #FFFFFF;
+  color: var(--blue-primary);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+.storage-mono {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.storage-section-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
 @media (max-width: 1200px) {
   .kpi-grid,
-  .kpi-grid.cols-4 { grid-template-columns: repeat(2, 1fr); }
+  .kpi-grid.cols-4,
+  .kpi-grid.cols-3,
+  .storage-breakdown-grid { grid-template-columns: repeat(2, 1fr); }
   .plans-grid { grid-template-columns: repeat(2, 1fr); }
   .dashboard-row { grid-template-columns: 1fr; }
 }
@@ -1651,8 +1853,11 @@ table.data-table tbody tr:hover {
   .workspace { padding: 16px; }
   .kpi-grid,
   .kpi-grid.cols-4,
+  .kpi-grid.cols-3,
+  .storage-breakdown-grid,
   .plans-grid,
   .settings-hub-grid,
   .form-grid-2 { grid-template-columns: 1fr; }
   .admin-meta { display: none; }
 }
+

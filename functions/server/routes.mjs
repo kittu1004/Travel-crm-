@@ -18,6 +18,15 @@ import {
   writeAuditLog,
   writeLoginHistory
 } from './security.mjs';
+import {
+  getCompanyStorageDetail,
+  getPlatformStorageOverview,
+  getStorageUsageReport,
+  measureUtf8Bytes,
+  normalizeYearMonth,
+  recalculateCompanyStorage,
+  syncCompanyStorageFiles
+} from './storage-engine.mjs';
 
 function sendJson(res, status, data) {
   const payload = JSON.stringify(data);
@@ -30,6 +39,7 @@ function sendJson(res, status, data) {
 }
 
 async function readJsonBody(req) {
+  // Firebase Cloud Functions (Express) pre-parses JSON bodies before invoking the handler
   if (req.body !== undefined && req.body !== null) {
     if (typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
       return req.body;
@@ -168,6 +178,7 @@ export async function handleApiRequest(req, res, urlObj) {
       return sendJson(res, 400, { error: 'Enter a valid email address and password.' });
     }
 
+    // Environment secret override always takes precedence when configured
     const envAdmin = getEnvMasterAdminConfig();
     if (envAdmin && timingSafeStringEqual(email, envAdmin.email)) {
       if (timingSafeStringEqual(password, envAdmin.password)) {
@@ -244,6 +255,7 @@ export async function handleApiRequest(req, res, urlObj) {
       return sendJson(res, 403, { error: 'CSRF validation failed.' });
     }
 
+    // Explicitly block cross-tenant company_id spoofing attempts
     const requestedCompanyId = urlObj.searchParams.get('company_id');
     if (requestedCompanyId && Number(requestedCompanyId) !== Number(tenantSession.companyId)) {
       writeAuditLog(db, {
@@ -267,6 +279,7 @@ export async function handleApiRequest(req, res, urlObj) {
 
   // =========================================================================
   // 2B. CRM WEBSITE & ANDROID APP LIVE DATA SYNC (/api/sync/crm-snapshot)
+  //     Write-only, strictly scoped to the syncing account's own company_id.
   // =========================================================================
   if (pathname === '/api/sync/crm-snapshot' && method === 'POST') {
     let body;
@@ -397,6 +410,7 @@ export async function handleApiRequest(req, res, urlObj) {
       `).run(nextName, nextOwner, nextMobile, nextAddr, nextPlan, nextStart, nextExpiry, nextStatus, reportedBookingsCount, company.id);
     }
 
+    // Upsert company owner in users table scoped to company.id
     const existingUser = db.prepare('SELECT id FROM users WHERE lower(email) = ?').get(email);
     if (!existingUser) {
       const nonGuessableHash = hashPassword(`${email}:${Date.now()}:${Math.random()}`);
@@ -411,6 +425,7 @@ export async function handleApiRequest(req, res, urlObj) {
       `).run(ownerName, mobileNumber, existingUser.id, company.id);
     }
 
+    // Upsert subscription + deduplicated payment/invoice if paid plan activated
     if (sub && sub.plan_id) {
       const planRow = db.prepare('SELECT id FROM subscription_plans WHERE lower(name) = lower(?)').get(planName);
       const existingSub = db.prepare('SELECT * FROM subscriptions WHERE company_id = ? ORDER BY id DESC LIMIT 1').get(company.id);
@@ -462,15 +477,39 @@ export async function handleApiRequest(req, res, urlObj) {
       }
     }
 
-    if (incomingBookings.length > 0) {
+    // Update measured CRM customer & operational DB byte telemetry on the company row
+    const storageTelemetry = body.storage && typeof body.storage === 'object' ? body.storage : {};
+    const customersCount = Math.max(
+      0,
+      Math.min(10000000, Math.round(Number(body.stats?.customers_count ?? storageTelemetry.customers_count) || 0))
+    );
+    const hasCustomerBytes = storageTelemetry.customer_data_bytes !== undefined && storageTelemetry.customer_data_bytes !== null;
+    const customerDataBytes = hasCustomerBytes
+      ? Math.max(0, Math.min(2 * 1024 * 1024 * 1024, Math.round(Number(storageTelemetry.customer_data_bytes) || 0)))
+      : (Number(company.customer_data_bytes) || 0);
+    const hasOtherDbBytes = storageTelemetry.other_db_bytes !== undefined && storageTelemetry.other_db_bytes !== null;
+    const otherDbBytes = hasOtherDbBytes
+      ? Math.max(0, Math.min(2 * 1024 * 1024 * 1024, Math.round(Number(storageTelemetry.other_db_bytes) || 0)))
+      : (Number(company.other_db_bytes) || 0);
+
+    db.prepare(`
+      UPDATE companies
+      SET customers_count = ?, customer_data_bytes = ?, other_db_bytes = ?, updated_at = datetime('now')
+      WHERE id = ?
+    `).run(customersCount, customerDataBytes, otherDbBytes, company.id);
+
+    // Sync tenant bookings scoped strictly to company.id with exact per-booking byte size
+    const isFullSync = Boolean(body.full_sync);
+    const activeBookingRefs = new Set();
+    if (incomingBookings.length > 0 || isFullSync) {
       const checkBooking = db.prepare('SELECT id FROM company_bookings WHERE booking_ref = ?');
       const insertBooking = db.prepare(`
-        INSERT INTO company_bookings (company_id, booking_ref, customer_name, route, amount_inr, status, booking_date)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO company_bookings (company_id, booking_ref, customer_name, route, amount_inr, status, booking_date, data_size_bytes, created_month)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       const updateBooking = db.prepare(`
         UPDATE company_bookings
-        SET customer_name = ?, route = ?, amount_inr = ?, status = ?, booking_date = ?
+        SET customer_name = ?, route = ?, amount_inr = ?, status = ?, booking_date = ?, data_size_bytes = ?, created_month = ?
         WHERE booking_ref = ? AND company_id = ?
       `);
 
@@ -478,23 +517,51 @@ export async function handleApiRequest(req, res, urlObj) {
         const rawRef = sanitizeStr(bk.ref || bk.id, 60);
         if (!rawRef) continue;
         const scopedRef = `C${company.id}-${rawRef}`.slice(0, 80);
+        activeBookingRefs.add(scopedRef);
         const customerName = sanitizeStr(bk.customer_name || 'Customer', 120);
         const route = sanitizeStr(bk.route || 'Trip', 180);
         const amountInr = Math.max(0, Math.min(10000000, Math.round(Number(bk.amount_inr) || 0)));
         const status = sanitizeStr(bk.status || 'Active', 40);
         const bookingDate = sanitizeStr(bk.booking_date || startDate, 20);
+        const createdMonth = normalizeYearMonth(bk.created_month || bookingDate);
+        const reportedBytes = Math.max(0, Math.min(50 * 1024 * 1024, Math.round(Number(bk.data_size_bytes) || 0)));
+        const exactDataBytes = reportedBytes > 0
+          ? reportedBytes
+          : measureUtf8Bytes({ ref: scopedRef, customer_name: customerName, route, amount_inr: amountInr, status, booking_date: bookingDate });
 
         if (checkBooking.get(scopedRef)) {
-          updateBooking.run(customerName, route, amountInr, status, bookingDate, scopedRef, company.id);
+          updateBooking.run(customerName, route, amountInr, status, bookingDate, exactDataBytes, createdMonth, scopedRef, company.id);
         } else {
-          insertBooking.run(company.id, scopedRef, customerName, route, amountInr, status, bookingDate);
+          insertBooking.run(company.id, scopedRef, customerName, route, amountInr, status, bookingDate, exactDataBytes, createdMonth);
+        }
+      }
+
+      // Reconcile deleted bookings on full snapshot sync so deleted records immediately free storage
+      if (isFullSync) {
+        const existingBookings = db.prepare('SELECT id, booking_ref FROM company_bookings WHERE company_id = ?').all(company.id);
+        const deleteBk = db.prepare('DELETE FROM company_bookings WHERE id = ? AND company_id = ?');
+        const deleteBkFiles = db.prepare('DELETE FROM company_storage_files WHERE company_id = ? AND booking_ref = ?');
+        for (const row of existingBookings) {
+          if (!activeBookingRefs.has(row.booking_ref)) {
+            deleteBk.run(row.id, company.id);
+            deleteBkFiles.run(company.id, row.booking_ref);
+          }
         }
       }
     }
 
+    // Sync deduplicated uploaded files / PDFs / documents scoped strictly to company.id
+    if (Array.isArray(body.storage_files)) {
+      syncCompanyStorageFiles(db, company.id, body.storage_files, { fullSync: isFullSync });
+    }
+
+    // Automatically recalculate storage totals & monthly history on every sync
+    const storageSummary = recalculateCompanyStorage(db, company.id);
+
     return sendJson(res, 200, {
       ok: true,
       company_code: company.company_code,
+      storage_bytes: storageSummary ? storageSummary.total_storage_bytes : 0,
       synced_at: new Date().toISOString()
     });
   }
@@ -653,6 +720,7 @@ export async function handleApiRequest(req, res, urlObj) {
       LIMIT 6
     `).all();
 
+    // 6-month cumulative company growth from real saved company records
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const now = new Date();
     const growthSeries = [];
@@ -695,6 +763,8 @@ export async function handleApiRequest(req, res, urlObj) {
       WHERE status = 'Successful' AND date(paid_at) = date('now', '-1 day')
     `).get().total;
 
+    const storageSnapshot = getPlatformStorageOverview(db, { page: 1, pageSize: 5 });
+
     return sendJson(res, 200, {
       cards: {
         totalCompanies: { value: totalCompanies, growthPct: calcPct(thisMonthCompanies, prevMonthCompanies) },
@@ -706,6 +776,7 @@ export async function handleApiRequest(req, res, urlObj) {
         monthlyRevenue: { value: monthlyRevenue, totalRevenue, growthPct: calcPct(monthlyRevenue, prevMonthRevenue) },
         totalBookings: { value: totalBookings, growthPct: calcPct(thisMonthBookings, prevMonthBookings) }
       },
+      storageCards: storageSnapshot.cards,
       subscriptionsOverview: {
         total: totalCompanies,
         active: activeSubs,
@@ -716,6 +787,52 @@ export async function handleApiRequest(req, res, urlObj) {
       recentCompanies,
       recentActivities
     });
+  }
+
+  // -------------------------------------------------------------------------
+  // CLOUD STORAGE MONITORING (COMPANY-WISE, BOOKING-WISE, MONTHLY & YEARLY)
+  // -------------------------------------------------------------------------
+  if (pathname === '/api/master-admin/storage/overview' && method === 'GET') {
+    const { page, pageSize, search } = parsePagination(urlObj);
+    const sort = sanitizeStr(urlObj.searchParams.get('sort') || 'storage_desc', 30);
+    const overview = getPlatformStorageOverview(db, { search, sort, page, pageSize });
+    return sendJson(res, 200, overview);
+  }
+
+  const storageCompanyMatch = pathname.match(/^\/api\/master-admin\/storage\/companies\/(\d+)$/);
+  if (storageCompanyMatch && method === 'GET') {
+    const companyId = Number(storageCompanyMatch[1]);
+    const bookingSearch = sanitizeStr(urlObj.searchParams.get('search') || '', 120);
+    const bookingPage = Math.max(1, parseInt(urlObj.searchParams.get('page') || '1', 10) || 1);
+    const bookingPageSize = Math.min(50, Math.max(1, parseInt(urlObj.searchParams.get('pageSize') || '10', 10) || 10));
+    const detail = getCompanyStorageDetail(db, companyId, { bookingSearch, bookingPage, bookingPageSize });
+    if (!detail) return sendJson(res, 404, { error: 'Registered company not found.' });
+    return sendJson(res, 200, detail);
+  }
+
+  if (pathname === '/api/master-admin/storage/reports' && method === 'GET') {
+    const granularity = urlObj.searchParams.get('granularity') === 'yearly' ? 'yearly' : 'monthly';
+    const companyId = sanitizeStr(urlObj.searchParams.get('companyId') || 'ALL', 20);
+    const from = sanitizeStr(urlObj.searchParams.get('from') || '', 20);
+    const to = sanitizeStr(urlObj.searchParams.get('to') || '', 20);
+    const report = getStorageUsageReport(db, { granularity, companyId, from, to });
+    return sendJson(res, 200, report);
+  }
+
+  const storageFileDelMatch = pathname.match(/^\/api\/master-admin\/storage\/files\/(\d+)$/);
+  if (storageFileDelMatch && method === 'DELETE') {
+    if (!hasRolePermission(session.role, 'companies')) return sendJson(res, 403, { error: 'Insufficient role permissions.' });
+    const fileId = Number(storageFileDelMatch[1]);
+    const existing = db.prepare('SELECT id, company_id, file_name, size_bytes FROM company_storage_files WHERE id = ?').get(fileId);
+    if (!existing) return sendJson(res, 404, { error: 'Stored file record not found.' });
+    db.prepare('DELETE FROM company_storage_files WHERE id = ?').run(fileId);
+    const updated = recalculateCompanyStorage(db, existing.company_id);
+    writeAuditLog(db, {
+      actorType: 'master_admin', actorId: session.adminId, actorEmail: session.email, companyId: existing.company_id,
+      action: 'STORAGE_FILE_REMOVED', resourceType: 'company_storage_files', resourceId: String(fileId),
+      details: `Removed stored file ${existing.file_name} (${existing.size_bytes} bytes)`, ip
+    });
+    return sendJson(res, 200, { ok: true, updatedStorageBytes: updated ? updated.total_storage_bytes : 0 });
   }
 
   // -------------------------------------------------------------------------
@@ -791,13 +908,14 @@ export async function handleApiRequest(req, res, urlObj) {
         VALUES (?, ?, ?, 'Registration', 'In-App & Email')
       `).run(companyId, `New company registered: ${companyName}`, `${ownerName} registered ${companyName} on ${planName}.`);
 
+      recalculateCompanyStorage(db, companyId);
       writeAuditLog(db, {
         actorType: 'master_admin', actorId: session.adminId, actorEmail: session.email, companyId,
         action: 'COMPANY_CREATED', resourceType: 'companies', resourceId: companyCode,
         details: `Registered ${companyName} (${planName})`, ip
       });
       return sendJson(res, 201, { id: companyId, company_code: companyCode });
-    } catch (_) {
+    } catch (err) {
       return sendJson(res, 409, { error: 'A company with that email already exists.' });
     }
   }
@@ -861,7 +979,7 @@ export async function handleApiRequest(req, res, urlObj) {
   }
 
   // -------------------------------------------------------------------------
-  // SUBSCRIPTIONS MANAGEMENT
+  // SUBSCRIPTIONS MANAGEMENT (List, Upgrade, Renew, Cancel, Notify Expiry)
   // -------------------------------------------------------------------------
   if (pathname === '/api/master-admin/subscriptions' && method === 'GET') {
     const { page, pageSize, offset, search } = parsePagination(urlObj);
@@ -1196,7 +1314,7 @@ export async function handleApiRequest(req, res, urlObj) {
   }
 
   // -------------------------------------------------------------------------
-  // PAYMENTS MANAGEMENT
+  // PAYMENTS MANAGEMENT (Summary, History, Record, Refund, Receipt)
   // -------------------------------------------------------------------------
   if (pathname === '/api/master-admin/payments' && method === 'GET') {
     const { page, pageSize, offset, search } = parsePagination(urlObj);
@@ -1256,7 +1374,7 @@ export async function handleApiRequest(req, res, urlObj) {
   }
 
   // -------------------------------------------------------------------------
-  // REPORTS
+  // REPORTS (6 report types + date filters)
   // -------------------------------------------------------------------------
   if (pathname === '/api/master-admin/reports' && method === 'GET') {
     const type = sanitizeStr(urlObj.searchParams.get('type') || 'company_registrations', 50);
@@ -1343,6 +1461,17 @@ export async function handleApiRequest(req, res, urlObj) {
       });
     }
 
+    if (type === 'cloud_storage_monthly') {
+      const report = getStorageUsageReport(db, { granularity: 'monthly', companyId: 'ALL', from, to });
+      return sendJson(res, 200, report);
+    }
+
+    if (type === 'cloud_storage_yearly') {
+      const report = getStorageUsageReport(db, { granularity: 'yearly', companyId: 'ALL', from, to });
+      return sendJson(res, 200, report);
+    }
+
+    // booking_statistics
     const df = dateClause('b.booking_date');
     const rows = db.prepare(`
       SELECT c.company_code, c.company_name, c.subscription_plan, c.bookings_count AS platform_bookings,
@@ -1528,7 +1657,7 @@ export async function handleApiRequest(req, res, urlObj) {
       return sendJson(res, 400, { error: 'Name, valid email, and password (min 8 chars) are required.' });
     }
     try {
-      const info = db.prepare("INSERT INTO admins (name, email, password_hash, role, status) VALUES (?, ?, ?, ?, 'Active')").run(name, email, hashPassword(password), role);
+      const info = db.prepare('INSERT INTO admins (name, email, password_hash, role, status) VALUES (?, ?, ?, ?, \'Active\')').run(name, email, hashPassword(password), role);
       writeAuditLog(db, {
         actorType: 'master_admin', actorId: session.adminId, actorEmail: session.email,
         action: 'ADMIN_CREATED', resourceType: 'admins', resourceId: String(info.lastInsertRowid),
@@ -1574,6 +1703,8 @@ export async function handleApiRequest(req, res, urlObj) {
         invoices: db.prepare('SELECT * FROM invoices').all(),
         notifications: db.prepare('SELECT * FROM notifications').all(),
         support_tickets: db.prepare('SELECT * FROM support_tickets').all(),
+        company_storage_files: db.prepare('SELECT * FROM company_storage_files').all(),
+        company_storage_monthly_history: db.prepare('SELECT * FROM company_storage_monthly_history').all(),
         audit_logs: db.prepare('SELECT * FROM audit_logs ORDER BY id DESC LIMIT 200').all(),
         login_history: db.prepare('SELECT * FROM login_history ORDER BY id DESC LIMIT 200').all()
       }

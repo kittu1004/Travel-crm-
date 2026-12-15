@@ -11,12 +11,18 @@
     esc,
     exportReportToPrintPdf,
     exportTableToExcelCsv,
+    formatBytes,
     formatInr,
+    formatKb,
+    formatMbGb,
     formatShortDate,
+    formatStorageGrowth,
     renderCompanyGrowthChart,
     renderPagination,
     renderPlanBadge,
     renderStatusBadge,
+    renderStorageBreakdownBar,
+    renderStorageMonthlyChart,
     renderSubscriptionsDonut
   } = window.MasterAdmin.components;
   const {
@@ -39,6 +45,7 @@ const MENU_ITEMS = [
   { id: 'users', label: 'Users', icon: '&#128101;' },
   { id: 'plans', label: 'Plans & Pricing', icon: '&#128179;' },
   { id: 'payments', label: 'Payments', icon: '&#128176;' },
+  { id: 'storage', label: 'Cloud Storage', icon: '&#9729;' },
   { id: 'reports', label: 'Reports', icon: '&#128202;' },
   { id: 'notifications', label: 'Notifications', icon: '&#128276;' },
   { id: 'tickets', label: 'Support Tickets', icon: '&#127915;' },
@@ -52,6 +59,8 @@ const PAGE_META = {
   users: ['Platform Users', 'Manage tenant users isolated by company_id across all travel companies'],
   plans: ['Plans & Pricing', 'Configure Starter, Standard, Premium, and Free Trial plans'],
   payments: ['Payments Management', 'Revenue analytics, payment history, refunds, and downloadable receipts'],
+  storage: ['Cloud Storage Monitoring', 'Monitor actual company-wise database records, PDFs, documents, and monthly cloud storage growth'],
+  storage_company: ['Company Storage Breakdown', 'Detailed category breakdown, individual booking storage, and monthly/yearly usage history'],
   reports: ['Reports & Analytics', 'Filterable SaaS reports with one-click PDF and Excel (CSV) export'],
   notifications: ['Notifications Center', 'Dispatch announcements, billing updates, and subscription expiry reminders'],
   tickets: ['Support Tickets', 'Track and resolve support inquiries from registered travel companies'],
@@ -74,13 +83,25 @@ const state = {
     payments: [],
     tickets: [],
     companiesList: [],
-    lastReport: null
+    lastReport: null,
+    lastStorageReport: null,
+    lastCompanyStorageDetail: null
   },
   filters: {
     companies: { search: '', status: 'ALL', plan: 'ALL', page: 1 },
     subscriptions: { search: '', status: 'ALL', page: 1 },
     users: { search: '', companyId: 'ALL', page: 1 },
     payments: { search: '', status: 'ALL', page: 1 },
+    storage: {
+      search: '',
+      sort: 'storage_desc',
+      page: 1,
+      selectedCompanyId: null,
+      reportGranularity: 'monthly',
+      reportCompanyId: 'ALL',
+      detailHistoryTab: 'monthly'
+    },
+    storageBookings: { search: '', page: 1 },
     reports: { type: 'company_registrations', from: '', to: '' },
     notifications: { search: '', page: 1 },
     tickets: { search: '', status: 'ALL', page: 1 },
@@ -351,7 +372,9 @@ function renderSidebar() {
   const html = MENU_ITEMS.map(item => {
     const isActive = item.id === 'settings'
       ? (state.activeView === 'settings' || state.activeView.startsWith('settings_'))
-      : state.activeView === item.id;
+      : item.id === 'storage'
+        ? (state.activeView === 'storage' || state.activeView === 'storage_company')
+        : state.activeView === item.id;
     return `
       <button type="button" class="nav-item ${isActive ? 'active' : ''}" data-nav="${esc(item.id)}">
         <span class="nav-icon">${item.icon}</span>
@@ -383,6 +406,8 @@ async function loadActiveModule() {
       case 'users': await renderUsersView(); break;
       case 'plans': await renderPlansView(); break;
       case 'payments': await renderPaymentsView(); break;
+      case 'storage': await renderStorageView(); break;
+      case 'storage_company': await renderCompanyStorageDetailView(); break;
       case 'reports': await renderReportsView(); break;
       case 'notifications': await renderNotificationsView(); break;
       case 'tickets': await renderTicketsView(); break;
@@ -525,6 +550,52 @@ async function renderDashboardView() {
       </div>
     </section>
 
+    ${data.storageCards ? `
+      <div class="card" style="margin-bottom:18px;">
+        <div class="card-header" style="margin-bottom:12px;">
+          <div>
+            <h2 class="card-title">&#9729; Cloud Storage Monitoring Snapshot</h2>
+            <div class="card-sub">Live actual database &amp; cloud file usage across all registered companies</div>
+          </div>
+          <button type="button" class="btn-primary btn-xs" data-nav="storage">Open Storage Dashboard &rarr;</button>
+        </div>
+        <section class="kpi-grid cols-4" style="margin-bottom:0;">
+          <div class="kpi-card kpi-card-clickable" data-nav="storage">
+            <div class="kpi-icon-circle teal">&#9729;</div>
+            <div>
+              <div class="kpi-label">Total Cloud Storage Used</div>
+              <div class="kpi-value">${esc(formatMbGb(data.storageCards.totalCloudStorageBytes))}</div>
+              <div class="kpi-growth up">${esc(formatBytes(data.storageCards.totalCloudStorageBytes))} actual</div>
+            </div>
+          </div>
+          <div class="kpi-card kpi-card-clickable" data-nav="storage">
+            <div class="kpi-icon-circle blue">&#128200;</div>
+            <div>
+              <div class="kpi-label">Storage Used This Month</div>
+              <div class="kpi-value">${esc(formatBytes(data.storageCards.totalStorageThisMonthBytes))}</div>
+              <div class="kpi-growth ${Number(data.storageCards.monthlyGrowthBytes) >= 0 ? 'up' : 'warn'}">${esc(formatStorageGrowth(data.storageCards.monthlyGrowthBytes, data.storageCards.monthlyGrowthPct))} vs prev</div>
+            </div>
+          </div>
+          <div class="kpi-card kpi-card-clickable" data-nav="storage">
+            <div class="kpi-icon-circle purple">&#128230;</div>
+            <div>
+              <div class="kpi-label">Avg Storage / Booking</div>
+              <div class="kpi-value">${esc(formatBytes(data.storageCards.averageStoragePerBookingBytes))}</div>
+              <div class="kpi-growth up">${esc(Number(data.storageCards.totalBookingsAcrossCompanies || 0).toLocaleString('en-IN'))} total bookings</div>
+            </div>
+          </div>
+          <div class="kpi-card kpi-card-clickable" data-nav="storage">
+            <div class="kpi-icon-circle amber">&#128196;</div>
+            <div>
+              <div class="kpi-label">Total Uploaded Files</div>
+              <div class="kpi-value">${esc(Number(data.storageCards.totalUploadedFiles || 0).toLocaleString('en-IN'))}</div>
+              <div class="kpi-growth up">${esc(Number(data.storageCards.totalUploadedPdfs || 0).toLocaleString('en-IN'))} PDFs stored</div>
+            </div>
+          </div>
+        </section>
+      </div>
+    ` : ''}
+
     <section class="dashboard-row">
       <div class="card">
         <div class="card-header">
@@ -605,6 +676,7 @@ async function renderCompaniesView() {
       <td>${renderStatusBadge(c.account_status)}</td>
       <td>
         <div class="action-group">
+          <button type="button" class="btn-secondary btn-xs" data-action="open-company-storage" data-id="${esc(c.id)}">Storage</button>
           <button type="button" class="btn-secondary btn-xs" data-action="edit-company" data-id="${esc(c.id)}">Edit</button>
           <button type="button" class="btn-danger btn-xs" data-action="delete-company" data-id="${esc(c.id)}">Delete</button>
         </div>
@@ -910,7 +982,513 @@ async function renderPaymentsView() {
 }
 
 // ===========================================================================
-// 7. REPORTS VIEW (6 REPORTS + DATE FILTERS + PDF/EXCEL EXPORT)
+// 6B. CLOUD STORAGE MONITORING SYSTEM (PLATFORM OVERVIEW & COMPANY DETAIL)
+// ===========================================================================
+async function renderStorageView() {
+  const f = state.filters.storage;
+  const [overview, report] = await Promise.all([
+    apiRequest('/api/master-admin/storage/overview', {
+      query: { search: f.search, sort: f.sort, page: f.page, pageSize: 10 }
+    }),
+    apiRequest('/api/master-admin/storage/reports', {
+      query: { granularity: f.reportGranularity, companyId: f.reportCompanyId }
+    })
+  ]);
+
+  const cards = overview.cards || {};
+  state.cache.lastStorageReport = report;
+  state.cache.companiesList = overview.allCompaniesList || [];
+
+  const companyRows = (overview.companies || []).map(item => `
+    <tr>
+      <td>
+        <strong>${esc(item.company_name)}</strong>
+        <div style="font-size:12px; color:#64748B;">${esc(item.company_code)} &bull; ${esc(item.email_address || '')}</div>
+      </td>
+      <td class="storage-mono">${esc(Number(item.total_bookings || 0).toLocaleString('en-IN'))}</td>
+      <td class="storage-mono">${esc(Number(item.total_customers || 0).toLocaleString('en-IN'))}</td>
+      <td>
+        <div class="storage-mono">${esc(formatMbGb(item.total_storage_bytes))}</div>
+        <div style="font-size:11.5px; color:#64748B;">${esc(formatBytes(item.total_storage_bytes))}</div>
+      </td>
+      <td>
+        <div class="storage-mono">${esc(formatBytes(item.current_month_storage_bytes))}</div>
+        <div style="font-size:11.5px; color:${Number(item.monthly_growth_bytes) >= 0 ? '#16A34A' : '#E11D48'};">
+          ${esc(formatStorageGrowth(item.monthly_growth_bytes, item.monthly_growth_pct))}
+        </div>
+      </td>
+      <td class="storage-mono">${esc(formatBytes(item.previous_month_storage_bytes))}</td>
+      <td>
+        <div class="storage-mono">${esc(Number(item.total_files_count || 0).toLocaleString('en-IN'))} files</div>
+        <div style="font-size:11.5px; color:#64748B;">${esc(Number(item.total_pdfs_count || 0))} PDFs &bull; ${esc(Number(item.total_documents_count || 0))} docs</div>
+      </td>
+      <td>
+        <button type="button" class="btn-primary btn-xs" data-action="open-company-storage" data-id="${esc(item.company_id)}">View Breakdown &rarr;</button>
+      </td>
+    </tr>
+  `).join('');
+
+  const companyFilterOpts = `<option value="ALL" ${String(f.reportCompanyId) === 'ALL' ? 'selected' : ''}>All Registered Companies</option>` +
+    (overview.allCompaniesList || []).map(c =>
+      `<option value="${esc(c.id)}" ${String(f.reportCompanyId) === String(c.id) ? 'selected' : ''}>${esc(c.company_name)} (${esc(c.company_code)})</option>`
+    ).join('');
+
+  const repHeadHtml = (report.columns || []).map(col => `<th>${esc(col)}</th>`).join('');
+  const repBodyHtml = (report.rows || []).map(row => `<tr>${row.map(cell => `<td>${esc(cell)}</td>`).join('')}</tr>`).join('');
+
+  els.moduleRoot.innerHTML = `
+    <div class="storage-section-stack">
+      <section class="kpi-grid cols-3" style="margin-bottom:0;">
+        <div class="kpi-card">
+          <div class="kpi-icon-circle purple">&#127970;</div>
+          <div>
+            <div class="kpi-label">Total Registered Companies</div>
+            <div class="kpi-value">${esc(Number(cards.totalRegisteredCompanies || 0).toLocaleString('en-IN'))}</div>
+            <div class="kpi-growth up">Isolated per company_id</div>
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-icon-circle teal">&#9729;</div>
+          <div>
+            <div class="kpi-label">Total Cloud Storage Used</div>
+            <div class="kpi-value">${esc(formatMbGb(cards.totalCloudStorageBytes))}</div>
+            <div class="kpi-growth up">${esc(formatBytes(cards.totalCloudStorageBytes))} actual DB + files</div>
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-icon-circle blue">&#128200;</div>
+          <div>
+            <div class="kpi-label">Total Storage Used This Month</div>
+            <div class="kpi-value">${esc(formatBytes(cards.totalStorageThisMonthBytes))}</div>
+            <div class="kpi-growth ${Number(cards.monthlyGrowthBytes) >= 0 ? 'up' : 'warn'}">${esc(formatStorageGrowth(cards.monthlyGrowthBytes, cards.monthlyGrowthPct))} vs prev month</div>
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-icon-circle cyan">&#128230;</div>
+          <div>
+            <div class="kpi-label">Average Storage Per Booking</div>
+            <div class="kpi-value">${esc(formatBytes(cards.averageStoragePerBookingBytes))}</div>
+            <div class="kpi-growth up">Based on ${esc(Number(cards.trackedBookingsCount || 0).toLocaleString('en-IN'))} measured bookings</div>
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-icon-circle green">&#9992;</div>
+          <div>
+            <div class="kpi-label">Total Bookings Across All Companies</div>
+            <div class="kpi-value">${esc(Number(cards.totalBookingsAcrossCompanies || 0).toLocaleString('en-IN'))}</div>
+            <div class="kpi-growth up">Auto-updated on sync &amp; delete</div>
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-icon-circle amber">&#128196;</div>
+          <div>
+            <div class="kpi-label">Total Uploaded Files</div>
+            <div class="kpi-value">${esc(Number(cards.totalUploadedFiles || 0).toLocaleString('en-IN'))}</div>
+            <div class="kpi-growth up">${esc(Number(cards.totalUploadedPdfs || 0).toLocaleString('en-IN'))} PDFs deduplicated</div>
+          </div>
+        </div>
+      </section>
+
+      <div class="card">
+        <div class="card-header" style="margin-bottom:12px;">
+          <div>
+            <h2 class="card-title">Registered Companies &ndash; Storage Details</h2>
+            <div class="card-sub">Select any company to inspect its 6-category storage breakdown and individual booking storage</div>
+          </div>
+          <span class="pill blue">Zero Double-Counting Enforced</span>
+        </div>
+
+        <div class="toolbar">
+          <div class="toolbar-filters">
+            <input type="search" class="search-input" id="storage-search" placeholder="Search company name, ID or email..." value="${esc(f.search)}" />
+            <select class="filter-select" id="storage-sort">
+              <option value="storage_desc" ${f.sort === 'storage_desc' ? 'selected' : ''}>Highest Storage First</option>
+              <option value="storage_asc" ${f.sort === 'storage_asc' ? 'selected' : ''}>Lowest Storage First</option>
+              <option value="month_desc" ${f.sort === 'month_desc' ? 'selected' : ''}>Highest This Month</option>
+              <option value="bookings_desc" ${f.sort === 'bookings_desc' ? 'selected' : ''}>Most Bookings</option>
+              <option value="name_asc" ${f.sort === 'name_asc' ? 'selected' : ''}>Company Name (A-Z)</option>
+            </select>
+          </div>
+          <button type="button" class="btn-secondary btn-xs" data-action="reload-view">&#8635; Recalculate Now</button>
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Company Name</th>
+                <th>Total Bookings</th>
+                <th>Total Customers</th>
+                <th>Total Cloud Storage (MB / GB)</th>
+                <th>Current Month Usage</th>
+                <th>Previous Month Usage</th>
+                <th>Total Files &amp; PDFs</th>
+                <th>Breakdown</th>
+              </tr>
+            </thead>
+            <tbody>${companyRows || '<tr><td colspan="8">No registered companies found.</td></tr>'}</tbody>
+          </table>
+        </div>
+        ${renderPagination({ page: overview.page, totalPages: overview.totalPages, total: overview.total, pageSize: overview.pageSize, target: 'storage' })}
+      </div>
+
+      <div class="card">
+        <div class="card-header" style="margin-bottom:12px;">
+          <div>
+            <h2 class="card-title">Platform Monthly Storage Growth Trend</h2>
+            <div class="card-sub">New actual database &amp; cloud file storage added each month across all companies</div>
+          </div>
+          <span class="pill green">Persisted Monthly History</span>
+        </div>
+        ${renderStorageMonthlyChart(overview.monthlyTrend)}
+      </div>
+
+      <div class="card">
+        <div class="card-header" style="margin-bottom:12px;">
+          <div>
+            <h2 class="card-title">Monthly &amp; Yearly Storage Usage Reports</h2>
+            <div class="card-sub">Filter by period granularity or company and export to Excel (CSV) or PDF</div>
+          </div>
+          <div class="storage-toggle-group">
+            <button type="button" class="storage-toggle-btn ${f.reportGranularity === 'monthly' ? 'active' : ''}" data-action="set-storage-granularity" data-granularity="monthly">Monthly Report</button>
+            <button type="button" class="storage-toggle-btn ${f.reportGranularity === 'yearly' ? 'active' : ''}" data-action="set-storage-granularity" data-granularity="yearly">Yearly Report</button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="toolbar-filters">
+            <select class="filter-select" id="storage-report-company">${companyFilterOpts}</select>
+          </div>
+          <div class="action-group">
+            <button type="button" class="btn-success btn-xs" data-action="export-storage-report-csv">&#128196; Export Excel (CSV)</button>
+            <button type="button" class="btn-primary btn-xs" data-action="export-storage-report-pdf">&#128424; Export PDF</button>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead><tr>${repHeadHtml}</tr></thead>
+            <tbody>${repBodyHtml || `<tr><td colspan="${(report.columns || []).length || 1}">No storage history recorded yet.</td></tr>`}</tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+async function renderCompanyStorageDetailView() {
+  const sf = state.filters.storage;
+  const bf = state.filters.storageBookings;
+  const targetId = Number(sf.selectedCompanyId);
+  if (!targetId) {
+    await navigateTo('storage');
+    return;
+  }
+
+  const detail = await apiRequest(`/api/master-admin/storage/companies/${targetId}`, {
+    query: { search: bf.search, page: bf.page, pageSize: 10 }
+  });
+  state.cache.lastCompanyStorageDetail = detail;
+
+  const comp = detail.company || {};
+  const br = detail.breakdown || {};
+  const ma = detail.monthlyAnalytics || {};
+  const bkData = detail.bookings || { items: [], total: 0, page: 1, pageSize: 10, totalPages: 1 };
+  const allCompanies = detail.allCompaniesList || [];
+
+  const companySwitcherOptions = allCompanies.map(c =>
+    `<option value="${esc(c.id)}" ${Number(c.id) === Number(comp.company_id) ? 'selected' : ''}>${esc(c.company_name)} (${esc(c.company_code)})</option>`
+  ).join('');
+
+  const bookingRows = (bkData.items || []).map(bk => `
+    <tr>
+      <td>
+        <strong>${esc(bk.display_booking_id)}</strong>
+        <div style="font-size:11.5px; color:#64748B;">${esc(bk.route || '—')} &bull; ${esc(formatShortDate(bk.booking_date))}</div>
+      </td>
+      <td>${esc(bk.customer_name)}</td>
+      <td class="storage-mono">${esc(formatKb(bk.booking_data_bytes))}</td>
+      <td>
+        <div class="storage-mono">${esc(formatBytes(bk.attached_files_bytes))}</div>
+        <div style="font-size:11.5px; color:#64748B;">${esc(bk.attached_files_count || 0)} files (${esc(bk.attached_pdfs_count || 0)} PDFs)</div>
+      </td>
+      <td class="storage-mono">${esc(formatBytes(bk.total_booking_storage_bytes))}</td>
+      <td>${renderStatusBadge(bk.status)}</td>
+    </tr>
+  `).join('');
+
+  const isYearlyTab = sf.detailHistoryTab === 'yearly';
+  const historyRows = isYearlyTab
+    ? (detail.yearlyHistory || []).map(y => `
+        <tr>
+          <td><strong>${esc(y.year)}</strong></td>
+          <td>${esc(y.months_tracked)} months</td>
+          <td class="storage-mono">${esc(formatBytes(y.new_storage_added_bytes))}</td>
+          <td class="storage-mono">${esc(formatBytes(y.peak_total_storage_bytes))}</td>
+          <td class="storage-mono">${esc(Number(y.new_bookings_count || 0).toLocaleString('en-IN'))}</td>
+          <td class="storage-mono">${esc(Number(y.uploaded_files_count || 0))} (${esc(Number(y.uploaded_pdfs_count || 0))} PDFs)</td>
+        </tr>
+      `).join('')
+    : (detail.monthlyHistory || []).map(m => `
+        <tr>
+          <td><strong>${esc(m.year_month)}</strong></td>
+          <td class="storage-mono">${esc(formatBytes(m.new_storage_added_bytes))}</td>
+          <td class="storage-mono">${esc(formatBytes(m.total_storage_bytes))}</td>
+          <td class="storage-mono">${esc(formatBytes(m.booking_data_bytes))}</td>
+          <td class="storage-mono">${esc(formatBytes(m.pdf_bytes))}</td>
+          <td class="storage-mono">${esc(formatBytes(m.document_bytes))}</td>
+          <td class="storage-mono">${esc(Number(m.new_bookings_count || 0))}</td>
+          <td class="storage-mono">${esc(Number(m.uploaded_files_count || 0))} (${esc(Number(m.uploaded_pdfs_count || 0))} PDFs)</td>
+        </tr>
+      `).join('');
+
+  const fileRows = (detail.files || []).map(fl => {
+    const cleanBooking = fl.booking_ref
+      ? String(fl.booking_ref).replace(new RegExp(`^C${comp.company_id}-`), '')
+      : 'Company-Level';
+    const catPill = fl.file_category === 'pdf' ? 'red' : (fl.file_category === 'document' ? 'amber' : 'blue');
+    const catLabel = fl.file_category === 'pdf' ? 'PDF' : (fl.file_category === 'document' ? 'Document' : 'Other File');
+    return `
+      <tr>
+        <td><strong>${esc(fl.file_name)}</strong><div style="font-size:11.5px; color:#64748B;">${esc(fl.mime_type || fl.source || '')}</div></td>
+        <td><span class="pill ${catPill}">${esc(catLabel)}</span></td>
+        <td>${esc(cleanBooking)}</td>
+        <td class="storage-mono">${esc(formatBytes(fl.size_bytes))}</td>
+        <td>${esc(formatShortDate(fl.uploaded_at))}</td>
+        <td>
+          <button type="button" class="btn-danger btn-xs" data-action="delete-storage-file" data-id="${esc(fl.id)}">Remove</button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  els.moduleRoot.innerHTML = `
+    <div class="storage-section-stack">
+      <div class="storage-company-bar">
+        <button type="button" class="btn-secondary btn-xs" data-nav="storage">&larr; Back to Cloud Storage</button>
+        <div class="storage-company-switcher-wrap">
+          <label for="storage-company-switcher">Switch Company:</label>
+          <select class="filter-select" id="storage-company-switcher">${companySwitcherOptions}</select>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header" style="margin-bottom:14px;">
+          <div>
+            <h2 class="card-title">${esc(comp.company_name)} <span style="font-size:13px; color:#64748B; font-weight:600;">(${esc(comp.company_code)})</span></h2>
+            <div class="card-sub">Owner: ${esc(comp.owner_name || '—')} &bull; ${esc(comp.email_address || '')} &bull; ${esc(comp.total_bookings || 0)} Bookings &bull; ${esc(comp.total_customers || 0)} Customers</div>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            ${renderPlanBadge(comp.subscription_plan)}
+            ${renderStatusBadge(comp.account_status)}
+          </div>
+        </div>
+
+        <h3 style="font-size:14px; font-weight:800; margin-bottom:10px; color:var(--text-primary);">Company-Wise Storage Breakdown</h3>
+        <div class="storage-breakdown-grid">
+          <div class="storage-breakdown-card">
+            <div class="storage-cat-head"><span class="storage-cat-label"><span class="legend-dot" style="background:#0E7AFE;"></span>Booking Data Storage</span></div>
+            <div class="storage-cat-val">${esc(formatBytes(br.booking_data_bytes))}</div>
+            <div class="storage-cat-sub">${esc(Number(comp.tracked_bookings_count || 0))} measured booking records</div>
+          </div>
+
+          <div class="storage-breakdown-card">
+            <div class="storage-cat-head"><span class="storage-cat-label"><span class="legend-dot" style="background:#7C3AED;"></span>Customer Data Storage</span></div>
+            <div class="storage-cat-val">${esc(formatBytes(br.customer_data_bytes))}</div>
+            <div class="storage-cat-sub">${esc(Number(comp.total_customers || 0))} registered customer profiles</div>
+          </div>
+
+          <div class="storage-breakdown-card">
+            <div class="storage-cat-head"><span class="storage-cat-label"><span class="legend-dot" style="background:#E11D48;"></span>PDF Storage</span></div>
+            <div class="storage-cat-val">${esc(formatBytes(br.pdf_bytes))}</div>
+            <div class="storage-cat-sub">${esc(Number(comp.total_pdfs_count || 0))} unique PDF files</div>
+          </div>
+
+          <div class="storage-breakdown-card">
+            <div class="storage-cat-head"><span class="storage-cat-label"><span class="legend-dot" style="background:#D97706;"></span>Document Storage</span></div>
+            <div class="storage-cat-val">${esc(formatBytes(br.document_bytes))}</div>
+            <div class="storage-cat-sub">${esc(Number(comp.total_documents_count || 0))} unique documents</div>
+          </div>
+
+          <div class="storage-breakdown-card">
+            <div class="storage-cat-head"><span class="storage-cat-label"><span class="legend-dot" style="background:#0D9488;"></span>Other File Storage</span></div>
+            <div class="storage-cat-val">${esc(formatBytes(br.other_file_bytes))}</div>
+            <div class="storage-cat-sub">${esc(Number(comp.total_other_files_count || 0))} other files &amp; CRM metadata</div>
+          </div>
+
+          <div class="storage-breakdown-card total-highlight">
+            <div class="storage-cat-head"><span class="storage-cat-label">Total Storage</span></div>
+            <div class="storage-cat-val">${esc(formatMbGb(br.total_storage_bytes))}</div>
+            <div class="storage-cat-sub">${esc(formatBytes(br.total_storage_bytes))} exact total</div>
+          </div>
+        </div>
+
+        ${renderStorageBreakdownBar(br)}
+      </div>
+
+      <div class="card">
+        <div class="card-header" style="margin-bottom:12px;">
+          <div>
+            <h2 class="card-title">Monthly Storage Analytics (${esc(ma.current_month || '')})</h2>
+            <div class="card-sub">Current month activity compared against previous month (${esc(ma.previous_month || '')})</div>
+          </div>
+          <span class="pill blue">Auto-Recalculated</span>
+        </div>
+
+        <section class="kpi-grid cols-3" style="margin-bottom:0;">
+          <div class="kpi-card">
+            <div class="kpi-icon-circle blue">&#128197;</div>
+            <div>
+              <div class="kpi-label">Storage Used This Month</div>
+              <div class="kpi-value">${esc(formatBytes(ma.storage_used_this_month_bytes))}</div>
+              <div class="kpi-growth up">Prev month: ${esc(formatBytes(ma.previous_month_storage_bytes))}</div>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-icon-circle teal">&#10133;</div>
+            <div>
+              <div class="kpi-label">New Storage Added This Month</div>
+              <div class="kpi-value">${esc(formatBytes(ma.new_storage_added_this_month_bytes))}</div>
+              <div class="kpi-growth up">Exact new records &amp; files</div>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-icon-circle purple">&#9729;</div>
+            <div>
+              <div class="kpi-label">Total Storage Used</div>
+              <div class="kpi-value">${esc(formatMbGb(ma.total_storage_used_bytes))}</div>
+              <div class="kpi-growth up">${esc(formatBytes(ma.total_storage_used_bytes))} cumulative</div>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-icon-circle ${Number(ma.monthly_storage_growth_bytes) >= 0 ? 'green' : 'rose'}">&#128200;</div>
+            <div>
+              <div class="kpi-label">Monthly Storage Growth</div>
+              <div class="kpi-value">${esc(Number(ma.monthly_storage_growth_pct || 0) > 0 ? '+' : '')}${esc(ma.monthly_storage_growth_pct || 0)}%</div>
+              <div class="kpi-growth ${Number(ma.monthly_storage_growth_bytes) >= 0 ? 'up' : 'warn'}">${esc(formatStorageGrowth(ma.monthly_storage_growth_bytes, ma.monthly_storage_growth_pct))}</div>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-icon-circle cyan">&#9992;</div>
+            <div>
+              <div class="kpi-label">Number of New Bookings</div>
+              <div class="kpi-value">${esc(Number(ma.new_bookings_count || 0).toLocaleString('en-IN'))}</div>
+              <div class="kpi-growth up">Added in ${esc(ma.current_month || 'this month')}</div>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-icon-circle amber">&#128196;</div>
+            <div>
+              <div class="kpi-label">Uploaded PDFs &amp; Documents</div>
+              <div class="kpi-value">${esc(Number(ma.uploaded_pdfs_and_docs_this_month || 0).toLocaleString('en-IN'))}</div>
+              <div class="kpi-growth up">${esc(Number(ma.uploaded_pdfs_this_month || 0))} PDFs this month &bull; ${esc(Number(ma.total_files_count || 0))} total</div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="card">
+        <div class="card-header" style="margin-bottom:10px;">
+          <div>
+            <h2 class="card-title">Individual Booking Storage</h2>
+            <div class="card-sub">Actual booking database record size (KB) + deduplicated attached documents / PDFs per booking</div>
+          </div>
+          <span class="pill green">${esc(bkData.total)} Bookings Measured</span>
+        </div>
+
+        <div class="toolbar">
+          <div class="toolbar-filters">
+            <input type="search" class="search-input" id="storage-booking-search" placeholder="Search Booking ID, customer name or route..." value="${esc(bf.search)}" />
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Booking ID</th>
+                <th>Customer Name</th>
+                <th>Booking Data Size (KB)</th>
+                <th>Attached Documents / PDFs Size</th>
+                <th>Total Booking Storage Size</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>${bookingRows || '<tr><td colspan="6">No bookings recorded for this company yet.</td></tr>'}</tbody>
+          </table>
+        </div>
+        ${renderPagination({ page: bkData.page, totalPages: bkData.totalPages, total: bkData.total, pageSize: bkData.pageSize, target: 'storageBookings' })}
+      </div>
+
+      <div class="card">
+        <div class="card-header" style="margin-bottom:12px;">
+          <div>
+            <h2 class="card-title">Company Monthly &amp; Yearly Storage History</h2>
+            <div class="card-sub">Stored usage snapshots for audit and reporting</div>
+          </div>
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <div class="storage-toggle-group">
+              <button type="button" class="storage-toggle-btn ${!isYearlyTab ? 'active' : ''}" data-action="set-company-history-tab" data-tab="monthly">Monthly</button>
+              <button type="button" class="storage-toggle-btn ${isYearlyTab ? 'active' : ''}" data-action="set-company-history-tab" data-tab="yearly">Yearly</button>
+            </div>
+            <button type="button" class="btn-success btn-xs" data-action="export-company-storage-csv">&#128196; Export CSV</button>
+            <button type="button" class="btn-primary btn-xs" data-action="export-company-storage-pdf">&#128424; Export PDF</button>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              ${isYearlyTab
+                ? '<tr><th>Year</th><th>Months Tracked</th><th>New Storage Added</th><th>Peak Total Storage</th><th>New Bookings</th><th>Uploaded Files &amp; PDFs</th></tr>'
+                : '<tr><th>Month</th><th>New Storage Added</th><th>Total Storage</th><th>Booking Data</th><th>PDF Storage</th><th>Document Storage</th><th>New Bookings</th><th>Uploaded Files &amp; PDFs</th></tr>'}
+            </thead>
+            <tbody>${historyRows || `<tr><td colspan="${isYearlyTab ? 6 : 8}">No usage history available yet.</td></tr>`}</tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header" style="margin-bottom:12px;">
+          <div>
+            <h2 class="card-title">Stored Files &amp; PDFs Registry</h2>
+            <div class="card-sub">Deduplicated files tracked for ${esc(comp.company_name)} (removing a file recalculates storage automatically)</div>
+          </div>
+          <span class="pill slate">${esc((detail.files || []).length)} Unique Files</span>
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>File Name</th>
+                <th>Category</th>
+                <th>Linked Booking</th>
+                <th>Actual Size</th>
+                <th>Uploaded On</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>${fileRows || '<tr><td colspan="6">No uploaded files or PDFs tracked for this company yet.</td></tr>'}</tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// ===========================================================================
+// 7. REPORTS VIEW (8 REPORTS + DATE FILTERS + PDF/EXCEL EXPORT)
 // ===========================================================================
 const REPORT_TABS = [
   { id: 'company_registrations', label: 'Company Registrations' },
@@ -918,7 +1496,9 @@ const REPORT_TABS = [
   { id: 'monthly_revenue', label: 'Monthly Revenue' },
   { id: 'subscription_renewals', label: 'Subscription Renewals' },
   { id: 'user_growth', label: 'User Growth' },
-  { id: 'booking_statistics', label: 'Booking Statistics' }
+  { id: 'booking_statistics', label: 'Booking Statistics' },
+  { id: 'cloud_storage_monthly', label: 'Cloud Storage (Monthly)' },
+  { id: 'cloud_storage_yearly', label: 'Cloud Storage (Yearly)' }
 ];
 
 async function renderReportsView() {
@@ -1514,6 +2094,46 @@ els.moduleRoot.addEventListener('click', async (e) => {
       if (tkt) openModal(`Manage Ticket ${tkt.ticket_number}`, buildUpdateTicketModalHtml(tkt));
     } else if (action === 'open-create-admin') {
       openModal('Add Master Admin (RBAC)', buildCreateAdminModalHtml());
+    } else if (action === 'open-company-storage') {
+      if (id > 0) {
+        state.filters.storage.selectedCompanyId = id;
+        state.filters.storageBookings = { search: '', page: 1 };
+        await navigateTo('storage_company');
+      }
+    } else if (action === 'set-storage-granularity') {
+      state.filters.storage.reportGranularity = actionBtn.dataset.granularity === 'yearly' ? 'yearly' : 'monthly';
+      await renderStorageView();
+    } else if (action === 'set-company-history-tab') {
+      state.filters.storage.detailHistoryTab = actionBtn.dataset.tab === 'yearly' ? 'yearly' : 'monthly';
+      await renderCompanyStorageDetailView();
+    } else if (action === 'delete-storage-file') {
+      if (!window.confirm('Remove this tracked file from storage monitoring and recalculate usage?')) return;
+      await apiRequest(`/api/master-admin/storage/files/${id}`, { method: 'DELETE' });
+      showToast('File removed and storage analytics recalculated.', 'success');
+      await renderCompanyStorageDetailView();
+    } else if (action === 'export-storage-report-csv') {
+      const rep = state.cache.lastStorageReport;
+      if (rep) exportTableToExcelCsv(`cloud_storage_${rep.granularity || 'monthly'}_report.csv`, rep.columns, rep.rows);
+    } else if (action === 'export-storage-report-pdf') {
+      const rep = state.cache.lastStorageReport;
+      if (rep) exportReportToPrintPdf(rep.title, rep.columns, rep.rows, `Granularity: ${rep.granularity || 'monthly'}`);
+    } else if (action === 'export-company-storage-csv' || action === 'export-company-storage-pdf') {
+      const detail = state.cache.lastCompanyStorageDetail;
+      if (detail && detail.company) {
+        const isYr = state.filters.storage.detailHistoryTab === 'yearly';
+        const title = `${detail.company.company_name} — ${isYr ? 'Yearly' : 'Monthly'} Cloud Storage Report`;
+        const cols = isYr
+          ? ['Year', 'Months Tracked', 'New Storage Added', 'Peak Total Storage', 'New Bookings', 'Uploaded Files', 'Uploaded PDFs']
+          : ['Month', 'New Storage Added', 'Total Storage', 'Booking Data', 'Customer Data', 'PDF Storage', 'Document Storage', 'Other Storage', 'New Bookings', 'Uploaded Files', 'Uploaded PDFs'];
+        const rows = isYr
+          ? (detail.yearlyHistory || []).map(y => [y.year, y.months_tracked, formatBytes(y.new_storage_added_bytes), formatBytes(y.peak_total_storage_bytes), y.new_bookings_count, y.uploaded_files_count, y.uploaded_pdfs_count])
+          : (detail.monthlyHistory || []).map(m => [m.year_month, formatBytes(m.new_storage_added_bytes), formatBytes(m.total_storage_bytes), formatBytes(m.booking_data_bytes), formatBytes(m.customer_data_bytes), formatBytes(m.pdf_bytes), formatBytes(m.document_bytes), formatBytes(m.other_file_bytes), m.new_bookings_count, m.uploaded_files_count, m.uploaded_pdfs_count]);
+        if (action === 'export-company-storage-csv') {
+          exportTableToExcelCsv(`${detail.company.company_code}_storage_${isYr ? 'yearly' : 'monthly'}.csv`, cols, rows);
+        } else {
+          exportReportToPrintPdf(title, cols, rows, `Company ID: ${detail.company.company_code}`);
+        }
+      }
     } else if (action === 'download-backup') {
       const snapshot = await apiRequest('/api/master-admin/backup');
       const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
@@ -1541,6 +2161,8 @@ els.moduleRoot.addEventListener('input', (e) => {
     'subs-search': 'subscriptions',
     'users-search': 'users',
     'payments-search': 'payments',
+    'storage-search': 'storage',
+    'storage-booking-search': 'storageBookings',
     'notif-search': 'notifications',
     'tickets-search': 'tickets',
     'audit-search': 'audit'
@@ -1562,6 +2184,16 @@ els.moduleRoot.addEventListener('change', (e) => {
   else if (id === 'subs-status-filter') { state.filters.subscriptions.status = e.target.value; state.filters.subscriptions.page = 1; loadActiveModule(); }
   else if (id === 'users-company-filter') { state.filters.users.companyId = e.target.value; state.filters.users.page = 1; loadActiveModule(); }
   else if (id === 'payments-status-filter') { state.filters.payments.status = e.target.value; state.filters.payments.page = 1; loadActiveModule(); }
+  else if (id === 'storage-sort') { state.filters.storage.sort = e.target.value; state.filters.storage.page = 1; loadActiveModule(); }
+  else if (id === 'storage-report-company') { state.filters.storage.reportCompanyId = e.target.value; loadActiveModule(); }
+  else if (id === 'storage-company-switcher') {
+    const nextCompanyId = Number(e.target.value);
+    if (nextCompanyId > 0) {
+      state.filters.storage.selectedCompanyId = nextCompanyId;
+      state.filters.storageBookings = { search: '', page: 1 };
+      loadActiveModule();
+    }
+  }
   else if (id === 'tickets-status-filter') { state.filters.tickets.status = e.target.value; state.filters.tickets.page = 1; loadActiveModule(); }
 });
 

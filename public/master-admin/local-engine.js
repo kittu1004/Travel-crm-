@@ -15,7 +15,8 @@
       seq: {
         admins: 0, companies: 0, users: 0, subscriptions: 0, subscription_plans: 0,
         payments: 0, invoices: 0, notifications: 0, support_tickets: 0,
-        audit_logs: 0, login_history: 0, company_bookings: 0
+        audit_logs: 0, login_history: 0, company_bookings: 0,
+        company_storage_files: 0, company_storage_monthly_history: 0
       },
       admins: [],
       companies: [],
@@ -29,6 +30,8 @@
       audit_logs: [],
       login_history: [],
       company_bookings: [],
+      company_storage_files: [],
+      company_storage_monthly_history: [],
       platform_settings: {}
     };
   }
@@ -171,7 +174,531 @@
     if (db.login_history.length > 200) db.login_history.length = 200;
   }
 
-  // Pull any locally saved Travel CRM Website records on the same PC/browser
+  function measureUtf8Bytes(val) {
+    if (val === null || val === undefined) return 0;
+    const str = typeof val === 'string' ? val : JSON.stringify(val);
+    if (typeof TextEncoder !== 'undefined') {
+      return new TextEncoder().encode(str).length;
+    }
+    try {
+      return unescape(encodeURIComponent(str)).length;
+    } catch (_) {
+      return str.length;
+    }
+  }
+
+  function dataUrlByteSize(dataUrl) {
+    if (!dataUrl || typeof dataUrl !== 'string') return 0;
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx === -1) return measureUtf8Bytes(dataUrl);
+    const meta = dataUrl.slice(0, commaIdx);
+    const body = dataUrl.slice(commaIdx + 1);
+    if (meta.includes(';base64')) {
+      const padding = body.endsWith('==') ? 2 : (body.endsWith('=') ? 1 : 0);
+      return Math.max(0, Math.floor((body.length * 3) / 4) - padding);
+    }
+    return measureUtf8Bytes(body);
+  }
+
+  function currentYearMonth(d = new Date()) {
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  }
+
+  function previousYearMonth(d = new Date()) {
+    const prev = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1));
+    return currentYearMonth(prev);
+  }
+
+  function normalizeYearMonth(rawDate) {
+    const s = String(rawDate || '').trim();
+    if (!s) return currentYearMonth();
+    const iso = s.match(/^(\d{4})-(\d{2})/);
+    if (iso && Number(iso[2]) >= 1 && Number(iso[2]) <= 12) return `${iso[1]}-${iso[2]}`;
+    const dmy = s.match(/^(\d{2})[-/](\d{2})[-/](\d{4})/);
+    if (dmy && Number(dmy[2]) >= 1 && Number(dmy[2]) <= 12) return `${dmy[3]}-${dmy[2]}`;
+    const parsed = new Date(s.replace(' ', 'T'));
+    return Number.isNaN(parsed.getTime()) ? currentYearMonth() : currentYearMonth(parsed);
+  }
+
+  function classifyFileCategory(explicitCategory, mimeType, fileName) {
+    const cat = String(explicitCategory || '').trim().toLowerCase();
+    const mime = String(mimeType || '').trim().toLowerCase();
+    const name = String(fileName || '').trim().toLowerCase();
+    if (cat === 'pdf' || mime === 'application/pdf' || name.endsWith('.pdf')) return 'pdf';
+    if (
+      cat === 'document' || cat === 'doc' || cat === 'documents' ||
+      /\.(docx?|xlsx?|csv|txt|rtf|odt|ods|ppt|pptx)$/.test(name) ||
+      mime.includes('word') || mime.includes('excel') || mime.includes('spreadsheet') || mime.includes('document') || mime.startsWith('text/')
+    ) return 'document';
+    return 'other';
+  }
+
+  function formatBytesReadable(bytes) {
+    const b = Math.max(0, Number(bytes) || 0);
+    if (b >= 1024 * 1024 * 1024) return `${(b / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    if (b >= 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+    if (b >= 1024) return `${(b / 1024).toFixed(2)} KB`;
+    return `${b} B`;
+  }
+
+  function deduplicateLocalFiles(rows) {
+    const seenKey = new Set();
+    const seenHash = new Set();
+    const out = [];
+    for (const r of rows) {
+      const fk = String(r.file_key || `id:${r.id}`).trim();
+      if (seenKey.has(fk)) continue;
+      const ch = String(r.content_hash || '').trim();
+      const sig = ch ? `${r.booking_ref || ''}::${ch}` : '';
+      if (sig && seenHash.has(sig)) continue;
+      seenKey.add(fk);
+      if (sig) seenHash.add(sig);
+      out.push(r);
+    }
+    return out;
+  }
+
+  function recalculateCompanyStorageLocal(db, companyId) {
+    const cid = Number(companyId);
+    const company = db.companies.find(c => Number(c.id) === cid);
+    if (!company) return null;
+
+    const bookings = db.company_bookings.filter(b => Number(b.company_id) === cid);
+    let bookingDataBytes = 0;
+    for (const bk of bookings) {
+      if (!bk.data_size_bytes || bk.data_size_bytes <= 0) {
+        bk.data_size_bytes = measureUtf8Bytes(bk);
+      }
+      if (!bk.created_month || !/^\d{4}-\d{2}$/.test(bk.created_month)) {
+        bk.created_month = normalizeYearMonth(bk.booking_date || bk.created_at);
+      }
+      bookingDataBytes += Math.max(0, Number(bk.data_size_bytes) || 0);
+    }
+
+    const users = db.users.filter(u => Number(u.company_id) === cid);
+    const usersBytes = users.reduce((s, u) => {
+      const { password_hash, ...safe } = u;
+      return s + measureUtf8Bytes(safe);
+    }, 0);
+    const customerDataBytes = Math.max(0, Number(company.customer_data_bytes) || 0) + usersBytes;
+    const totalCustomers = Math.max(0, Number(company.customers_count) || 0);
+
+    const uniqueFiles = deduplicateLocalFiles(db.company_storage_files.filter(f => Number(f.company_id) === cid));
+    let pdfBytes = 0;
+    let documentBytes = 0;
+    let otherUploadedFileBytes = 0;
+    let pdfCount = 0;
+    let documentCount = 0;
+    let otherFileCount = 0;
+
+    for (const f of uniqueFiles) {
+      const sz = Math.max(0, Number(f.size_bytes) || 0);
+      const cat = classifyFileCategory(f.file_category, f.mime_type, f.file_name);
+      if (cat === 'pdf') { pdfBytes += sz; pdfCount += 1; }
+      else if (cat === 'document') { documentBytes += sz; documentCount += 1; }
+      else { otherUploadedFileBytes += sz; otherFileCount += 1; }
+    }
+
+    const platformRowsBytes = [
+      ...db.subscriptions.filter(x => Number(x.company_id) === cid),
+      ...db.payments.filter(x => Number(x.company_id) === cid),
+      ...db.invoices.filter(x => Number(x.company_id) === cid),
+      ...db.support_tickets.filter(x => Number(x.company_id) === cid),
+      ...db.notifications.filter(x => Number(x.company_id) === cid)
+    ].reduce((s, row) => s + measureUtf8Bytes(row), 0);
+
+    const profileBytes = measureUtf8Bytes({
+      company_code: company.company_code,
+      company_name: company.company_name,
+      owner_name: company.owner_name,
+      mobile_number: company.mobile_number,
+      email_address: company.email_address,
+      address: company.address,
+      subscription_plan: company.subscription_plan
+    });
+    const otherDbBytes = Math.max(0, Number(company.other_db_bytes) || 0) + profileBytes + platformRowsBytes;
+    const otherFileStorageBytes = otherUploadedFileBytes + otherDbBytes;
+    const totalStorageBytes = bookingDataBytes + customerDataBytes + pdfBytes + documentBytes + otherFileStorageBytes;
+    const totalBookings = Math.max(bookings.length, Math.max(0, Number(company.bookings_count) || 0));
+
+    const curYm = currentYearMonth();
+    const prevYm = previousYearMonth();
+    const createdYm = normalizeYearMonth(company.created_at);
+
+    const monthMap = new Map();
+    const ensureMonth = (ym) => {
+      if (!monthMap.has(ym)) {
+        monthMap.set(ym, {
+          year_month: ym,
+          newBookingBytes: 0, newBookingsCount: 0,
+          newPdfBytes: 0, newDocumentBytes: 0, newOtherFileBytes: 0,
+          uploadedFilesCount: 0, uploadedPdfsCount: 0
+        });
+      }
+      return monthMap.get(ym);
+    };
+    ensureMonth(curYm);
+    ensureMonth(prevYm);
+    ensureMonth(createdYm);
+
+    for (const bk of bookings) {
+      const b = ensureMonth(bk.created_month || normalizeYearMonth(bk.booking_date || bk.created_at));
+      b.newBookingBytes += Math.max(0, Number(bk.data_size_bytes) || 0);
+      b.newBookingsCount += 1;
+    }
+    for (const f of uniqueFiles) {
+      const b = ensureMonth(normalizeYearMonth(f.uploaded_at));
+      const sz = Math.max(0, Number(f.size_bytes) || 0);
+      const cat = classifyFileCategory(f.file_category, f.mime_type, f.file_name);
+      b.uploadedFilesCount += 1;
+      if (cat === 'pdf') { b.newPdfBytes += sz; b.uploadedPdfsCount += 1; }
+      else if (cat === 'document') { b.newDocumentBytes += sz; }
+      else { b.newOtherFileBytes += sz; }
+    }
+
+    const sortedMonths = Array.from(monthMap.keys()).sort();
+    let cumBk = 0; let cumPdf = 0; let cumDoc = 0; let cumOtherUp = 0;
+    let assignedBase = false;
+    let curRow = null; let prevRow = null;
+
+    for (const ym of sortedMonths) {
+      const m = monthMap.get(ym);
+      cumBk += m.newBookingBytes;
+      cumPdf += m.newPdfBytes;
+      cumDoc += m.newDocumentBytes;
+      cumOtherUp += m.newOtherFileBytes;
+
+      let baseAdded = 0;
+      if (!assignedBase && ym >= createdYm) {
+        assignedBase = true;
+        baseAdded = customerDataBytes + otherDbBytes;
+      }
+
+      const custSnap = assignedBase ? customerDataBytes : 0;
+      const otherDbSnap = assignedBase ? otherDbBytes : 0;
+      const snapBk = ym === curYm ? bookingDataBytes : cumBk;
+      const snapPdf = ym === curYm ? pdfBytes : cumPdf;
+      const snapDoc = ym === curYm ? documentBytes : cumDoc;
+      const snapOther = ym === curYm ? otherFileStorageBytes : (cumOtherUp + otherDbSnap);
+      const snapTotal = snapBk + custSnap + snapPdf + snapDoc + snapOther;
+      const newAdded = m.newBookingBytes + m.newPdfBytes + m.newDocumentBytes + m.newOtherFileBytes + baseAdded;
+
+      let hist = db.company_storage_monthly_history.find(h => Number(h.company_id) === cid && h.year_month === ym);
+      if (!hist) {
+        hist = { id: nextId(db, 'company_storage_monthly_history'), company_id: cid, year_month: ym };
+        db.company_storage_monthly_history.push(hist);
+      }
+      Object.assign(hist, {
+        booking_data_bytes: snapBk,
+        customer_data_bytes: custSnap,
+        pdf_bytes: snapPdf,
+        document_bytes: snapDoc,
+        other_file_bytes: snapOther,
+        total_storage_bytes: snapTotal,
+        new_storage_added_bytes: newAdded,
+        new_bookings_count: m.newBookingsCount,
+        uploaded_files_count: m.uploadedFilesCount,
+        uploaded_pdfs_count: m.uploadedPdfsCount,
+        updated_at: nowIso()
+      });
+
+      if (ym === curYm) curRow = hist;
+      if (ym === prevYm) prevRow = hist;
+    }
+
+    const curMonthBytes = curRow ? curRow.new_storage_added_bytes : 0;
+    const prevMonthBytes = prevRow ? prevRow.new_storage_added_bytes : 0;
+    const growthBytes = curMonthBytes - prevMonthBytes;
+    const growthPct = prevMonthBytes > 0
+      ? Number(((growthBytes / prevMonthBytes) * 100).toFixed(1))
+      : (curMonthBytes > 0 ? 100 : 0);
+
+    return {
+      company_id: company.id,
+      company_code: company.company_code,
+      company_name: company.company_name,
+      owner_name: company.owner_name,
+      email_address: company.email_address,
+      subscription_plan: company.subscription_plan,
+      account_status: company.account_status,
+      total_bookings: totalBookings,
+      tracked_bookings_count: bookings.length,
+      total_customers: totalCustomers,
+      booking_data_bytes: bookingDataBytes,
+      customer_data_bytes: customerDataBytes,
+      pdf_bytes: pdfBytes,
+      document_bytes: documentBytes,
+      other_file_bytes: otherFileStorageBytes,
+      total_storage_bytes: totalStorageBytes,
+      current_month: curYm,
+      previous_month: prevYm,
+      current_month_storage_bytes: curMonthBytes,
+      previous_month_storage_bytes: prevMonthBytes,
+      new_storage_added_this_month_bytes: curMonthBytes,
+      monthly_growth_bytes: growthBytes,
+      monthly_growth_pct: growthPct,
+      new_bookings_this_month: curRow ? curRow.new_bookings_count : 0,
+      uploaded_files_this_month: curRow ? curRow.uploaded_files_count : 0,
+      uploaded_pdfs_this_month: curRow ? curRow.uploaded_pdfs_count : 0,
+      total_files_count: uniqueFiles.length,
+      total_pdfs_count: pdfCount,
+      total_documents_count: documentCount,
+      total_other_files_count: otherFileCount
+    };
+  }
+
+  function buildPlatformStorageOverviewLocal(db, q = {}) {
+    const summaries = db.companies.map(c => recalculateCompanyStorageLocal(db, c.id)).filter(Boolean);
+    const totalRegisteredCompanies = summaries.length;
+    const totalCloudStorageBytes = summaries.reduce((s, x) => s + x.total_storage_bytes, 0);
+    const totalStorageThisMonthBytes = summaries.reduce((s, x) => s + x.current_month_storage_bytes, 0);
+    const totalStoragePrevMonthBytes = summaries.reduce((s, x) => s + x.previous_month_storage_bytes, 0);
+    const totalBookingsAcrossCompanies = summaries.reduce((s, x) => s + x.total_bookings, 0);
+    const totalUploadedFiles = summaries.reduce((s, x) => s + x.total_files_count, 0);
+    const totalUploadedPdfs = summaries.reduce((s, x) => s + x.total_pdfs_count, 0);
+
+    const trackedBookingsCount = db.company_bookings.length;
+    const totalBkData = db.company_bookings.reduce((s, b) => s + Math.max(0, Number(b.data_size_bytes) || 0), 0);
+    const totalBkFiles = deduplicateLocalFiles(db.company_storage_files.filter(f => f.booking_ref))
+      .reduce((s, f) => s + Math.max(0, Number(f.size_bytes) || 0), 0);
+    const averageStoragePerBookingBytes = trackedBookingsCount > 0
+      ? Math.round((totalBkData + totalBkFiles) / trackedBookingsCount)
+      : (totalBookingsAcrossCompanies > 0 ? Math.round(totalCloudStorageBytes / totalBookingsAcrossCompanies) : 0);
+
+    const monthlyGrowthBytes = totalStorageThisMonthBytes - totalStoragePrevMonthBytes;
+    const monthlyGrowthPct = totalStoragePrevMonthBytes > 0
+      ? Number(((monthlyGrowthBytes / totalStoragePrevMonthBytes) * 100).toFixed(1))
+      : (totalStorageThisMonthBytes > 0 ? 100 : 0);
+
+    const search = sanitizeStr(q.search || '', 120).toLowerCase();
+    let list = summaries;
+    if (search) {
+      list = summaries.filter(s =>
+        [s.company_name, s.company_code, s.email_address].some(v => String(v || '').toLowerCase().includes(search))
+      );
+    }
+    const sort = q.sort || 'storage_desc';
+    list = [...list].sort((a, b) => {
+      if (sort === 'storage_asc') return a.total_storage_bytes - b.total_storage_bytes;
+      if (sort === 'bookings_desc') return b.total_bookings - a.total_bookings;
+      if (sort === 'month_desc') return b.current_month_storage_bytes - a.current_month_storage_bytes;
+      if (sort === 'name_asc') return a.company_name.localeCompare(b.company_name);
+      return b.total_storage_bytes - a.total_storage_bytes;
+    });
+
+    const paged = paginate(list, q);
+    const trendMap = new Map();
+    for (const h of db.company_storage_monthly_history) {
+      if (!trendMap.has(h.year_month)) {
+        trendMap.set(h.year_month, {
+          year_month: h.year_month, total_storage_bytes: 0, new_storage_added_bytes: 0,
+          new_bookings_count: 0, uploaded_files_count: 0, uploaded_pdfs_count: 0
+        });
+      }
+      const t = trendMap.get(h.year_month);
+      t.total_storage_bytes += Number(h.total_storage_bytes) || 0;
+      t.new_storage_added_bytes += Number(h.new_storage_added_bytes) || 0;
+      t.new_bookings_count += Number(h.new_bookings_count) || 0;
+      t.uploaded_files_count += Number(h.uploaded_files_count) || 0;
+      t.uploaded_pdfs_count += Number(h.uploaded_pdfs_count) || 0;
+    }
+    const monthlyTrend = Array.from(trendMap.values()).sort((a, b) => a.year_month.localeCompare(b.year_month)).slice(-12);
+
+    return {
+      cards: {
+        totalRegisteredCompanies,
+        totalCloudStorageBytes,
+        totalStorageThisMonthBytes,
+        totalStoragePrevMonthBytes,
+        monthlyGrowthBytes,
+        monthlyGrowthPct,
+        averageStoragePerBookingBytes,
+        totalBookingsAcrossCompanies,
+        trackedBookingsCount,
+        totalUploadedFiles,
+        totalUploadedPdfs
+      },
+      companies: paged.items,
+      allCompaniesList: summaries.map(s => ({ id: s.company_id, company_code: s.company_code, company_name: s.company_name, total_storage_bytes: s.total_storage_bytes })),
+      monthlyTrend,
+      total: paged.total,
+      page: paged.page,
+      pageSize: paged.pageSize,
+      totalPages: paged.totalPages
+    };
+  }
+
+  function buildCompanyStorageDetailLocal(db, companyId, q = {}) {
+    const cid = Number(companyId);
+    const summary = recalculateCompanyStorageLocal(db, cid);
+    if (!summary) return null;
+
+    const files = deduplicateLocalFiles(db.company_storage_files.filter(f => Number(f.company_id) === cid))
+      .sort((a, b) => String(b.uploaded_at || '').localeCompare(String(a.uploaded_at || '')));
+
+    const filesByBooking = new Map();
+    for (const f of files) {
+      if (!f.booking_ref) continue;
+      if (!filesByBooking.has(f.booking_ref)) {
+        filesByBooking.set(f.booking_ref, { bytes: 0, count: 0, pdfCount: 0, docCount: 0 });
+      }
+      const entry = filesByBooking.get(f.booking_ref);
+      entry.bytes += Math.max(0, Number(f.size_bytes) || 0);
+      entry.count += 1;
+      const cat = classifyFileCategory(f.file_category, f.mime_type, f.file_name);
+      if (cat === 'pdf') entry.pdfCount += 1;
+      else if (cat === 'document') entry.docCount += 1;
+    }
+
+    const search = sanitizeStr(q.search || '', 120).toLowerCase();
+    const allBookings = db.company_bookings
+      .filter(b => Number(b.company_id) === cid)
+      .sort((a, b) => String(b.booking_date || '').localeCompare(String(a.booking_date || '')))
+      .map(bk => {
+        const dataBytes = Math.max(0, Number(bk.data_size_bytes) || 0);
+        const att = filesByBooking.get(bk.booking_ref) || { bytes: 0, count: 0, pdfCount: 0, docCount: 0 };
+        return {
+          id: bk.id,
+          booking_ref: bk.booking_ref,
+          display_booking_id: String(bk.booking_ref || '').replace(new RegExp(`^C${cid}-`), ''),
+          customer_name: bk.customer_name,
+          route: bk.route,
+          booking_date: bk.booking_date,
+          status: bk.status,
+          booking_data_bytes: dataBytes,
+          attached_files_bytes: att.bytes,
+          attached_files_count: att.count,
+          attached_pdfs_count: att.pdfCount,
+          attached_docs_count: att.docCount,
+          total_booking_storage_bytes: dataBytes + att.bytes
+        };
+      })
+      .filter(item => !search || [item.display_booking_id, item.booking_ref, item.customer_name, item.route].some(v => String(v || '').toLowerCase().includes(search)));
+
+    const bookingsPaged = paginate(allBookings, q);
+    const monthlyHistory = db.company_storage_monthly_history
+      .filter(h => Number(h.company_id) === cid)
+      .sort((a, b) => b.year_month.localeCompare(a.year_month))
+      .slice(0, 24);
+
+    const yearlyMap = new Map();
+    for (const row of monthlyHistory) {
+      const year = String(row.year_month || '').slice(0, 4);
+      if (!year) continue;
+      if (!yearlyMap.has(year)) {
+        yearlyMap.set(year, { year, months_tracked: 0, peak_total_storage_bytes: 0, new_storage_added_bytes: 0, new_bookings_count: 0, uploaded_files_count: 0, uploaded_pdfs_count: 0 });
+      }
+      const yr = yearlyMap.get(year);
+      yr.months_tracked += 1;
+      yr.peak_total_storage_bytes = Math.max(yr.peak_total_storage_bytes, Number(row.total_storage_bytes) || 0);
+      yr.new_storage_added_bytes += Number(row.new_storage_added_bytes) || 0;
+      yr.new_bookings_count += Number(row.new_bookings_count) || 0;
+      yr.uploaded_files_count += Number(row.uploaded_files_count) || 0;
+      yr.uploaded_pdfs_count += Number(row.uploaded_pdfs_count) || 0;
+    }
+
+    return {
+      company: summary,
+      breakdown: {
+        booking_data_bytes: summary.booking_data_bytes,
+        customer_data_bytes: summary.customer_data_bytes,
+        pdf_bytes: summary.pdf_bytes,
+        document_bytes: summary.document_bytes,
+        other_file_bytes: summary.other_file_bytes,
+        total_storage_bytes: summary.total_storage_bytes
+      },
+      monthlyAnalytics: {
+        current_month: summary.current_month,
+        previous_month: summary.previous_month,
+        storage_used_this_month_bytes: summary.current_month_storage_bytes,
+        new_storage_added_this_month_bytes: summary.new_storage_added_this_month_bytes,
+        previous_month_storage_bytes: summary.previous_month_storage_bytes,
+        total_storage_used_bytes: summary.total_storage_bytes,
+        monthly_storage_growth_bytes: summary.monthly_growth_bytes,
+        monthly_storage_growth_pct: summary.monthly_growth_pct,
+        new_bookings_count: summary.new_bookings_this_month,
+        uploaded_pdfs_and_docs_this_month: summary.uploaded_files_this_month,
+        uploaded_pdfs_this_month: summary.uploaded_pdfs_this_month,
+        total_files_count: summary.total_files_count,
+        total_pdfs_count: summary.total_pdfs_count,
+        total_documents_count: summary.total_documents_count
+      },
+      bookings: bookingsPaged,
+      monthlyHistory,
+      yearlyHistory: Array.from(yearlyMap.values()).sort((a, b) => b.year.localeCompare(a.year)),
+      files: files.slice(0, 100),
+      allCompaniesList: db.companies.map(c => ({ id: c.id, company_code: c.company_code, company_name: c.company_name }))
+    };
+  }
+
+  function buildStorageUsageReportLocal(db, q = {}) {
+    db.companies.forEach(c => recalculateCompanyStorageLocal(db, c.id));
+    const granularity = q.granularity === 'yearly' ? 'yearly' : 'monthly';
+    const companyId = q.companyId && q.companyId !== 'ALL' ? Number(q.companyId) : null;
+    const fromYm = q.from ? String(q.from).slice(0, 7) : '';
+    const toYm = q.to ? String(q.to).slice(0, 7) : '';
+
+    const filtered = db.company_storage_monthly_history.filter(h => {
+      if (companyId && Number(h.company_id) !== companyId) return false;
+      if (fromYm && h.year_month < fromYm) return false;
+      if (toYm && h.year_month > toYm) return false;
+      return true;
+    });
+
+    if (granularity === 'yearly') {
+      const yrMap = new Map();
+      for (const h of filtered) {
+        const y = String(h.year_month || '').slice(0, 4);
+        const key = `${y}::${h.company_id}`;
+        const c = db.companies.find(x => Number(x.id) === Number(h.company_id)) || {};
+        if (!yrMap.has(key)) {
+          yrMap.set(key, {
+            period_year: y, company_code: c.company_code || '', company_name: c.company_name || '',
+            total_storage_bytes: 0, new_storage_added_bytes: 0, new_bookings_count: 0,
+            uploaded_files_count: 0, uploaded_pdfs_count: 0
+          });
+        }
+        const r = yrMap.get(key);
+        r.total_storage_bytes = Math.max(r.total_storage_bytes, Number(h.total_storage_bytes) || 0);
+        r.new_storage_added_bytes += Number(h.new_storage_added_bytes) || 0;
+        r.new_bookings_count += Number(h.new_bookings_count) || 0;
+        r.uploaded_files_count += Number(h.uploaded_files_count) || 0;
+        r.uploaded_pdfs_count += Number(h.uploaded_pdfs_count) || 0;
+      }
+      const rawRows = Array.from(yrMap.values()).sort((a, b) => b.period_year.localeCompare(a.period_year) || b.total_storage_bytes - a.total_storage_bytes);
+      return {
+        granularity: 'yearly',
+        title: 'Yearly Cloud Storage Usage Report',
+        columns: ['Year', 'Company ID', 'Company Name', 'Peak Total Storage', 'New Storage Added (Year)', 'New Bookings', 'Uploaded Files', 'Uploaded PDFs'],
+        rows: rawRows.map(r => [r.period_year, r.company_code, r.company_name, formatBytesReadable(r.total_storage_bytes), formatBytesReadable(r.new_storage_added_bytes), r.new_bookings_count, r.uploaded_files_count, r.uploaded_pdfs_count]),
+        rawRows
+      };
+    }
+
+    const rawRows = filtered
+      .map(h => {
+        const c = db.companies.find(x => Number(x.id) === Number(h.company_id)) || {};
+        return { ...h, company_code: c.company_code || '', company_name: c.company_name || '' };
+      })
+      .sort((a, b) => b.year_month.localeCompare(a.year_month) || b.total_storage_bytes - a.total_storage_bytes);
+
+    return {
+      granularity: 'monthly',
+      title: 'Monthly Cloud Storage Usage Report',
+      columns: ['Month', 'Company ID', 'Company Name', 'New Storage Added', 'Total Storage Used', 'Booking Data', 'Customer Data', 'PDF Storage', 'Document Storage', 'Other Storage', 'New Bookings', 'Uploaded Files & PDFs'],
+      rows: rawRows.map(r => [
+        r.year_month, r.company_code, r.company_name,
+        formatBytesReadable(r.new_storage_added_bytes), formatBytesReadable(r.total_storage_bytes),
+        formatBytesReadable(r.booking_data_bytes), formatBytesReadable(r.customer_data_bytes),
+        formatBytesReadable(r.pdf_bytes), formatBytesReadable(r.document_bytes),
+        formatBytesReadable(r.other_file_bytes), Number(r.new_bookings_count) || 0,
+        `${Number(r.uploaded_files_count) || 0} (${Number(r.uploaded_pdfs_count) || 0} PDFs)`
+      ]),
+      rawRows
+    };
+  }
+
+  // Pull any locally saved Travel CRM Website records on the same PC/browser (with real byte measurements)
   function importLocalTravelCrmData(db) {
     try {
       const prefix = 'fleetcrm_user_data_';
@@ -185,11 +712,17 @@
         try { data = JSON.parse(localStorage.getItem(k) || '{}'); } catch (_) { continue; }
         const sub = data.subscription || null;
         const bookings = Array.isArray(data.bookings) ? data.bookings : [];
+        const customers = Array.isArray(data.customers) ? data.customers : [];
+        const drivers = Array.isArray(data.drivers) ? data.drivers : [];
+        const vehicles = Array.isArray(data.vehicles) ? data.vehicles : [];
+        const leads = Array.isArray(data.leads) ? data.leads : [];
+        const payments = Array.isArray(data.payments) ? data.payments : [];
+        const reg = data.companyRegistration || {};
         const settings = data.settings || {};
         const defaultName = email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) || 'Travel Agency';
-        const companyName = sanitizeStr(settings.agencyName, 140) || `${defaultName} Travels`;
-        const ownerName = sanitizeStr(settings.agencyName, 120) || defaultName;
-        const firstPhone = (Array.isArray(data.customers) ? data.customers.find(c => c.phone)?.phone : '') || 'Not Provided';
+        const companyName = sanitizeStr(reg.companyName || settings.agencyName, 140) || `${defaultName} Travels`;
+        const ownerName = sanitizeStr(reg.ownerName || settings.agencyName, 120) || defaultName;
+        const firstPhone = sanitizeStr(reg.mobileNumber, 25) || (customers.find(c => c.phone)?.phone || 'Not Provided');
 
         let planName = 'Free Trial';
         let billingCycle = 'Pending';
@@ -214,6 +747,17 @@
           }
         }
 
+        // Measure exact UTF-8 byte sizes of customer records and non-file operational tables
+        const customerDataBytes = customers.reduce((sum, c) => sum + measureUtf8Bytes(c), 0);
+        const driversMetaBytes = drivers.reduce((sum, d) => {
+          const { uploadedDocs, selfiePhotoUri, ...meta } = d || {};
+          return sum + measureUtf8Bytes(meta);
+        }, 0);
+        const otherDbBytes = vehicles.reduce((s, v) => s + measureUtf8Bytes(v), 0) +
+          leads.reduce((s, l) => s + measureUtf8Bytes(l), 0) +
+          payments.reduce((s, p) => s + measureUtf8Bytes(p), 0) +
+          driversMetaBytes + measureUtf8Bytes(settings);
+
         let company = db.companies.find(c => c.email_address.toLowerCase() === email);
         if (!company) {
           const id = nextId(db, 'companies');
@@ -224,12 +768,15 @@
             owner_name: ownerName,
             mobile_number: firstPhone,
             email_address: email,
-            address: settings.agencyGstin ? `GSTIN: ${settings.agencyGstin}` : '',
+            address: reg.companyAddress || (settings.agencyGstin ? `GSTIN: ${settings.agencyGstin}` : ''),
             subscription_plan: planName,
             subscription_start_date: startDate,
             subscription_expiry_date: expiryDate,
             account_status: status,
             bookings_count: bookings.length,
+            customers_count: customers.length,
+            customer_data_bytes: customerDataBytes,
+            other_db_bytes: otherDbBytes,
             created_at: nowIso(),
             updated_at: nowIso()
           };
@@ -264,7 +811,10 @@
           }
           changed = true;
         } else {
-          company.bookings_count = Math.max(Number(company.bookings_count) || 0, bookings.length);
+          company.bookings_count = bookings.length;
+          company.customers_count = customers.length;
+          company.customer_data_bytes = customerDataBytes;
+          company.other_db_bytes = otherDbBytes;
           if (sub && sub.planId) {
             company.subscription_plan = planName;
             company.subscription_start_date = startDate;
@@ -273,6 +823,108 @@
           }
           changed = true;
         }
+
+        // Reconcile real individual bookings for this company
+        const activeBkRefs = new Set();
+        bookings.forEach((b, idx) => {
+          const rawRef = sanitizeStr(b.id || `WEB-${idx + 1}`, 60);
+          const scopedRef = `C${company.id}-${rawRef}`.slice(0, 80);
+          activeBkRefs.add(scopedRef);
+          const { attachedFiles, generatedPdfs, ...cleanBooking } = b || {};
+          const bkDataBytes = measureUtf8Bytes(cleanBooking);
+          const bkDate = sanitizeStr(b.tripDate || startDate, 20);
+          const bkYm = normalizeYearMonth(bkDate);
+          const route = [b.pickupLocation, b.dropLocation].filter(Boolean).join(' -> ') || b.tripPackage || 'Trip';
+          let row = db.company_bookings.find(x => x.booking_ref === scopedRef && Number(x.company_id) === company.id);
+          if (!row) {
+            row = { id: nextId(db, 'company_bookings'), company_id: company.id, booking_ref: scopedRef, created_at: nowIso() };
+            db.company_bookings.unshift(row);
+          }
+          Object.assign(row, {
+            customer_name: sanitizeStr(b.customerName || 'Customer', 120),
+            route: sanitizeStr(route, 180),
+            amount_inr: Math.max(0, Math.round(Number(b.totalAmount || b.baseAmount || 0))),
+            status: sanitizeStr(b.tripStatus || 'Active', 40),
+            booking_date: bkDate,
+            data_size_bytes: bkDataBytes,
+            created_month: bkYm
+          });
+        });
+        db.company_bookings = db.company_bookings.filter(x => Number(x.company_id) !== company.id || activeBkRefs.has(x.booking_ref));
+
+        // Reconcile deduplicated uploaded files & generated PDFs from local CRM data
+        const activeFileKeys = new Set();
+        const upsertLocalFile = (fileKey, payload) => {
+          activeFileKeys.add(fileKey);
+          let existing = db.company_storage_files.find(f => Number(f.company_id) === company.id && f.file_key === fileKey);
+          if (!existing) {
+            existing = { id: nextId(db, 'company_storage_files'), company_id: company.id, file_key: fileKey };
+            db.company_storage_files.unshift(existing);
+          }
+          Object.assign(existing, payload, { updated_at: nowIso() });
+        };
+
+        // 1. Booking-level generated PDFs & attachments
+        const storedFilesList = Array.isArray(data.storageFiles) ? data.storageFiles : [];
+        storedFilesList.forEach(sf => {
+          if (!sf || !sf.fileKey) return;
+          const scopedBk = sf.bookingId ? `C${company.id}-${String(sf.bookingId).trim()}`.slice(0, 80) : '';
+          upsertLocalFile(String(sf.fileKey).slice(0, 140), {
+            booking_ref: scopedBk,
+            content_hash: String(sf.contentHash || sf.fileKey),
+            file_name: sanitizeStr(sf.fileName || 'file.pdf', 180),
+            file_category: classifyFileCategory(sf.category, sf.mimeType, sf.fileName),
+            mime_type: sanitizeStr(sf.mimeType || 'application/pdf', 100),
+            size_bytes: Math.max(0, Math.round(Number(sf.sizeBytes) || 0)),
+            source: 'crm_local',
+            uploaded_at: sanitizeStr(sf.uploadedAt || nowIso(), 32)
+          });
+        });
+
+        // 2. Driver uploaded documents & selfies
+        drivers.forEach(drv => {
+          const docs = Array.isArray(drv?.uploadedDocs) ? drv.uploadedDocs : [];
+          docs.forEach(doc => {
+            if (!doc) return;
+            const fKey = `drv-doc:${drv.id || 'd'}:${doc.id || doc.fileName}`;
+            const realBytes = doc.sizeBytes
+              ? Number(doc.sizeBytes)
+              : (doc.dataUrl ? dataUrlByteSize(doc.dataUrl) : Math.max(0, Math.round((Number(doc.sizeKb) || 0) * 1024)));
+            const cat = doc.docKey === 'SELFIE' ? 'other' : classifyFileCategory('document', doc.mimeType, doc.fileName);
+            upsertLocalFile(fKey.slice(0, 140), {
+              booking_ref: '',
+              content_hash: `${fKey}:${realBytes}`,
+              file_name: sanitizeStr(doc.fileName || doc.docLabel || 'driver-doc', 180),
+              file_category: cat,
+              mime_type: sanitizeStr(doc.mimeType || '', 100),
+              size_bytes: Math.max(0, Math.round(realBytes)),
+              source: 'crm_local',
+              uploaded_at: sanitizeStr(doc.uploadedAt || nowIso(), 32)
+            });
+          });
+        });
+
+        // 3. Company Logo DataURL
+        if (reg && typeof reg.companyLogoDataUrl === 'string' && reg.companyLogoDataUrl.startsWith('data:image/')) {
+          const logoBytes = dataUrlByteSize(reg.companyLogoDataUrl);
+          if (logoBytes > 0) {
+            upsertLocalFile('company-logo', {
+              booking_ref: '',
+              content_hash: `company-logo:${logoBytes}`,
+              file_name: 'company-logo.png',
+              file_category: 'other',
+              mime_type: 'image/png',
+              size_bytes: logoBytes,
+              source: 'crm_local',
+              uploaded_at: sanitizeStr(company.created_at || nowIso(), 32)
+            });
+          }
+        }
+
+        db.company_storage_files = db.company_storage_files.filter(f =>
+          Number(f.company_id) !== company.id || f.source === 'master_admin_manual' || activeFileKeys.has(f.file_key)
+        );
+        recalculateCompanyStorageLocal(db, company.id);
       }
       if (changed) saveDb(db);
     } catch (_) {}
@@ -503,6 +1155,9 @@
       }));
       const recentActivities = db.notifications.slice(0, 6);
 
+      const storageOverview = buildPlatformStorageOverviewLocal(db, { page: 1, pageSize: 5 });
+      saveDb(db);
+
       return {
         cards: {
           totalCompanies: { value: totalCompanies, growthPct: calcPct(thisMoComp, prevMoComp) },
@@ -514,11 +1169,49 @@
           monthlyRevenue: { value: monthlyRevenue, totalRevenue, growthPct: calcPct(monthlyRevenue, prevMonthRevenue) },
           totalBookings: { value: totalBookings, growthPct: 0 }
         },
+        storageCards: storageOverview.cards,
         subscriptionsOverview: { total: totalCompanies, active: activeSubs, expired: expiredSubs, trial: trialSubs },
         companyGrowth,
         recentCompanies,
         recentActivities
       };
+    }
+
+    // CLOUD STORAGE MONITORING
+    if (path === '/api/master-admin/storage/overview' && m === 'GET') {
+      const res = buildPlatformStorageOverviewLocal(db, q);
+      saveDb(db);
+      return res;
+    }
+
+    const storageCompMatch = path.match(/^\/api\/master-admin\/storage\/companies\/(\d+)$/);
+    if (storageCompMatch && m === 'GET') {
+      const detail = buildCompanyStorageDetailLocal(db, Number(storageCompMatch[1]), q);
+      if (!detail) throw makeError('Registered company not found.', 404);
+      saveDb(db);
+      return detail;
+    }
+
+    if (path === '/api/master-admin/storage/reports' && m === 'GET') {
+      const rep = buildStorageUsageReportLocal(db, q);
+      saveDb(db);
+      return rep;
+    }
+
+    const storageFileDel = path.match(/^\/api\/master-admin\/storage\/files\/(\d+)$/);
+    if (storageFileDel && m === 'DELETE') {
+      const fid = Number(storageFileDel[1]);
+      const existing = db.company_storage_files.find(f => Number(f.id) === fid);
+      if (!existing) throw makeError('Stored file record not found.', 404);
+      db.company_storage_files = db.company_storage_files.filter(f => Number(f.id) !== fid);
+      const updated = recalculateCompanyStorageLocal(db, existing.company_id);
+      writeAudit(db, {
+        actorId: session.adminId, actorEmail: session.email, companyId: existing.company_id,
+        action: 'STORAGE_FILE_REMOVED', resourceType: 'company_storage_files', resourceId: String(fid),
+        details: `Removed stored file ${existing.file_name} (${existing.size_bytes} bytes)`
+      });
+      saveDb(db);
+      return { ok: true, updatedStorageBytes: updated ? updated.total_storage_bytes : 0 };
     }
 
     // COMPANIES
@@ -620,6 +1313,9 @@
       db.payments = db.payments.filter(x => x.company_id !== id);
       db.notifications = db.notifications.filter(x => x.company_id !== id);
       db.support_tickets = db.support_tickets.filter(x => x.company_id !== id);
+      db.company_bookings = db.company_bookings.filter(x => x.company_id !== id);
+      db.company_storage_files = db.company_storage_files.filter(x => x.company_id !== id);
+      db.company_storage_monthly_history = db.company_storage_monthly_history.filter(x => x.company_id !== id);
       writeAudit(db, { actorId: session.adminId, actorEmail: session.email, action: 'COMPANY_DELETED', resourceType: 'companies', resourceId: c.company_code, details: `Removed ${c.company_name}` });
       saveDb(db);
       return { ok: true };
@@ -893,6 +1589,16 @@
         });
         return { title: 'User Growth Report', columns: ['Company ID', 'Company Name', 'User Name', 'Email', 'Role', 'Status', 'Joined On'], rows };
       }
+      if (type === 'cloud_storage_monthly') {
+        const rep = buildStorageUsageReportLocal(db, { granularity: 'monthly', companyId: 'ALL', from: q.from, to: q.to });
+        saveDb(db);
+        return rep;
+      }
+      if (type === 'cloud_storage_yearly') {
+        const rep = buildStorageUsageReportLocal(db, { granularity: 'yearly', companyId: 'ALL', from: q.from, to: q.to });
+        saveDb(db);
+        return rep;
+      }
       return {
         title: 'Booking Statistics Report',
         columns: ['Company ID', 'Company Name', 'Plan', 'Platform-Wide Bookings', 'Period Sampled Bookings', 'Period GMV (INR)'],
@@ -1020,6 +1726,8 @@
           invoices: db.invoices,
           notifications: db.notifications,
           support_tickets: db.support_tickets,
+          company_storage_files: db.company_storage_files,
+          company_storage_monthly_history: db.company_storage_monthly_history,
           audit_logs: db.audit_logs.slice(0, 200),
           login_history: db.login_history.slice(0, 200)
         }

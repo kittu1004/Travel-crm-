@@ -114,9 +114,9 @@ export function verifyCsrf(req, session) {
 
 export const ROLE_PERMISSIONS = {
   super_admin: ['*'],
-  operations_admin: ['dashboard', 'companies', 'subscriptions', 'users', 'reports', 'notifications', 'tickets'],
-  billing_admin: ['dashboard', 'subscriptions', 'plans', 'payments', 'reports', 'notifications'],
-  support_admin: ['dashboard', 'companies:read', 'users:read', 'notifications', 'tickets']
+  operations_admin: ['dashboard', 'companies', 'storage', 'subscriptions', 'users', 'reports', 'notifications', 'tickets'],
+  billing_admin: ['dashboard', 'storage', 'subscriptions', 'plans', 'payments', 'reports', 'notifications'],
+  support_admin: ['dashboard', 'companies:read', 'storage', 'users:read', 'notifications', 'tickets']
 };
 
 export function hasRolePermission(role, permission) {

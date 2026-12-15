@@ -430,7 +430,7 @@ fun FleetCrmCommandCenterScreen(
     }
   }
 
-  // Automatically sync saved Android Travel CRM account, subscription, settings, and bookings to Master Admin
+  // Automatically sync saved Android Travel CRM account, subscription, settings, bookings, and actual storage telemetry to Master Admin
   LaunchedEffect(
     currentUserId,
     userEmail,
@@ -439,11 +439,11 @@ fun FleetCrmCommandCenterScreen(
     companyRegistration,
     subscriptionStatus,
     bookings,
-    customers.size,
-    vehicles.size,
-    drivers.size,
-    leads.size,
-    payments.size
+    customers,
+    vehicles,
+    drivers,
+    leads,
+    payments
   ) {
     delay(800)
     val resolvedCompanyName = companyRegistration?.companyName?.ifBlank { agencyName } ?: agencyName
@@ -467,7 +467,12 @@ fun FleetCrmCommandCenterScreen(
       leadsCount = leads.size,
       paymentsCount = payments.size,
       mobileNumber = companyRegistration?.mobileNumber.orEmpty(),
-      companyAddress = resolvedAddress
+      companyAddress = resolvedAddress,
+      customers = customers,
+      vehicles = vehicles,
+      drivers = drivers,
+      leads = leads,
+      payments = payments
     )
   }
 

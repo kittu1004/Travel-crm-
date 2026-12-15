@@ -264,17 +264,118 @@
     win.document.close();
   }
 
+  function formatBytes(bytes) {
+    const b = Math.max(0, Number(bytes) || 0);
+    if (b >= 1024 * 1024 * 1024) return (b / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+    if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(2) + ' MB';
+    if (b >= 1024) return (b / 1024).toFixed(2) + ' KB';
+    return b + ' B';
+  }
+
+  function formatKb(bytes) {
+    const b = Math.max(0, Number(bytes) || 0);
+    return (b / 1024).toFixed(2) + ' KB';
+  }
+
+  function formatMbGb(bytes) {
+    const b = Math.max(0, Number(bytes) || 0);
+    if (b >= 1024 * 1024 * 1024) return (b / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+    const mb = b / (1024 * 1024);
+    if (mb === 0) return '0.00 MB';
+    if (mb < 0.01) return mb.toFixed(4) + ' MB';
+    return mb.toFixed(2) + ' MB';
+  }
+
+  function formatStorageGrowth(deltaBytes, pct) {
+    const delta = Number(deltaBytes) || 0;
+    const p = Number(pct) || 0;
+    if (delta === 0) return '0 B (0%)';
+    const sign = delta > 0 ? '+' : '-';
+    const absStr = formatBytes(Math.abs(delta));
+    const pctSign = p > 0 ? '+' : '';
+    return `${sign}${absStr} (${pctSign}${p}%)`;
+  }
+
+  function renderStorageBreakdownBar(breakdown) {
+    const b = breakdown || {};
+    const total = Math.max(0, Number(b.total_storage_bytes) || 0);
+    const segments = [
+      { key: 'booking', label: 'Booking Data', bytes: Number(b.booking_data_bytes) || 0, color: '#0E7AFE' },
+      { key: 'customer', label: 'Customer Data', bytes: Number(b.customer_data_bytes) || 0, color: '#7C3AED' },
+      { key: 'pdf', label: 'PDF Storage', bytes: Number(b.pdf_bytes) || 0, color: '#E11D48' },
+      { key: 'document', label: 'Document Storage', bytes: Number(b.document_bytes) || 0, color: '#D97706' },
+      { key: 'other', label: 'Other File Storage', bytes: Number(b.other_file_bytes) || 0, color: '#0D9488' }
+    ];
+
+    const barHtml = total === 0
+      ? '<div class="storage-bar-empty">No storage consumed yet</div>'
+      : segments.map(seg => {
+          if (seg.bytes <= 0) return '';
+          const pct = Math.max(1.5, (seg.bytes / total) * 100);
+          return `<div class="storage-bar-seg" style="width:${pct.toFixed(2)}%;background:${seg.color};" title="${esc(seg.label)}: ${esc(formatBytes(seg.bytes))}"></div>`;
+        }).join('');
+
+    const legendHtml = segments.map(seg => {
+      const pct = total > 0 ? ((seg.bytes / total) * 100).toFixed(1) : '0.0';
+      return `
+        <div class="storage-legend-item">
+          <span class="legend-dot" style="background:${seg.color};"></span>
+          <span class="storage-legend-name">${esc(seg.label)}</span>
+          <strong class="storage-legend-val">${esc(formatBytes(seg.bytes))}</strong>
+          <span class="storage-legend-pct">(${esc(pct)}%)</span>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="storage-breakdown-visual">
+        <div class="storage-bar-track" role="img" aria-label="Storage breakdown by category">${barHtml}</div>
+        <div class="storage-legend">${legendHtml}</div>
+      </div>
+    `;
+  }
+
+  function renderStorageMonthlyChart(series) {
+    const items = Array.isArray(series) ? series : [];
+    if (!items.length) {
+      return '<div class="loading-box" style="padding:24px;">No monthly storage history recorded yet.</div>';
+    }
+    const maxVal = Math.max(1, ...items.map(s => Number(s.new_storage_added_bytes) || Number(s.total_storage_bytes) || 0));
+    const bars = items.map(s => {
+      const val = Number(s.new_storage_added_bytes) || 0;
+      const pct = val === 0 ? 0 : Math.max(10, Math.round((val / maxVal) * 84));
+      return `
+        <div class="bar-col" title="${esc(s.year_month)}: New ${esc(formatBytes(val))} | Total ${esc(formatBytes(s.total_storage_bytes))}">
+          <div class="bar-val">${esc(formatBytes(val))}</div>
+          <div class="bar-fill storage-bar-fill" style="height:${pct}%;${val === 0 ? 'min-height:2px;opacity:0.25;' : ''}"></div>
+        </div>
+      `;
+    }).join('');
+    const labels = items.map(s => `<div class="bar-month">${esc(s.year_month)}</div>`).join('');
+    return `
+      <div class="bar-chart-wrap">${bars}</div>
+      <div class="bar-labels-row">${labels}</div>
+    `;
+  }
+
   window.MasterAdmin.components = {
     esc,
     formatInr,
     formatShortDate,
+    formatBytes,
+    formatKb,
+    formatMbGb,
+    formatStorageGrowth,
     renderStatusBadge,
     renderPlanBadge,
     renderPagination,
     renderCompanyGrowthChart,
     renderSubscriptionsDonut,
+    renderStorageBreakdownBar,
+    renderStorageMonthlyChart,
     exportTableToExcelCsv,
     exportReportToPrintPdf,
     downloadPaymentReceiptPdf
   };
 })();
+

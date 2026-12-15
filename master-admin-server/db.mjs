@@ -199,7 +199,45 @@ export function initDatabase() {
       amount_inr INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'Completed',
       booking_date TEXT NOT NULL,
+      data_size_bytes INTEGER NOT NULL DEFAULT 0,
+      created_month TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS company_storage_files (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      company_id INTEGER NOT NULL,
+      booking_ref TEXT NOT NULL DEFAULT '',
+      file_key TEXT NOT NULL,
+      content_hash TEXT NOT NULL DEFAULT '',
+      file_name TEXT NOT NULL,
+      file_category TEXT NOT NULL DEFAULT 'other',
+      mime_type TEXT NOT NULL DEFAULT '',
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      source TEXT NOT NULL DEFAULT 'crm_sync',
+      uploaded_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(company_id, file_key),
+      FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS company_storage_monthly_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      company_id INTEGER NOT NULL,
+      year_month TEXT NOT NULL,
+      booking_data_bytes INTEGER NOT NULL DEFAULT 0,
+      customer_data_bytes INTEGER NOT NULL DEFAULT 0,
+      pdf_bytes INTEGER NOT NULL DEFAULT 0,
+      document_bytes INTEGER NOT NULL DEFAULT 0,
+      other_file_bytes INTEGER NOT NULL DEFAULT 0,
+      total_storage_bytes INTEGER NOT NULL DEFAULT 0,
+      new_storage_added_bytes INTEGER NOT NULL DEFAULT 0,
+      new_bookings_count INTEGER NOT NULL DEFAULT 0,
+      uploaded_files_count INTEGER NOT NULL DEFAULT 0,
+      uploaded_pdfs_count INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(company_id, year_month),
       FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE
     );
 
@@ -217,7 +255,23 @@ export function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at);
     CREATE INDEX IF NOT EXISTS idx_login_created ON login_history(created_at);
     CREATE INDEX IF NOT EXISTS idx_bookings_company ON company_bookings(company_id, booking_date);
+    CREATE INDEX IF NOT EXISTS idx_storage_files_company_booking ON company_storage_files(company_id, booking_ref);
+    CREATE INDEX IF NOT EXISTS idx_storage_files_company_uploaded ON company_storage_files(company_id, uploaded_at);
+    CREATE INDEX IF NOT EXISTS idx_storage_history_company_ym ON company_storage_monthly_history(company_id, year_month);
   `);
+
+  // Non-breaking additive column migrations for pre-existing SQLite databases
+  const ensureColumn = (table, column, definition) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name);
+    if (!cols.includes(column)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`);
+    }
+  };
+  ensureColumn('companies', 'customers_count', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('companies', 'customer_data_bytes', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('companies', 'other_db_bytes', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('company_bookings', 'data_size_bytes', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('company_bookings', 'created_month', "TEXT NOT NULL DEFAULT ''");
 }
 
 export function getEnvMasterAdminConfig() {
