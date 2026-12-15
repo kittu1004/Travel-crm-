@@ -17,11 +17,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Deploy Travel CRM & Master Admin Login Pages
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+
+  # JOB 1: BUILD AND UPLOAD
+
+  build:
+    name: Prepare Travel CRM Login Pages
     runs-on: ubuntu-latest
 
     steps:
@@ -32,8 +32,12 @@ jobs:
         run: |
           rm -rf _pages_dist
           mkdir -p _pages_dist
-          cp -r public/* _pages_dist/
-          rm -rf _pages_dist/assets/aistudio _pages_dist/travel-crm-website.zip
+
+          cp -r public/. _pages_dist/
+
+          rm -rf _pages_dist/assets/aistudio
+          rm -rf _pages_dist/travel-crm-website.zip
+
           touch _pages_dist/.nojekyll
 
       - name: Configure GitHub Pages
@@ -42,10 +46,28 @@ jobs:
           enablement: true
 
       - name: Upload Pages Artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v4
         with:
           path: _pages_dist
+          name: github-pages
 
+
+  # JOB 2: DEPLOY
+
+  deploy:
+    name: Deploy Travel CRM & Master Admin Login Pages
+
+    needs: build
+
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages
